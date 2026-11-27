@@ -1,0 +1,76 @@
+// One stage "island" on the Journey map: its name/icon header and its mission nodes
+// (docs/03 #6). Dimmed when every mission in it is still locked.
+
+import { StyleSheet, Text, View } from 'react-native';
+
+import { MissionNode } from '@/components/MissionNode';
+import type { Stage } from '@/game/catalog';
+import type { UserMission } from '@/repo/missionsRepo';
+import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+
+type Props = {
+  stage: Stage;
+  missions: UserMission[];
+  onPressMission: (missionId: string) => void;
+};
+
+export function StageIsland({ stage, missions, onPressMission }: Props) {
+  const isStageLocked = missions.length > 0 && missions.every((mission) => mission.status === 'locked');
+
+  return (
+    <View style={[styles.island, isStageLocked && styles.islandLocked]}>
+      <View style={styles.header}>
+        <Text style={styles.icon}>{stage.icon}</Text>
+        <Text style={[styles.name, isStageLocked && styles.nameLocked]}>
+          Stage {stage.id} · {stage.name}
+        </Text>
+      </View>
+
+      <View style={styles.nodes}>
+        {missions.map((mission) => (
+          <MissionNode
+            key={mission.id}
+            title={mission.title}
+            status={mission.status}
+            onPress={() => onPressMission(mission.id)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  island: {
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  islandLocked: {
+    opacity: 0.6,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  icon: {
+    fontSize: fontSizes.xl,
+  },
+  name: {
+    color: colors.text,
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.bold,
+  },
+  nameLocked: {
+    color: colors.textFaint,
+  },
+  nodes: {
+    gap: spacing.sm,
+  },
+});
+
+export default StageIsland;

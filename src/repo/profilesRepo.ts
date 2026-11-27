@@ -121,3 +121,17 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
 
   return toProfile(data as ProfileRow);
 }
+
+/**
+ * Sets `profiles.current_stage` (docs/04 §2's stage unlock rule, and the Me tab's Dev
+ * tools "Unlock all stages" button). Called by missionsRepo after it unlocks a stage's
+ * base missions, so the two numbers never drift apart.
+ */
+export async function setCurrentStage(userId: string, stage: number): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ current_stage: stage }).eq('id', userId);
+
+  if (error) {
+    logSupabaseError('profilesRepo.setCurrentStage', error);
+    throw new Error('Could not update your stage. Check your connection and try again.');
+  }
+}
