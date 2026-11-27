@@ -1,0 +1,158 @@
+// Global approval banner (docs/03 O2): the reviewer sees "<name> asks you to confirm:
+// <mission>" (tap -> Review); the requester sees "<name> approved/rejected your <mission>".
+// Auto-hides after 6s. Rendered once in app/_layout.tsx, same placement as RewardOverlay.
+//
+// This is also where docs/08 Step 7's "when the requester's phone receives 'approved', the
+// requester completes the mission..." logic lives: it's the one place that already watches
+// SquadContext's live `requests` AND has access to GameContext's missions/processEvent, so
+// it can react the instant a request changes without either context depending on the other
+// (see src/context/SquadContext.tsx's header comment). The same effect also does the "on
+// app open, process any answered requests not yet handled" catch-up, silently (no banner)
+// on its very first run.
+
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useGame } from '@/context/GameContext';
+import { useSquad } from '@/context/SquadContext';
+import type { ConfirmationRequest } from '@/repo/approvalsRepo';
+import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+
+const VISIBLE_MS = 6000;
+
+type BannerPayload =
+  | { kind: 'review_request'; requestId: string; requesterName: string; missionTitle: string }
+  | { kind: 'answered'; approved: boolean; reviewerName: string; missionTitle: string };
+
+export function ApprovalBanner() {
+  const router = useRouter();
+  const { profile, missions, getMissionById, completeApprovalMission, revertApprovalMission } = useGame();
+  const { members, requests } = useSquad();
+  const [banner, setBanner] = useState<BannerPayload | null>(null);
+
+  const prevRequestsRef = useRef<Map<string, ConfirmationRequest>>(new Map());
+  const hasRunRef = useRef(false);
+
+  useEffect(() => {
+    const userId = profile?.id;
+    if (!userId) return;
+
+    const prevMap = prevRequestsRef.current;
+    const isFirstRun = !hasRunRef.current;
+
+    for (const request of requests) {
+      const prev = prevMap.get(request.id);
+
+      // I'm the assigned reviewer, and this request just arrived live.
+      if (!isFirstRun && !prev && request.reviewerId === userId && request.status === 'pending') {
+        const requesterName = members.find((m) => m.id === request.requesterId)?.displayName?.trim() || 'A squadmate';
+        getMissionById(request.userMissionId)
+          .then((mission) => {
+            setBanner({
+              kind: 'review_request',
+              requestId: request.id,
+              requesterName,
+              missionTitle: mission?.title ?? 'a mission',
+            });
+          })
+          .catch(() => undefined);
+      }
+
+      // I'm the requester, and this request just moved out of "pending". Process it
+      // (complete or revert the mission) whenever that hasn't happened yet — on the very
+      // first run after app open this silently catches up on anything answered while the
+      // app was closed (docs/01 §5C); after that, it's the live Realtime-driven path and
+      // also shows the banner.
+      if (request.requesterId === userId && request.status !== 'pending' && (!prev || prev.status === 'pending')) {
+        const mission = missions.find((m) => m.id === request.userMissionId);
+        if (mission && mission.status === 'pending_approval') {
+          if (request.status === 'approved') {
+            completeApprovalMission(mission, request).catch((err) => {
+              if (__DEV__) console.error('[ApprovalBanner] completeApprovalMission failed:', err);
+            });
+          } else {
+            revertApprovalMission(mission).catch((err) => {
+              if (__DEV__) console.error('[ApprovalBanner] revertApprovalMission failed:', err);
+            });
+          }
+        }
+
+        if (!isFirstRun) {
+          const reviewerName = members.find((m) => m.id === request.reviewerId)?.displayName?.trim() || 'Your squadmate';
+          setBanner({
+            kind: 'answered',
+            approved: request.status === 'approved',
+            reviewerName,
+            missionTitle: mission?.title ?? 'your mission',
+          });
+        }
+      }
+    }
+
+    prevRequestsRef.current = new Map(requests.map((r) => [r.id, r]));
+    hasRunRef.current = true;
+  }, [requests, profile?.id, members, missions, getMissionById, completeApprovalMission, revertApprovalMission]);
+
+  useEffect(() => {
+    if (!banner) return undefined;
+    const timer = setTimeout(() => setBanner(null), VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [banner]);
+
+  if (!banner) return null;
+
+  function handlePress() {
+    if (banner?.kind === 'review_request') {
+      router.push(`/review/${banner.requestId}`);
+    }
+    setBanner(null);
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} pointerEvents="box-none">
+      <Pressable style={styles.banner} onPress={handlePress} accessibilityRole="button">
+        {banner.kind === 'review_request' ? (
+          <Text style={styles.text}>
+            {banner.requesterName} asks you to confirm: {banner.missionTitle} · Review
+          </Text>
+        ) : (
+          <Text style={styles.text}>
+            {banner.reviewerName} {banner.approved ? 'approved' : 'rejected'} your {banner.missionTitle}{' '}
+            {banner.approved ? '✅' : '❌'}
+          </Text>
+        )}
+      </Pressable>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  banner: {
+    margin: spacing.md,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.accent,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  text: {
+    color: colors.text,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+  },
+});
+
+export default ApprovalBanner;

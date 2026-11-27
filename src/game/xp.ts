@@ -42,6 +42,20 @@ export function xpForMission(templateKey: string): number {
   return getMissionTemplate(templateKey)?.xp ?? 0;
 }
 
+/**
+ * Reviewing a request (docs/05 §2): approving or rejecting pays the same XP either way, so
+ * approving isn't rewarded over rejecting. Only the first `REVIEW_DAILY_CAP` rewarded
+ * reviews each local day pay XP — reviewing more is still allowed, it just stops paying.
+ */
+export const REVIEW_XP = 15;
+export const REVIEW_DAILY_CAP = 3;
+export const REVIEW_REASON = 'Reviewed a request';
+
+/** XP for one review, given how many reviews have already been rewarded today. */
+export function reviewXp(reviewsAlreadyRewardedToday: number): number {
+  return reviewsAlreadyRewardedToday < REVIEW_DAILY_CAP ? REVIEW_XP : 0;
+}
+
 /** The level for a given `xp_total` (docs/05 §3) — the highest level whose threshold is met. */
 export function levelFor(xpTotal: number): number {
   let level = LEVELS[0].level;

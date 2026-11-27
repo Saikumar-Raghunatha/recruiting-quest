@@ -99,6 +99,34 @@ export async function sumTodayPerEntryXp(userId: string, today: Date = new Date(
   return (data as { amount: number }[]).reduce((sum, row) => sum + row.amount, 0);
 }
 
+/**
+ * How many xp_events rows with exactly `reason` were earned today — used for the review XP
+ * daily cap (docs/05 §2: "max 3 rewarded reviews per day", src/game/xp.ts's `reviewXp`).
+ */
+export async function countTodayXpEventsWithReason(
+  userId: string,
+  reason: string,
+  today: Date = new Date(),
+): Promise<number> {
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const startOfTomorrow = new Date(startOfToday.getFullYear(), startOfToday.getMonth(), startOfToday.getDate() + 1);
+
+  const { count, error } = await supabase
+    .from('xp_events')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('reason', reason)
+    .gte('created_at', startOfToday.toISOString())
+    .lt('created_at', startOfTomorrow.toISOString());
+
+  if (error) {
+    logSupabaseError('xpRepo.countTodayXpEventsWithReason', error);
+    throw new Error('Could not check your XP today. Check your connection and try again.');
+  }
+
+  return count ?? 0;
+}
+
 /** Every reason this user already has an xp_events row for (the raid "already paid" check). */
 export async function listMyXpReasons(userId: string): Promise<string[]> {
   const { data, error } = await supabase.from('xp_events').select('reason').eq('user_id', userId);

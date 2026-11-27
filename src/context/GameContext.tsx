@@ -14,20 +14,38 @@ import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { newBadges } from '@/game/badges';
 import { hasAlreadyPaidRaid, raidProgress, raidReason, RAID_PAYOUT_XP } from '@/game/raid';
 import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
-import { levelFor, perEntryXp, PER_ENTRY_REASON, progressWithinLevel, xpForMission, type PerEntryKind } from '@/game/xp';
+import {
+  levelFor,
+  perEntryXp,
+  PER_ENTRY_REASON,
+  progressWithinLevel,
+  reviewXp,
+  REVIEW_REASON,
+  xpForMission,
+  type PerEntryKind,
+} from '@/game/xp';
 import { awardBadge, listMyBadgeKeys } from '@/repo/badgesRepo';
+import {
+  countMyReviews,
+  createRequest as createApprovalRequestRepo,
+  type ConfirmationRequest,
+} from '@/repo/approvalsRepo';
 import { listMyApplications, listMyCoffeeChats } from '@/repo/logsRepo';
 import {
+  completeApprovalMission as completeApprovalMissionRepo,
   completeLinkMission as completeLinkMissionRepo,
   devUnlockAllStages as devUnlockAllStagesRepo,
   getLogCountProgress as getLogCountProgressRepo,
+  getMissionById as getMissionByIdRepo,
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
+  revertApprovalMission as revertApprovalMissionRepo,
   type UserMission,
 } from '@/repo/missionsRepo';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { getSquad, getSquadWeeklyApplicationCount } from '@/repo/squadsRepo';
 import {
+  countTodayXpEventsWithReason,
   insertXpEvent,
   listMyXpReasons,
   postActivityFeedItem,
@@ -37,7 +55,12 @@ import {
 } from '@/repo/xpRepo';
 
 /** One thing that just happened and might be worth XP (docs/05 §8, "write the row(s)"). */
-export type XpSource = { kind: 'mission'; mission: UserMission } | { kind: 'log_entry'; entryKind: PerEntryKind };
+export type XpSource =
+  | { kind: 'mission'; mission: UserMission }
+  | { kind: 'log_entry'; entryKind: PerEntryKind }
+  /** Reviewing a request, approve or reject (docs/05 §2) — awarded on the reviewer's own
+   * phone, right after they submit their decision (Review modal). */
+  | { kind: 'review' };
 
 /** Everything earned by one `processEvent` call, shown together in the reward overlay. */
 export type RewardPayload = {
@@ -68,6 +91,16 @@ type GameContextValue = {
   unlockAllStages: () => Promise<void>;
   /** Runs docs/05 §8 steps 1–7 for everything in `sources` as one combined event. */
   processEvent: (sources: XpSource[]) => Promise<void>;
+  /** Any mission visible via RLS, yours or a squadmate's (docs/08 Step 7's approval flow —
+   * e.g. the ApprovalBanner looking up a requester's mission title on the reviewer's phone). */
+  getMissionById: (missionId: string) => Promise<UserMission | null>;
+  /** "Ask squad to confirm" (Mission detail, docs/03 #11): assigns a reviewer and flips the
+   * mission to `pending_approval`. Throws if no squadmate is eligible. */
+  requestApproval: (mission: UserMission, attachmentUrl: string | null) => Promise<void>;
+  /** Completes an `approval` mission once it's approved, then awards its XP (docs/08 Step 7). */
+  completeApprovalMission: (mission: UserMission, request: ConfirmationRequest) => Promise<void>;
+  /** Reverts a rejected `approval` mission back to `available` — no XP (docs/08 Step 7). */
+  revertApprovalMission: (mission: UserMission) => Promise<void>;
   /** Set by processEvent; the global RewardOverlay reads and clears this. */
   rewardPayload: RewardPayload | null;
   dismissReward: () => void;
@@ -155,6 +188,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       // Steps 1–2: write each source's xp_events row, summing as we go.
       let perEntryXpToday = await sumTodayPerEntryXp(userId, today);
+      let reviewsRewardedToday = await countTodayXpEventsWithReason(userId, REVIEW_REASON, today);
       let xpTotal = startingXpTotal;
 
       for (const source of sources) {
@@ -164,11 +198,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
             await insertXpEvent(userId, amount, `Completed: ${source.mission.title}`, source.mission.id);
             xpTotal += amount;
           }
-        } else {
+        } else if (source.kind === 'log_entry') {
           const amount = perEntryXp(source.entryKind, perEntryXpToday);
           perEntryXpToday += amount;
           if (amount > 0) {
             await insertXpEvent(userId, amount, PER_ENTRY_REASON[source.entryKind]);
+            xpTotal += amount;
+          }
+        } else {
+          const amount = reviewXp(reviewsRewardedToday);
+          reviewsRewardedToday += 1;
+          if (amount > 0) {
+            await insertXpEvent(userId, amount, REVIEW_REASON);
             xpTotal += amount;
           }
         }
@@ -195,11 +236,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
 
       // Step 4: badges. realInterviewApproved/offerApproved come from the missions we
-      // already have loaded; reviewsCompleted is always 0 until Step 7 counts reviews.
-      const [applications, coffeeChats, alreadyEarnedBadgeKeys] = await Promise.all([
+      // already have loaded; reviewsCompleted is every review this user has ever submitted
+      // (approve or reject), not capped the way the +15 XP above is (docs/05 §5 vs §2).
+      const [applications, coffeeChats, alreadyEarnedBadgeKeys, reviewsCompleted] = await Promise.all([
         listMyApplications(userId),
         listMyCoffeeChats(userId),
         listMyBadgeKeys(userId),
+        countMyReviews(userId),
       ]);
       const realInterviewApproved = missions.some(
         (mission) => mission.templateKey === 'S4_REAL_INTERVIEW' && mission.status === 'completed',
@@ -213,7 +256,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           coffeeChats: coffeeChats.length,
           realInterviewApproved,
           offerApproved,
-          reviewsCompleted: 0,
+          reviewsCompleted,
         },
         { dailyStreak: streakResult.dailyStreak, weeklyStreak: streakResult.weeklyStreak },
         alreadyEarnedBadgeKeys,
@@ -335,6 +378,44 @@ export function GameProvider({ children }: { children: ReactNode }) {
     await refreshMissions();
   }, [userId, refreshMissions]);
 
+  const getMissionById = useCallback((missionId: string) => getMissionByIdRepo(missionId), []);
+
+  const requestApproval = useCallback(
+    async (mission: UserMission, attachmentUrl: string | null) => {
+      if (!userId || !profile?.squadId) throw new Error('You need to be in a squad to do this.');
+      await createApprovalRequestRepo(mission, userId, profile.squadId, attachmentUrl);
+      await refreshMissions();
+    },
+    [userId, profile, refreshMissions],
+  );
+
+  const completeApprovalMission = useCallback(
+    async (mission: UserMission, request: ConfirmationRequest) => {
+      const updated = await completeApprovalMissionRepo(mission, {
+        url: request.attachmentUrl,
+        note: request.comment,
+      });
+
+      // Same reasoning as completeLinkMission: the mission is already saved as completed
+      // at this point, so a processEvent failure from here on is best-effort.
+      try {
+        await processEvent([{ kind: 'mission', mission: updated }]);
+      } catch (err) {
+        if (__DEV__) console.error('[GameContext] processEvent failed after completeApprovalMission:', err);
+        await refreshMissions();
+      }
+    },
+    [processEvent, refreshMissions],
+  );
+
+  const revertApprovalMission = useCallback(
+    async (mission: UserMission) => {
+      await revertApprovalMissionRepo(mission.id);
+      await refreshMissions();
+    },
+    [refreshMissions],
+  );
+
   const value = useMemo<GameContextValue>(
     () => ({
       profile,
@@ -349,6 +430,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getLogCountProgress,
       unlockAllStages,
       processEvent,
+      getMissionById,
+      requestApproval,
+      completeApprovalMission,
+      revertApprovalMission,
       rewardPayload,
       dismissReward,
     }),
@@ -365,6 +450,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getLogCountProgress,
       unlockAllStages,
       processEvent,
+      getMissionById,
+      requestApproval,
+      completeApprovalMission,
+      revertApprovalMission,
       rewardPayload,
       dismissReward,
     ],

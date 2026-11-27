@@ -1,6 +1,6 @@
 // Mission detail (docs/03 #11): title, stage, difficulty stars, XP reward, description,
-// tip, and the evidence section. 'link' and 'log_count' work this step — 'approval' shows a
-// placeholder until Step 7. No XP is awarded yet (Step 6).
+// tip, and the evidence section — 'link', 'log_count' and 'approval' (docs/08 Step 7) all
+// work. No XP is awarded for 'approval' until a squadmate approves it (GameContext).
 
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,8 +10,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
+import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
+import { eligibleReviewers } from '@/game/reviewer';
+import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
@@ -30,13 +33,16 @@ export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const {
+    profile,
     missions,
     isLoading: isMissionsLoading,
     error: missionsError,
     refreshMissions,
     completeLinkMission,
     getLogCountProgress,
+    requestApproval,
   } = useGame();
+  const { members, requests } = useSquad();
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
 
@@ -46,6 +52,10 @@ export default function MissionDetailScreen() {
 
   const [progress, setProgress] = useState<number | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
+
+  const [approvalUrl, setApprovalUrl] = useState('');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [isAskingSquad, setIsAskingSquad] = useState(false);
 
   // Refetch missions every time this screen gains focus — returning from the log-entry
   // modal (which can auto-complete this mission) is the main reason to.
@@ -100,6 +110,34 @@ export default function MissionDetailScreen() {
     router.push({ pathname: '/log-entry', params: { kind: mission.logKind } });
   }
 
+  async function handleAskSquad() {
+    if (!mission) return;
+    setApprovalError(null);
+
+    const trimmed = approvalUrl.trim();
+    if (trimmed) {
+      const validation = validateLink(mission.templateKey, trimmed);
+      if (!validation.ok) {
+        setApprovalError(validation.message);
+        return;
+      }
+    }
+
+    setIsAskingSquad(true);
+    try {
+      await requestApproval(mission, trimmed || null);
+    } catch (err) {
+      setApprovalError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setIsAskingSquad(false);
+    }
+  }
+
+  function memberName(userId: string | undefined): string {
+    if (!userId) return 'your squadmate';
+    return members.find((member) => member.id === userId)?.displayName?.trim() || 'your squadmate';
+  }
+
   if (isMissionsLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -123,6 +161,14 @@ export default function MissionDetailScreen() {
   const displayTitle = mission.aiTitle ?? mission.title;
   const displayTip = mission.aiTip ?? template?.builtInTip ?? '';
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
+
+  const missionRequests: ConfirmationRequest[] = requests
+    .filter((request) => request.userMissionId === mission.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const latestRequest = missionRequests[0];
+  const hasEligibleReviewer = profile
+    ? eligibleReviewers(profile.id, members.map((member) => ({ id: member.id, isBot: member.isBot }))).length > 0
+    : false;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -184,9 +230,44 @@ export default function MissionDetailScreen() {
                 <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
               </>
             )
-          ) : (
-            <Text style={styles.placeholder}>Coming in a later step.</Text>
-          )}
+          ) : mission.evidenceType === 'approval' ? (
+            mission.status === 'locked' ? (
+              <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            ) : mission.status === 'completed' ? (
+              <Text style={styles.completed}>
+                ✅ Approved by {memberName(latestRequest?.reviewerId)}
+                {latestRequest?.comment ? ` · "${latestRequest.comment}"` : ''}
+              </Text>
+            ) : mission.status === 'pending_approval' ? (
+              <Text style={styles.progress}>⏳ Waiting for {memberName(latestRequest?.reviewerId)} to review.</Text>
+            ) : (
+              <>
+                {latestRequest?.status === 'rejected' ? (
+                  <Text style={styles.rejected}>
+                    ❌ Rejected by {memberName(latestRequest.reviewerId)}
+                    {latestRequest.comment ? ` · "${latestRequest.comment}"` : ''}
+                  </Text>
+                ) : null}
+                <TextField
+                  label="Link (optional)"
+                  value={approvalUrl}
+                  onChangeText={setApprovalUrl}
+                  placeholder="https://..."
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  error={approvalError}
+                />
+                <Button
+                  label="Ask squad to confirm"
+                  onPress={handleAskSquad}
+                  loading={isAskingSquad}
+                  disabled={!hasEligibleReviewer}
+                />
+                {!hasEligibleReviewer ? <Text style={styles.locked}>Invite a squadmate first</Text> : null}
+              </>
+            )
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -269,10 +350,10 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.lg,
     fontWeight: fontWeights.semibold,
   },
-  placeholder: {
-    color: colors.textMuted,
+  rejected: {
+    color: colors.danger,
     fontSize: fontSizes.sm,
-    fontStyle: 'italic',
+    fontWeight: fontWeights.semibold,
   },
   error: {
     color: colors.danger,

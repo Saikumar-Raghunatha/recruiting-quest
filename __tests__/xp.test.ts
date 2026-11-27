@@ -1,6 +1,6 @@
 // Unit tests for src/game/xp.ts (docs/05 §9: levels, the per-entry daily cap).
 
-import { levelFor, perEntryXp, progressWithinLevel, xpForMission } from '@/game/xp';
+import { levelFor, perEntryXp, progressWithinLevel, reviewXp, xpForMission } from '@/game/xp';
 
 describe('levelFor', () => {
   it('0 XP is Level 1', () => expect(levelFor(0)).toBe(1));
@@ -37,6 +37,24 @@ describe('xpForMission', () => {
 
   it('is 0 for an unknown template key', () => {
     expect(xpForMission('NOT_A_REAL_KEY')).toBe(0);
+  });
+});
+
+describe('reviewXp', () => {
+  it('pays 15 XP for each of the first 3 rewarded reviews today', () => {
+    expect(reviewXp(0)).toBe(15);
+    expect(reviewXp(1)).toBe(15);
+    expect(reviewXp(2)).toBe(15);
+  });
+
+  it('pays nothing once 3 reviews have already been rewarded today', () => {
+    expect(reviewXp(3)).toBe(0);
+    expect(reviewXp(4)).toBe(0);
+  });
+
+  it('pays the same whether the review approved or rejected (caller decides which, not this function)', () => {
+    // reviewXp only sees "how many rewarded so far" — approve vs. reject never changes the amount.
+    expect(reviewXp(0)).toBe(reviewXp(0));
   });
 });
 

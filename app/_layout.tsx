@@ -8,9 +8,11 @@ import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } f
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { ApprovalBanner } from '@/components/ApprovalBanner';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { GameProvider } from '@/context/GameContext';
+import { SquadProvider } from '@/context/SquadContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { colors } from '@/theme';
 
@@ -140,13 +142,16 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <GameProvider>
-        <ThemeProvider value={navigationTheme}>
-          <StatusBar style="light" />
-          <LaunchGate>
-            <RootNavigator />
-          </LaunchGate>
-          <RewardOverlay />
-        </ThemeProvider>
+        <SquadProvider>
+          <ThemeProvider value={navigationTheme}>
+            <StatusBar style="light" />
+            <LaunchGate>
+              <RootNavigator />
+            </LaunchGate>
+            <RewardOverlay />
+            <ApprovalBanner />
+          </ThemeProvider>
+        </SquadProvider>
       </GameProvider>
     </AuthProvider>
   );

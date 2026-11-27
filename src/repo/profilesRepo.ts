@@ -123,6 +123,22 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
 }
 
 /**
+ * Every profile in `squadId` — human and bot (docs/05 §6.1's reviewer rule excludes bots
+ * itself; this returns everyone so the caller has `isBot` to filter on). RLS already lets
+ * any squad member read every squadmate's profile.
+ */
+export async function listSquadMembers(squadId: string): Promise<Profile[]> {
+  const { data, error } = await supabase.from('profiles').select('*').eq('squad_id', squadId);
+
+  if (error) {
+    logSupabaseError('profilesRepo.listSquadMembers', error);
+    throw new Error('Could not load your squad. Check your connection and try again.');
+  }
+
+  return (data as ProfileRow[]).map(toProfile);
+}
+
+/**
  * Sets `profiles.current_stage` (docs/04 §2's stage unlock rule, and the Me tab's Dev
  * tools "Unlock all stages" button). Called by missionsRepo after it unlocks a stage's
  * base missions, so the two numbers never drift apart.

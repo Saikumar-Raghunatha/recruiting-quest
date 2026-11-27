@@ -178,6 +178,104 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
   return toUserMission(data as UserMissionRow);
 }
 
+/** Any mission visible via RLS (yours or a squadmate's) — the approval flow needs to look
+ * up the *requester's* mission on the reviewer's phone, which isn't in that phone's own
+ * `listMyMissions` result (docs/08 Step 7). */
+export async function getMissionById(id: string): Promise<UserMission | null> {
+  const { data, error } = await supabase.from('user_missions').select('*').eq('id', id).maybeSingle();
+
+  if (error) {
+    logSupabaseError('missionsRepo.getMissionById', error);
+    throw new Error('Could not load that mission. Check your connection and try again.');
+  }
+
+  return data ? toUserMission(data as UserMissionRow) : null;
+}
+
+/**
+ * Flips a mission to `pending_approval` right after its confirmation_request is created
+ * (approvalsRepo.createRequest, docs/03 #11).
+ */
+export async function markMissionPendingApproval(missionId: string): Promise<UserMission> {
+  const { data, error } = await supabase
+    .from('user_missions')
+    .update({ status: 'pending_approval' satisfies MissionStatus })
+    .eq('id', missionId)
+    .select('*')
+    .single();
+
+  if (error) {
+    logSupabaseError('missionsRepo.markMissionPendingApproval', error);
+    throw new Error('Could not update this mission. Check your connection and try again.');
+  }
+
+  return toUserMission(data as UserMissionRow);
+}
+
+/**
+ * Completes an `approval` mission once the reviewer approves it (docs/03 #11, docs/08
+ * Step 7): saves the attachment link + reviewer's comment as evidence, marks the mission
+ * completed, and — for a base mission — checks the stage-unlock rule, same as
+ * completeLinkMission. Does not award XP itself; GameContext.processEvent does, right
+ * after this resolves, on the requester's own phone.
+ */
+export async function completeApprovalMission(
+  mission: UserMission,
+  evidence: { url: string | null; note: string | null },
+): Promise<UserMission> {
+  const { error: evidenceError } = await supabase.from('evidence').insert({
+    user_mission_id: mission.id,
+    user_id: mission.userId,
+    type: 'approval',
+    url: evidence.url,
+    note: evidence.note,
+  });
+
+  if (evidenceError) {
+    logSupabaseError('missionsRepo.completeApprovalMission (evidence)', evidenceError);
+    throw new Error('Could not save your evidence. Check your connection and try again.');
+  }
+
+  const { data, error } = await supabase
+    .from('user_missions')
+    .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
+    .eq('id', mission.id)
+    .select('*')
+    .single();
+
+  if (error) {
+    logSupabaseError('missionsRepo.completeApprovalMission (status)', error);
+    throw new Error('Could not mark this mission complete. Check your connection and try again.');
+  }
+
+  if (mission.source === 'base') {
+    await unlockNextStageIfComplete(mission.userId, mission.stage);
+  }
+
+  return toUserMission(data as UserMissionRow);
+}
+
+/**
+ * Reverts an `approval` mission back to `available` after a rejection, so the requester can
+ * edit their evidence and ask again (docs/03 #11). No evidence row, no XP, no stage check —
+ * nothing was actually completed.
+ */
+export async function revertApprovalMission(missionId: string): Promise<UserMission> {
+  const { data, error } = await supabase
+    .from('user_missions')
+    .update({ status: 'available' satisfies MissionStatus })
+    .eq('id', missionId)
+    .select('*')
+    .single();
+
+  if (error) {
+    logSupabaseError('missionsRepo.revertApprovalMission', error);
+    throw new Error('Could not update this mission. Check your connection and try again.');
+  }
+
+  return toUserMission(data as UserMissionRow);
+}
+
 /**
  * Stage unlock rule (docs/04 §2): once every *base* mission in `stage` is completed,
  * flips Stage `stage + 1`'s locked base missions to available and bumps
