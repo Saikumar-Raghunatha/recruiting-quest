@@ -12,7 +12,7 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
-import { recommend } from '@/game/engine';
+import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
 import { hasAlreadyPaidRaid, raidProgress, raidReason, RAID_PAYOUT_XP } from '@/game/raid';
 import { buildUserStats } from '@/game/stats';
@@ -44,6 +44,7 @@ import {
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
   revertApprovalMission as revertApprovalMissionRepo,
+  updateMissionReasons,
   type UserMission,
 } from '@/repo/missionsRepo';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
@@ -185,8 +186,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
   /**
    * The mission engine trigger (docs/04 §5): fetches fresh profile, missions and log rows
    * itself (never trusts this component's own possibly-stale state), builds `UserStats`
-   * (game/stats.ts), runs `recommend()` (game/engine.ts), and saves any results. Best-effort
-   * — a failure here must never surface as an error for whatever the user just did.
+   * (game/stats.ts), then runs both `recommend()` (what's new, game/engine.ts) and
+   * `refreshReasons()` (guard rail 4 — keeping existing recommendations' reason lines
+   * current, or freezing them once they're no longer true) and saves whatever either one
+   * returns. Best-effort — a failure here must never surface as an error for whatever the
+   * user just did.
    */
   const runRecommendationEngine = useCallback(async () => {
     if (!userId) return;
@@ -217,10 +221,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
         },
       );
 
-      const recommendations = recommend(stats, freshMissions, new Date());
-      if (recommendations.length === 0) return;
+      const now = new Date();
+      const recommendations = recommend(stats, freshMissions, now);
+      const reasonUpdates = refreshReasons(stats, freshMissions, now);
+      if (recommendations.length === 0 && reasonUpdates.length === 0) return;
 
-      await createRecommendedMissions(userId, recommendations);
+      if (recommendations.length > 0) await createRecommendedMissions(userId, recommendations);
+      if (reasonUpdates.length > 0) await updateMissionReasons(reasonUpdates);
       await refreshMissions();
     } catch (err) {
       if (__DEV__) console.error('[GameContext] runRecommendationEngine failed:', err);

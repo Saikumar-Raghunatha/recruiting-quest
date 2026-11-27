@@ -1,7 +1,7 @@
 // Every Supabase call for the `user_missions` table lives here (docs/07 §3).
 
 import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
-import type { Recommendation } from '@/game/engine';
+import type { Recommendation, ReasonUpdate } from '@/game/engine';
 import { countQualifyingEntries } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
 import {
@@ -218,6 +218,24 @@ export async function createRecommendedMissions(
   }
 
   return (data as UserMissionRow[]).map(toUserMission);
+}
+
+/**
+ * Applies the reason-line changes `game/engine.ts`'s `refreshReasons()` computed (docs/04
+ * §4 guard rail 4): keeps a still-firing recommendation's reason current, or freezes a
+ * no-longer-firing one. A plain loop of single-row updates — simple, and small enough at
+ * this app's scale (at most 3 uncompleted recommended missions per user) not to matter.
+ * A no-op for an empty list.
+ */
+export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<void> {
+  for (const update of updates) {
+    const { error } = await supabase.from('user_missions').update({ reason: update.reason }).eq('id', update.missionId);
+
+    if (error) {
+      logSupabaseError('missionsRepo.updateMissionReasons', error);
+      throw new Error('Could not refresh your recommendations. Check your connection and try again.');
+    }
+  }
 }
 
 /** Any mission visible via RLS (yours or a squadmate's) — the approval flow needs to look

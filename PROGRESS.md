@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 8 – Mission engine + recommendations
+- **Last completed step:** Fix – refresh recommendation reasons
 - **Next step:** Step 9 – AI provider + settings toggle + fallback
-- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (63 tests), `npx expo-doctor` 20/20. **You must still have (re-)run `supabase/schema.sql`** (from the "Fix: create squad via RPC" step) for Onboarding/Squad setup/Journey to work at all — Step 8 made no schema changes. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
+- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (67 tests), `npx expo-doctor` 20/20. **You must still have (re-)run `supabase/schema.sql`** (from the "Fix: create squad via RPC" step) for Onboarding/Squad setup/Journey to work at all — neither Step 8 nor this fix made any schema changes. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
 
 ## Environment
 | Item | Value |
@@ -124,9 +124,30 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 8] A second, independent `AppState` "app came to the foreground" listener was added inside `GameContext`, alongside `SquadContext`'s existing one (Step 7) — not merged into one shared listener, since the two contexts are deliberately independent of each other (Step 7's decision) and each only needs to re-run its own trigger (`SquadContext` refetches squad data; `GameContext` re-runs the recommendation engine).
 - [Step 8] The "Recommended for you" section (Journey) and Mission detail's reason line show a recommended mission whenever its status isn't `completed` — including `pending_approval` (e.g. `REC_GET_REFERRALS` waiting on a squadmate's review) — not only `available`. `docs/03` #6 just says "shown only when the engine has suggestions"; hiding an awaiting-approval recommendation would make it disappear from the user's view entirely until approved or rejected, which seemed like the wrong read of "suggestions" the user is actively working on.
 - [Step 8] Dev tools' **Add 15 test applications** does the same follow-up a real logged application does (`recomputeLogCountMissions` → `processEvent` if something completed, else `runRecommendationEngine()` directly) rather than only inserting rows — the Step 8 acceptance criteria expects tapping it to make `REC_REWORK_RESUME`/`REC_GET_REFERRALS` show up immediately, which needs the engine to actually run, not just the rows to exist.
+- [Fix: refresh recommendation reasons] **No `rule_id` column was added** — the user's request offered this as an option "if needed." It isn't: every `REC_*` template already belongs to exactly one rule (R1 only ever creates `REC_REWORK_RESUME`/`REC_GET_REFERRALS`, R2 only `REC_PRACTICE_BEHAVIORAL`/`REC_PRACTICE_CASE`, etc. — docs/04 §4's own table), so `src/game/engine.ts` derives "which rule made this mission" from its existing `template_key` via a small static map (`TEMPLATE_RULE`). No schema change, no SQL to run. If a future template is ever shared by two rules, this would need revisiting — flag it to the user then.
+- [Fix: refresh recommendation reasons] A frozen reason ("Recommended Jun 15: ...") **un-freezes automatically** if its rule starts firing again later (checked unconditionally before the frozen-check in `refreshReasons`) — the request didn't address this case explicitly, but leaving a stale freeze in place while the same problem recurs (e.g. response rate drops below 10% again after recovering) seemed clearly wrong for a mission that's supposed to reflect the user's *current* numbers.
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Fix – refresh recommendation reasons (2026-11-27)
+**Status:** ✅
+**What was built:** docs/04 §4 guard rail 4 said a recommendation's reason line never changes once set, which left stale numbers on screen once the underlying stats moved on — confusing for a live demo. Guard rail 4 now also keeps each uncompleted recommended mission's reason current without ever deleting the mission:
+- `src/game/engine.ts`: `ExistingMission` gained `id` and `reason` fields (both already present on a real `UserMission`, so no caller conversion was needed). Rule evaluation was factored into a shared `evaluateRules(stats)` (used by both `recommend()` and the new function, so the two can never disagree on a rule's current reason text) plus a static `TEMPLATE_RULE` map (template key → the one rule that ever creates it — see Decisions for why this replaces a `rule_id` column). New `refreshReasons(stats, existing, now)`: for every uncompleted recommended mission, replaces the reason with current numbers if its rule still fires, or freezes it once as `"Recommended <short date>: <original reason, past tense>"` if not (already-frozen reasons are left alone; a later refire un-freezes automatically).
+- `__tests__/engine.test.ts`: 4 new tests — still-fires (reason updates), no-longer-fires (reason freezes once, and freezing twice is a no-op), a refire resuming live updates, and completed missions being left alone.
+- `src/repo/missionsRepo.ts`: added `updateMissionReasons(updates)` — applies `refreshReasons`'s output as individual `reason` column updates.
+- `src/context/GameContext.tsx`: `runRecommendationEngine()` now also calls `refreshReasons()` alongside `recommend()` on every run (same trigger points as Step 8: the `processEvent` hook, log edits/deletes, app foreground, and the Dev tools button) and saves its output via `updateMissionReasons`.
+- `docs/04-mission-engine.md` §4: guard rail 4 rewritten to describe the refresh/freeze/un-freeze behavior above.
+**Files added/changed:** `src/game/engine.ts`, `__tests__/engine.test.ts`, `src/repo/missionsRepo.ts`, `src/context/GameContext.tsx`, `docs/04-mission-engine.md`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** none — see Decisions for why a `rule_id` column wasn't needed.
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` ✅ 67/67 passed (63 + 4 new) · `npx expo-doctor` ✅ 20/20 checks passed.
+**How the user verifies on the phone:**
+1. Get a "Rework your résumé" recommendation on screen (e.g. Dev tools → Add 15 test applications), note its reason line.
+2. Log a few more test applications or edit some to `responded` so the response rate climbs to 10%+, then background and reopen the app (or revisit Journey) → the reason line changes to "Recommended `<today's date>`: Response rate was ...% ... below 10%." and doesn't keep changing on further app opens.
+3. If the response rate drops back below 10% again, the reason line goes back to live numbers.
+4. `npm test` passes (67 tests).
+**Next step:** Step 9 – AI provider + settings toggle + fallback
 
 ### Step 8 – Mission engine + recommendations (2026-11-27)
 **Status:** ✅

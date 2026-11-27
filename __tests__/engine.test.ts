@@ -1,7 +1,8 @@
 // Unit tests for src/game/engine.ts — docs/04 §8's T1–T9 test cases for the recommendation
-// rules R1–R5 and their guard rails (no duplicates, 7-day cooldown, 3-mission cap).
+// rules R1–R5 and their guard rails (no duplicates, 7-day cooldown, 3-mission cap), plus
+// `refreshReasons`'s guard rail 4 behavior (reason lines stay current or freeze once).
 
-import { recommend, type ExistingMission } from '@/game/engine';
+import { recommend, refreshReasons, type ExistingMission } from '@/game/engine';
 import type { UserStats } from '@/game/stats';
 
 const NOW = new Date('2026-06-15T12:00:00');
@@ -122,7 +123,9 @@ describe('recommend', () => {
       applicationsThisWeek: 5,
       weeklyHours: 8,
     });
-    const existing: ExistingMission[] = [{ templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null }];
+    const existing: ExistingMission[] = [
+      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: 'old reason' },
+    ];
     const result = recommend(stats, existing, NOW);
     expect(keys(result)).toEqual(['REC_GET_REFERRALS']);
   });
@@ -138,9 +141,71 @@ describe('recommend', () => {
     });
     const twoDaysAgo = new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString();
     const existing: ExistingMission[] = [
-      { templateKey: 'REC_REWORK_RESUME', status: 'completed', completedAt: twoDaysAgo },
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'completed',
+        completedAt: twoDaysAgo,
+        reason: 'old reason',
+      },
     ];
     const result = recommend(stats, existing, NOW);
     expect(keys(result)).toEqual(['REC_GET_REFERRALS']);
+  });
+});
+
+describe('refreshReasons', () => {
+  const R1_STATS: Partial<UserStats> = {
+    totalApplications: 18,
+    responses: 1,
+    responseRate: 1 / 18,
+    coffeeChats: 4,
+    currentStage: 3,
+    applicationsThisWeek: 5,
+    weeklyHours: 8,
+  };
+  const ORIGINAL_REASON = 'Response rate 6% from 18 applications – below 10%.';
+
+  it('still fires: replaces the reason with the current numbers', () => {
+    const stats = baseStats({ ...R1_STATS, totalApplications: 20, responseRate: 0.05 }); // still < 10%
+    const existing: ExistingMission[] = [
+      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: ORIGINAL_REASON },
+    ];
+    expect(refreshReasons(stats, existing, NOW)).toEqual([
+      { missionId: 'm1', reason: 'Response rate 5% from 20 applications – below 10%.' },
+    ]);
+  });
+
+  it('no longer fires: freezes the reason once, in past tense with a short date', () => {
+    const stats = baseStats({ ...R1_STATS, responseRate: 0.25 }); // now ≥ 10%, R1 no longer fires
+    const existing: ExistingMission[] = [
+      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: ORIGINAL_REASON },
+    ];
+    const updates = refreshReasons(stats, existing, NOW);
+    expect(updates).toEqual([
+      { missionId: 'm1', reason: 'Recommended Jun 15: Response rate was 6% from 18 applications, below 10%.' },
+    ]);
+
+    // Running it again on the now-frozen reason makes no further change (the freeze date
+    // doesn't keep moving).
+    const alreadyFrozen: ExistingMission[] = [{ ...existing[0], reason: updates[0].reason }];
+    expect(refreshReasons(stats, alreadyFrozen, NOW)).toEqual([]);
+  });
+
+  it('a mission whose rule fires again later resumes live updates', () => {
+    const frozen = 'Recommended Jun 1: Response rate was 6% from 18 applications, below 10%.';
+    const existing: ExistingMission[] = [
+      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: frozen },
+    ];
+    const stats = baseStats(R1_STATS); // R1 fires again
+    expect(refreshReasons(stats, existing, NOW)).toEqual([{ missionId: 'm1', reason: ORIGINAL_REASON }]);
+  });
+
+  it('leaves completed recommended missions alone', () => {
+    const stats = baseStats({ totalApplications: 0, coffeeChats: 0, currentStage: 1 });
+    const existing: ExistingMission[] = [
+      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'completed', completedAt: NOW.toISOString(), reason: ORIGINAL_REASON },
+    ];
+    expect(refreshReasons(stats, existing, NOW)).toEqual([]);
   });
 });
