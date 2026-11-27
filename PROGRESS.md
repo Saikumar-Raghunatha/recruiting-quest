@@ -4,10 +4,10 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 10 – Squad tab, Stats tab, and atomic weekly raid rewards. Automated checks passed. The Supabase migration and two-phone checks are pending.
-- **Next step:** Step 11 – Sample history + reset. See `docs/08` Step 11.
-- **Overall state:** TypeScript is clean, all 81 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 phone checks are also pending.
-- **Supabase SQL:** `supabase/schema.sql` reproduces the full schema for a new project. For an existing Step 9 database, run [the Step 10 incremental migration](supabase/migrations/20261127_weekly_raid.sql) in the Supabase SQL Editor. It is transactional and re-runnable and preserves existing data.
+- **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The live migrations and two-phone checks are pending.
+- **Next step:** Apply the pending migrations and verify Step 11 on two phones. Step 12 is the next build step.
+- **Overall state:** TypeScript is clean, all 96 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 and Step 10 phone checks are also pending.
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. On the existing project, run [the Step 10 weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) if pending, then run [the Step 11 sample history migration](supabase/migrations/20261128_sample_history.sql) in the Supabase SQL Editor. Both are transactional and re-runnable.
 
 ## Environment
 | Item | Value |
@@ -18,7 +18,7 @@
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is the committed, blank-values template). Confirmed `.env` is **not tracked by git** (`git ls-files` shows only `.env.example`). |
 | AI provider in .env | **gemini** (a key is present; Step 9 reads the provider, endpoint and model from `.env`) |
 | DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
-| schema.sql run in Supabase | **Through Step 9**, including `rule_id`. The Step 10 incremental migration is pending on the live project. |
+| schema.sql run in Supabase | **Through Step 9**, including `rule_id`. The Step 10 and Step 11 incremental migrations are pending on the live project. |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -34,12 +34,13 @@
 | 8 | Mission engine + recommendations | ✅ | `efded5d` |
 | 9 | AI provider + toggle + fallback | ✅ | Step 9 commit |
 | 10 | Squad tab + Stats tab + atomic weekly raid rewards | ✅ | Step 10 commit |
-| 11 | Sample history + reset | ⬜ | |
+| 11 | Sample history + reset | ✅ | Step 11 commit |
 | 12 | Polish + demo rehearsal | ⬜ | |
 
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 11] Apply the sample history migration after the weekly raid migration on the live project. The two-phone checks below are pending.
 - [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.
@@ -127,6 +128,28 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 11 – Sample history and account reset (2026-11-27)
+
+**Status:** ✅ Implementation and automated checks complete. Live migration and two-phone checks pending.
+
+**What was built:** Settings confirms and runs the load and reset actions with loading and success feedback. The squad creator gets Variant A and a joiner gets Variant B. Both replay normal log, mission, and streak XP. The 10-applications mission completes in week −1 at the later of the 10th application and the third coffee chat, as documented in `docs/06`. Load preserves completed missions and their evidence and XP, rebuilds the profile and badges, and runs the recommendation engine. Reset preserves onboarding, AI preference, squad membership, and the other account's logs and rewards.
+
+**Files added/changed:** `app/settings.tsx`, `src/context/GameContext.tsx`, `src/game/sampleData.ts`, `src/game/xp.ts`, the missions, sample history, and XP repos, `__tests__/sampleData.test.ts`, schema and migration SQL, and `docs/02-data-model.md` and `docs/06-sample-data.md`.
+
+**Packages installed:** None.
+
+**Schema changes:** Run the exact [Step 11 incremental SQL](supabase/migrations/20261128_sample_history.sql) after the Step 10 migration. The authenticated load and reset RPCs share a per-account profile lock. Load records one zero-XP marker and reset clears it with the caller's progress. Live SQL is pending.
+
+**Checks:** `npx tsc --noEmit` passed. `npm test` passed all 96 tests. `npx expo-doctor` passed 20/20. The iOS bundle exported. Local PostgreSQL verified fresh install, re-running the migration on Step 10 data, transactional rollback, two simultaneous loads yielding one successful load, both variants' balances and stages, preservation of a live mission and its evidence and XP, and reset isolation across two accounts. The Step 10 raid SQL regression also passed with the Step 11 schema.
+
+**Two-phone checks (pending):**
+1. Create two fresh accounts with 8 hours per week. Create the squad on Phone A and join it on Phone B.
+2. On Phone A, use **Me → Settings → Load sample history**. Verify Stage 4, Level 4, 600 XP, a 3-day streak, a 4-week streak, four badges, and the Rework résumé, Get referrals, and Application push recommendations. Reopen Settings and confirm Load sample history is disabled.
+3. Load sample history on Phone B. Verify Stage 4, Level 4, 610 XP, the same streak and badge counts, and the Practice behavioral, Case mock, and Application push recommendations. Confirm the shared raid shows 5 / 40 with a fresh squad and the default target.
+4. Reset Phone A in Settings. Verify Stage 1, Level 1, 0 XP, and that the account remains in its squad. Check that Phone A can load again and that Phone B keeps its own history and rewards.
+
+**Next step:** Step 12 – Polish and demo rehearsal.
 
 ### Step 10 follow-up – Members visibility (2026-11-27)
 

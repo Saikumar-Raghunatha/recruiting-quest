@@ -59,7 +59,9 @@ All dates are relative to **today** (day 0). "Wk −3" means three weeks before 
 | S1_UPDATE_LINKEDIN | Wk −3 | `https://www.linkedin.com/in/sample` |
 | S1_RESUME_FEEDBACK | Wk −3 | approval note: "Sample data" (no request row needed) |
 | S2_COFFEE_CHATS_3 | Wk −1 | count reached 3 |
-| S3_APPLICATIONS_10 | Wk −2 | count reached 10 |
+| S3_APPLICATIONS_10 | Wk −1 | count reached 10 |
+
+Date the 10-applications completion to the later of the 10th application timestamp and the third coffee chat timestamp. The chat completes Stage 2 and unlocks Stage 3, so both the unlock and the counted proof are in place at completion. This rule applies to both variants.
 
 If any of these missions were already completed **live** (e.g. the résumé-feedback approval in the demo), they're left untouched. Sample history only fills gaps.
 
@@ -97,7 +99,7 @@ Then **activity is guaranteed on the last 3 days** (day −2, −1, 0), plus at 
 
 | | Variant A | Variant B |
 |---|---|---|
-| Approx. XP total | ~600 (Lv 4 Applicant) | ~560 (Lv 4 Applicant) |
+| Approx. XP total | 600 (Lv 4 Applicant) | 610 (Lv 4 Applicant) |
 | Daily streak | 3 | 3 |
 | Weekly streak | 4 (→ STEADY badge) | 4 (→ STEADY badge) |
 | Badges | FIRST_APPLICATION, NETWORKER, TEN_APPS_CLUB, STEADY | FIRST_APPLICATION, NETWORKER, TEN_APPS_CLUB, STEADY |

@@ -1,0 +1,126 @@
+// Prepares the signed-in account's sample load and reset as atomic Supabase operations.
+
+import { getBadgeDef } from '@/game/catalog';
+import { newBadges } from '@/game/badges';
+import { buildVariantA, buildVariantB, replaySampleXp } from '@/game/sampleData';
+import { levelFor, xpForMission } from '@/game/xp';
+import { supabase } from '@/lib/supabase';
+import { countMyReviews } from '@/repo/approvalsRepo';
+import { listMyBadgeKeys } from '@/repo/badgesRepo';
+import { listMyApplications, listMyCoffeeChats } from '@/repo/logsRepo';
+import { baseMissionRows, listMyMissions } from '@/repo/missionsRepo';
+import { getMyProfile } from '@/repo/profilesRepo';
+import { getSquad } from '@/repo/squadsRepo';
+import { listMyXpEvents, recomputeProfileFromXp } from '@/repo/xpRepo';
+import { logSupabaseError } from '@/utils/devLog';
+
+const SAMPLE_LOADED = 'SAMPLE_LOADED';
+
+export async function hasSampleHistory(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('xp_events').select('id')
+    .eq('user_id', userId).eq('reason', SAMPLE_LOADED).maybeSingle();
+  if (error) {
+    logSupabaseError('sampleHistoryRepo.hasSampleHistory', error);
+    throw new Error('Could not check your sample history. Check your connection and try again.');
+  }
+  return data !== null;
+}
+
+export async function loadSampleHistory(userId: string): Promise<boolean> {
+  if (await hasSampleHistory(userId)) return false;
+  const [profile, missions, ledger, applications, coffeeChats, earnedBadges, reviewsCompleted] = await Promise.all([
+    getMyProfile(userId), listMyMissions(userId), listMyXpEvents(userId),
+    listMyApplications(userId), listMyCoffeeChats(userId), listMyBadgeKeys(userId), countMyReviews(userId),
+  ]);
+  if (ledger.some(({ reason }) => reason === SAMPLE_LOADED)) return false;
+  if (!profile?.squadId) throw new Error('Join a squad before loading sample history.');
+  const squad = await getSquad(profile.squadId);
+  if (!squad) throw new Error('Could not find your squad. Try again.');
+
+  const today = new Date();
+  const variant = squad.createdBy === userId ? 'A' : 'B';
+  const sample = variant === 'A' ? buildVariantA(userId, today) : buildVariantB(userId, today);
+  const baseMissions = new Map(missions.filter(({ source }) => source === 'base')
+    .map((mission) => [mission.templateKey, mission]));
+  const completions = sample.completions.filter(({ templateKey }) => {
+    const mission = baseMissions.get(templateKey);
+    if (!mission) throw new Error('Could not find your starting missions. Try again.');
+    return mission.status !== 'completed';
+  });
+
+  const sampleXp = replaySampleXp({ ...sample, completions }, ledger);
+  const counters = recomputeProfileFromXp([...ledger, ...sampleXp]);
+  const completed = (key: string) => baseMissions.get(key)?.status === 'completed';
+  const badges = newBadges({
+    totalApplications: applications.length + sample.applications.length,
+    coffeeChats: coffeeChats.length + sample.coffeeChats.length,
+    realInterviewApproved: completed('S4_REAL_INTERVIEW'),
+    offerApproved: completed('S5_LOG_OUTCOME'),
+    reviewsCompleted,
+  }, counters, earnedBadges);
+
+  const name = profile.displayName || 'A squadmate';
+  const oldLevel = levelFor(ledger.reduce((total, { amount }) => total + amount, 0));
+  const newLevel = levelFor(counters.xpTotal);
+  const applicationsMission = baseMissions.get('S3_APPLICATIONS_10')!;
+  const feed = sample.feedItems.flatMap<{ type: string; message: string; created_at: string }>(({ type, createdAt }) => {
+    if (type === 'mission_completed' && applicationsMission.status !== 'completed') {
+      return [{ type, message: `${name} completed ${applicationsMission.title}`, created_at: createdAt }];
+    }
+    if (type === 'badge_earned' && badges.includes('TEN_APPS_CLUB')) {
+      const badge = getBadgeDef('TEN_APPS_CLUB')!;
+      return [{ type, message: `${name} earned ${badge.icon} ${badge.name}`, created_at: createdAt }];
+    }
+    if (type === 'level_up' && newLevel > oldLevel) {
+      return [{ type, message: `${name} reached Lv ${newLevel}`, created_at: createdAt }];
+    }
+    return [];
+  });
+
+  const { data, error } = await supabase.rpc('load_my_sample_history', {
+    account_id: userId,
+    expected_event_count: ledger.length,
+    variant,
+    sample: {
+      applications: sample.applications.map(({ company, role, jobUrl, appliedOn, status, createdAt }) =>
+        ({ company, role, job_url: jobUrl, applied_on: appliedOn, status, created_at: createdAt })),
+      coffee_chats: sample.coffeeChats.map(({ company, personName, chatDate, notes, createdAt }) =>
+        ({ company, person_name: personName, chat_date: chatDate, notes, created_at: createdAt })),
+      interviews: sample.interviews.map(({ company, round, outcome, interviewDate, createdAt }) =>
+        ({ company, round, outcome, interview_date: interviewDate, created_at: createdAt })),
+      completions: completions.map(({ templateKey, completedAt, evidence }) => ({
+        mission_id: baseMissions.get(templateKey)!.id,
+        template_key: templateKey, completed_at: completedAt, amount: xpForMission(templateKey),
+        type: evidence.type, url: evidence.url ?? null, note: evidence.note ?? null,
+      })),
+      xp_events: sampleXp.map(({ amount, reason, createdAt, templateKey }) => ({
+        amount, reason, created_at: createdAt,
+        mission_id: templateKey ? baseMissions.get(templateKey)!.id : null,
+      })),
+      streaks: {
+        daily_streak: counters.dailyStreak, weekly_streak: counters.weeklyStreak,
+        best_daily_streak: counters.bestDailyStreak, best_weekly_streak: counters.bestWeeklyStreak,
+        last_active_date: counters.lastActiveDate,
+      },
+      badges,
+      feed,
+    },
+  });
+  if (error) {
+    logSupabaseError('sampleHistoryRepo.loadSampleHistory', error);
+    if (error.code === '40001') throw new Error('Your progress changed while loading. Try again.');
+    throw new Error('Could not load sample history. Check your connection and try again.');
+  }
+  return data === true;
+}
+
+export async function resetMyProgress(userId: string): Promise<void> {
+  const { error } = await supabase.rpc('reset_my_progress', {
+    account_id: userId,
+    base_missions: baseMissionRows(userId),
+  });
+  if (error) {
+    logSupabaseError('sampleHistoryRepo.resetMyProgress', error);
+    throw new Error('Could not reset your progress. Check your connection and try again.');
+  }
+}

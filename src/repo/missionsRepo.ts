@@ -87,6 +87,22 @@ function toUserMission(row: UserMissionRow): UserMission {
   };
 }
 
+export function baseMissionRows(userId: string) {
+  return BASE_MISSIONS.map((template) => ({
+    user_id: userId,
+    template_key: template.key,
+    stage: template.stage,
+    title: template.title,
+    description: template.description,
+    evidence_type: template.evidenceType,
+    log_kind: template.logKind ?? null,
+    target_count: template.targetCount,
+    difficulty: template.difficulty,
+    status: (template.stage === 1 ? 'available' : 'locked') satisfies MissionStatus,
+    source: 'base' satisfies MissionSource,
+  }));
+}
+
 /**
  * Creates the starting journey for a brand-new user: every base mission template
  * (src/game/catalog.ts), Stage 1 `available`, Stages 2–5 `locked` (docs/04 §2).
@@ -107,21 +123,7 @@ export async function createBaseMissions(userId: string): Promise<void> {
 
   if (count && count > 0) return;
 
-  const rows = BASE_MISSIONS.map((template) => ({
-    user_id: userId,
-    template_key: template.key,
-    stage: template.stage,
-    title: template.title,
-    description: template.description,
-    evidence_type: template.evidenceType,
-    log_kind: template.logKind ?? null,
-    target_count: template.targetCount,
-    difficulty: template.difficulty,
-    status: (template.stage === 1 ? 'available' : 'locked') satisfies MissionStatus,
-    source: 'base' satisfies MissionSource,
-  }));
-
-  const { error } = await supabase.from('user_missions').insert(rows);
+  const { error } = await supabase.from('user_missions').insert(baseMissionRows(userId));
 
   if (error) {
     logSupabaseError('missionsRepo.createBaseMissions (insert)', error);

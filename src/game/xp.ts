@@ -2,6 +2,8 @@
 
 import { getMissionTemplate, LEVELS } from './catalog';
 
+export type XpLedgerEvent = { amount: number; reason: string; createdAt: string };
+
 /** The three log-entry actions that earn a small, capped amount of XP (docs/05 §2). */
 export type PerEntryKind = 'application' | 'coffee_chat' | 'interview';
 

@@ -3,7 +3,7 @@
 // `activity_feed` writer other repos reuse for the feed items processEvent writes.
 
 import { recomputeStreaksFromActiveDays } from '@/game/streaks';
-import { PER_ENTRY_REASON_PREFIX } from '@/game/xp';
+import { PER_ENTRY_REASON_PREFIX, type XpLedgerEvent } from '@/game/xp';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
@@ -157,24 +157,35 @@ export async function countTodayXpEventsWithReason(
   return count ?? 0;
 }
 
-/**
- * Rebuilds `xp_total`, `level` and both streaks from scratch using every `xp_events` row
- * (docs/05 §4). Used after "Load sample history"/"Reset" (Step 11) — not wired to a button
- * yet, but correct and unit-tested (via `recomputeStreaksFromActiveDays`) now.
- */
-export async function recomputeProfile(userId: string): Promise<void> {
-  const { data, error } = await supabase.from('xp_events').select('reason, created_at').eq('user_id', userId);
+export async function listMyXpEvents(userId: string): Promise<XpLedgerEvent[]> {
+  const events: XpLedgerEvent[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('xp_events').select('amount, reason, created_at')
+      .eq('user_id', userId).order('id').range(offset, offset + pageSize - 1);
 
-  if (error) {
-    logSupabaseError('xpRepo.recomputeProfile (read)', error);
-    throw new Error('Could not recompute your profile. Check your connection and try again.');
+    if (error) {
+      logSupabaseError('xpRepo.listMyXpEvents', error);
+      throw new Error('Could not read your XP history. Check your connection and try again.');
+    }
+    events.push(...data.map(({ amount, reason, created_at }) => ({ amount, reason, createdAt: created_at })));
+    if (data.length < pageSize) return events;
   }
+}
 
-  const events = data as { reason: string; created_at: string }[];
+export function recomputeProfileFromXp(events: XpLedgerEvent[]) {
   const activeDays = events
-    .filter((event) => !event.reason.startsWith('RAID_'))
-    .map((event) => toLocalDateString(new Date(event.created_at)));
-  const streaks = recomputeStreaksFromActiveDays(activeDays);
+    .filter(({ amount, reason }) => amount > 0 && !reason.startsWith('RAID_'))
+    .map(({ createdAt }) => toLocalDateString(new Date(createdAt)));
+  return {
+    xpTotal: events.reduce((total, { amount }) => total + amount, 0),
+    ...recomputeStreaksFromActiveDays(activeDays),
+  };
+}
+
+/** Rebuilds XP, level and streaks from the saved ledger (docs/05 §4). */
+export async function recomputeProfile(userId: string): Promise<void> {
+  const streaks = recomputeProfileFromXp(await listMyXpEvents(userId));
 
   const { error: updateError } = await supabase
     .from('profiles')

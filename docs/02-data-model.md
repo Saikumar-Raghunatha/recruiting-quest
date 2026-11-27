@@ -209,6 +209,8 @@ Every XP gain is a row. This drives the level, the streaks, and the XP-over-time
 | raid_squad_id | uuid FK → squads.id, nullable | squad credited by the raid RPC |
 | created_at | timestamptz | the day used for streaks on individual XP events |
 
+A partial unique index allows one `SAMPLE_LOADED` event per account. The load RPC owns this zero-XP marker. It marks a successful load, carries no reward, and never counts toward a streak. Reset deletes it with the caller's XP history.
+
 ### 4.10 `user_badges`
 
 | Column | Type | Notes |
@@ -274,7 +276,9 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 
 **Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the stored target, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
 
-Use `supabase/schema.sql` for a new project. On an existing Step 9 database, run [the Step 10 incremental migration](../supabase/migrations/20261127_weekly_raid.sql) in the Supabase SQL Editor before running the Step 10 app. The migration preserves existing rows.
+**Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
+
+Use `supabase/schema.sql` for a new project. On an existing project, run [the Step 10 weekly raid migration](../supabase/migrations/20261127_weekly_raid.sql) if it is still pending, then run [the Step 11 sample history migration](../supabase/migrations/20261128_sample_history.sql) in the Supabase SQL Editor. The migrations preserve existing rows.
 
 ---
 

@@ -50,6 +50,11 @@ import {
   type UserMission,
 } from '@/repo/missionsRepo';
 import { getMyProfile, setAiPreference, type Profile } from '@/repo/profilesRepo';
+import {
+  hasSampleHistory as hasSampleHistoryRepo,
+  loadSampleHistory as loadSampleHistoryRepo,
+  resetMyProgress as resetMyProgressRepo,
+} from '@/repo/sampleHistoryRepo';
 import { claimWeeklyRaid } from '@/repo/squadsRepo';
 import {
   countTodayXpEventsWithReason,
@@ -89,6 +94,9 @@ type GameContextValue = {
   refreshProfile: () => Promise<void>;
   refreshMissions: () => Promise<void>;
   refresh: () => Promise<void>;
+  hasSampleHistory: () => Promise<boolean>;
+  loadSampleHistory: () => Promise<boolean>;
+  resetMyProgress: () => Promise<void>;
   /** Validates nothing itself — the caller checks the link first (src/game/links.ts). */
   completeLinkMission: (mission: UserMission, url: string) => Promise<void>;
   /** Re-checks log_count missions against the latest log entries; call after any log change.
@@ -136,6 +144,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const pendingPreference = useRef<{ userId: string; enabled: boolean } | null>(null);
   const preferenceVersion = useRef(0);
   const engineQueue = useRef(Promise.resolve());
+  const resettingUser = useRef<string | null>(null);
   const personalizingIds = useRef(new Set<string>());
   const missionsRead = useRef(0);
   const profileRead = useRef(0);
@@ -289,7 +298,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
    */
   const runRecommendationEngine = useCallback(() => {
     async function run() {
-      if (!userId || activeUser.current !== userId) return;
+      if (!userId || activeUser.current !== userId || resettingUser.current === userId) return;
       const preferenceAtStart = preferenceVersion.current;
       try {
         const [freshProfile, freshMissions, applications, coffeeChats, interviews] = await Promise.all([
@@ -351,6 +360,32 @@ export function GameProvider({ children }: { children: ReactNode }) {
     engineQueue.current = queued;
     return queued;
   }, [userId, refreshMissions, personalizeMissions]);
+
+  const hasSampleHistory = useCallback(async () => {
+    return userId ? hasSampleHistoryRepo(userId) : false;
+  }, [userId]);
+
+  const loadSampleHistory = useCallback(async () => {
+    if (!userId) throw new Error('Log in to load sample history.');
+    const loaded = await loadSampleHistoryRepo(userId);
+    await refresh();
+    if (loaded) await runRecommendationEngine();
+    return loaded;
+  }, [userId, refresh, runRecommendationEngine]);
+
+  const resetMyProgress = useCallback(async () => {
+    if (!userId) throw new Error('Log in to reset your progress.');
+    resettingUser.current = userId;
+    try {
+      // An earlier engine run must finish before the reset deletes its missions.
+      await engineQueue.current;
+      await resetMyProgressRepo(userId);
+      if (activeUser.current === userId) setRewardPayload(null);
+      await refresh();
+    } finally {
+      resettingUser.current = null;
+    }
+  }, [userId, refresh]);
 
   // Foreground re-run (docs/04 §5's "the app comes to the foreground" trigger) — cheap,
   // catches anything missed while the app was backgrounded.
@@ -626,6 +661,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       refreshMissions,
       refresh,
+      hasSampleHistory,
+      loadSampleHistory,
+      resetMyProgress,
       completeLinkMission,
       recomputeLogCountMissions,
       getLogCountProgress,
@@ -649,6 +687,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       refreshMissions,
       refresh,
+      hasSampleHistory,
+      loadSampleHistory,
+      resetMyProgress,
       completeLinkMission,
       recomputeLogCountMissions,
       getLogCountProgress,
