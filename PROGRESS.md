@@ -41,7 +41,6 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Known issues (open)
 - [Step 12] The two consecutive live runs and small-iPhone keyboard and layout checks are pending. This Mac has no iOS Simulator tooling.
-- [Step 12] The demo script mentions a badge on the first résumé approval. The badge rules award XP for that approval on a fresh account. The README shows badges after the sample history load.
 - [Step 11] Apply the sample history migration after the weekly raid migration on the live project. The two-phone checks below are pending.
 - [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
@@ -135,7 +134,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 **Status:** 🔄 Code and automated checks complete. Live rehearsal pending.
 
-**What was built:** Reviewed every route and the global overlays. The launch gate reports session and profile lookup failures with a retry action. Forms scroll with the keyboard open, and the log date picker sits next to its field. Slow loads and missing data get clearer feedback. Screens display actionable app errors and use friendly fallback text for unexpected errors. Realtime cleanup, clipboard, and other background operations handle rejections. The icon uses a burnt-orange background and a target mark based on the welcome screen, and the splash stays dark. The README covers setup, the two-phone script, and the backup accounts.
+**What was built:** Reviewed every route and the global overlays. The launch gate reports session and profile lookup failures with a retry action. Forms scroll with the keyboard open, and the log date picker sits next to its field. Slow loads and missing data get clearer feedback. Screens display actionable app errors and use friendly fallback text for unexpected errors. Realtime cleanup, clipboard, and other background operations handle rejections. The icon uses a burnt-orange background and a target mark based on the welcome screen, and the splash stays dark. The README covers setup, the two-phone script, and the backup accounts. Per the user’s choice, the demo shows approval XP first, then logs an application live to show the First Application badge.
 
 **Files added/changed:** App screens and config, icon and splash assets, shared components, contexts and repositories, the screen error helper and its two regression tests, and the README.
 
@@ -146,7 +145,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 **Checks:** `npx tsc --noEmit` passed with 0 errors. `npm test` passed all 98 tests. `npx expo-doctor` passed 20/20. The iOS bundle exported with Dev tools disabled. The local `.env` is ignored and its Dev tools flag is off.
 
 **How the user verifies on the phone (docs/08 Step 12):**
-1. Run the full [four-minute demo script](docs/03-screens-navigation.md#5-two-phone-demo-path-how-the-screens-connect-live) twice in a row, start to finish, on both phones. Confirm neither run crashes or shows a red screen.
+1. Run the full [four-minute demo script](docs/03-screens-navigation.md#5-two-phone-demo-path-how-the-screens-connect-live) twice in a row, start to finish, on both phones. Use the [README sequence](README.md#two-phone-demo) to show the First Application badge after approval XP. Confirm neither run crashes or shows a red screen.
 2. Restart Expo with `npx expo start -c --tunnel` and check that **Dev tools** is gone from **Me** on both phones with `EXPO_PUBLIC_DEV_TOOLS=false`.
 3. On the small iPhone, open the keyboard on auth, setup, mission evidence, all three log forms, and review. Scroll to the final field and confirm the action buttons are reachable. Check the date picker and invite code screens as well.
 

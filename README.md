@@ -34,7 +34,7 @@ Recruiting Quest helps graduate students build momentum in their job search. Com
 
 ## Two-phone demo
 
-Use a fresh pair of accounts for each run and have an accessible résumé link ready. Follow the [two-phone demo path](docs/03-screens-navigation.md#5-two-phone-demo-path-how-the-screens-connect-live) twice from start to finish. Check for crashes or red error screens throughout.
+Use a fresh pair of accounts for each run and have an accessible résumé link ready. Run the sequence below twice from start to finish. It follows the [two-phone demo path](docs/03-screens-navigation.md#5-two-phone-demo-path-how-the-screens-connect-live) and includes a live application to earn the First Application badge. Check for crashes or red error screens throughout.
 
 | Time | Phone A | Phone B |
 |---|---|---|
@@ -43,11 +43,10 @@ Use a fresh pair of accounts for each run and have an accessible résumé link r
 | 1:45 | Open Squad and watch the teammate's join appear in the activity feed. | Open Journey. |
 | 2:15 | Open **Get résumé feedback from your squad**, paste the link, and tap **Ask squad to confirm**. | Open **Review** from the banner, check the résumé link and checklist, enter specific feedback of at least 10 characters, and approve. |
 | 2:45 | Look for the approval banner and **+60 XP** reward overlay. | Check that the approval appears in the Squad feed. |
+| After approval | Go to **Log → Applications → +**, enter a company and role, and tap **Save** with status **Applied**. Show the **First Application** badge in the reward overlay. | |
 | 3:15 | In **Me → Settings**, load sample history. Return to Journey and show **Rework your résumé** and its reason. | |
 | 3:45 | Turn off **AI personalization** in Settings and return to Journey to show the built-in wording. | |
 | 4:15 | Open Stats and show the response rate, weekly applications, and streaks. | |
-
-The script mentions a badge at 2:45. With fresh accounts, the first résumé approval awards XP under the [badge rules](docs/05-gamification.md). The sample history includes badges you can show in **Me** after loading it.
 
 ## Backup accounts
 
