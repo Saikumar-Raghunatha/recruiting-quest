@@ -4,10 +4,10 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The live migrations and two-phone checks are pending.
-- **Next step:** Apply the pending migrations and run the full Step 12 demo script twice on both phones. Verify the keyboard layout and that Dev tools are hidden.
-- **Overall state:** Step 12 code and README are ready for rehearsal. TypeScript is clean, all 98 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported. The Step 9–11 device checks and the Step 12 rehearsal are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. On the existing project, run [the Step 10 weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) if pending, then run [the Step 11 sample history migration](supabase/migrations/20261128_sample_history.sql) in the Supabase SQL Editor. Both are transactional and re-runnable.
+- **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
+- **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
+- **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. The Step 9–11 device checks and Step 12 rehearsal are pending.
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. The live API recognizes the Step 10 raid table and the Step 11 load/reset function signatures. Authenticated live execution is still pending. If the SQL Editor shows a missing migration, apply [the weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) before [the sample history migration](supabase/migrations/20261128_sample_history.sql).
 
 ## Environment
 | Item | Value |
@@ -18,7 +18,7 @@
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is the committed, blank-values template). Confirmed `.env` is **not tracked by git** (`git ls-files` shows only `.env.example`). |
 | AI provider in .env | **gemini** (a key is present; Step 9 reads the provider, endpoint and model from `.env`) |
 | DEV_TOOLS | **false** in the local `.env`. Restart Expo with `-c` and check that the Me tab has no Dev tools section. |
-| schema.sql run in Supabase | **Through Step 9**, including `rule_id`. The Step 10 and Step 11 incremental migrations are pending on the live project. |
+| Supabase schema | The live API recognizes the raid table and sample load/reset functions. Authenticated device tests will verify the live workflows. |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -40,9 +40,9 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
-- [Step 12] The two consecutive live runs and small-iPhone checks for the header and keyboard fix are pending. This Mac has no iOS Simulator tooling.
-- [Step 11] Apply the sample history migration after the weekly raid migration on the live project. The two-phone checks below are pending.
-- [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
+- [Step 12] The user confirmed that the iPhone header issue is fixed. Two consecutive device runs and the full small-iPhone keyboard checks are pending. This Mac has no iOS Simulator tooling.
+- [Step 11] The live sample load and reset functions are visible to the API. Authenticated load and reset on the two phones remain pending.
+- [Step 10] The live API recognizes the weekly raid table. Realtime delivery, raid progress, and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.
 - [Step 2] The Should item in `docs/02` §6 ("any squad member except the requester and reviewer can flag/challenge an approval") has no RLS policy yet — only the base approve/reject flow is implemented. Add it when the Challenge feature (docs/03 #13 Should item) is built.
@@ -129,6 +129,16 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Integration testing (2026-11-27)
+
+**Automated checks:** `npx tsc --noEmit` passed, `npm test -- --runInBand` passed all 98 tests, Expo Doctor passed 20/20, and the iOS and Android bundles exported with Dev tools disabled.
+
+**Database checks:** A disposable PostgreSQL instance passed fresh schema setup, upgrade and re-run of both migrations from the Step 9 schema, the weekly raid SQL regression, and checks for the four Realtime publication tables. Synthetic authenticated roles passed profile setup, squad create/join, invalid invite handling, review permissions and comment validation, and create/edit/delete for all three log types. The app's sample-history payloads loaded both variants with 600 and 610 XP respectively, Stage 4, four badges each, and the expected streaks. Duplicate loading was blocked. Reset preserved the squad and teammate's XP and allowed the caller to reload.
+
+**Live read-only checks:** Supabase Auth responded and reported email auto-confirm enabled. The live REST API recognized the raid table and sample load/reset functions while denying anonymous use. A synthetic request through the configured Gemini provider returned validated mission copy. These checks used no demo account or demo data.
+
+**Device checks pending:** Sign-up, login persistence, invite copying, the approval and rejection branches, cross-phone raid/feed updates, the AI toggle and fallback, sample load/reset against the live project, and the full README demo twice with Dev tools hidden. The user confirmed the header fix on iPhone.
 
 ### Step 12 follow-up – Navigation headers and safe areas (2026-11-27)
 
