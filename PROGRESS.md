@@ -30,7 +30,7 @@
 | 5 | Log tab, entries, log_count missions | ✅ | `94fda17` |
 | 6 | XP, levels, streaks, badges, reward overlay | ✅ | `aa5c771` |
 | 7 | Approvals + Realtime + feed | ✅ | `a9f6b51` |
-| 8 | Mission engine + recommendations | ✅ | `PENDING` |
+| 8 | Mission engine + recommendations | ✅ | `efded5d` |
 | 9 | AI provider + toggle + fallback | ⬜ | |
 | 10 | Squad tab + Stats tab | ⬜ | |
 | 11 | Sample history + reset | ⬜ | |
