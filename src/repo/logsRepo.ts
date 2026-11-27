@@ -3,6 +3,7 @@
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
+import { UserFacingError } from '@/utils/userFacingError';
 
 /** Read full histories in stable pages so dashboard totals are not capped by PostgREST. */
 async function listLogRows<Row>(
@@ -25,7 +26,7 @@ async function listLogRows<Row>(
 
     if (error) {
       logSupabaseError(`logsRepo.listLogRows (${table})`, error);
-      throw new Error(`Could not load your ${label}. Check your connection and try again.`);
+      throw new UserFacingError(`Could not load your ${label}. Check your connection and try again.`);
     }
     rows.push(...(data as Row[]));
     if (data.length < pageSize) return rows;
@@ -94,7 +95,7 @@ export async function getApplication(id: string): Promise<Application | null> {
 
   if (error) {
     logSupabaseError('logsRepo.getApplication', error);
-    throw new Error('Could not load that application. Check your connection and try again.');
+    throw new UserFacingError('Could not load that application. Check your connection and try again.');
   }
 
   return data ? toApplication(data as ApplicationRow) : null;
@@ -116,7 +117,7 @@ export async function createApplication(userId: string, input: NewApplicationInp
 
   if (error) {
     logSupabaseError('logsRepo.createApplication', error);
-    throw new Error('Could not save that application. Check your connection and try again.');
+    throw new UserFacingError('Could not save that application. Check your connection and try again.');
   }
 
   return toApplication(data as ApplicationRow);
@@ -138,7 +139,7 @@ export async function updateApplication(id: string, input: NewApplicationInput):
 
   if (error) {
     logSupabaseError('logsRepo.updateApplication', error);
-    throw new Error('Could not save that application. Check your connection and try again.');
+    throw new UserFacingError('Could not save that application. Check your connection and try again.');
   }
 
   return toApplication(data as ApplicationRow);
@@ -149,7 +150,7 @@ export async function deleteApplication(id: string): Promise<void> {
 
   if (error) {
     logSupabaseError('logsRepo.deleteApplication', error);
-    throw new Error('Could not delete that application. Check your connection and try again.');
+    throw new UserFacingError('Could not delete that application. Check your connection and try again.');
   }
 }
 
@@ -174,7 +175,7 @@ export async function createTestApplications(userId: string, count: number): Pro
 
   if (error) {
     logSupabaseError('logsRepo.createTestApplications', error);
-    throw new Error('Could not add test applications. Check your connection and try again.');
+    throw new UserFacingError('Could not add test applications. Check your connection and try again.');
   }
 }
 
@@ -227,7 +228,7 @@ export async function getCoffeeChat(id: string): Promise<CoffeeChat | null> {
 
   if (error) {
     logSupabaseError('logsRepo.getCoffeeChat', error);
-    throw new Error('Could not load that coffee chat. Check your connection and try again.');
+    throw new UserFacingError('Could not load that coffee chat. Check your connection and try again.');
   }
 
   return data ? toCoffeeChat(data as CoffeeChatRow) : null;
@@ -248,7 +249,7 @@ export async function createCoffeeChat(userId: string, input: NewCoffeeChatInput
 
   if (error) {
     logSupabaseError('logsRepo.createCoffeeChat', error);
-    throw new Error('Could not save that coffee chat. Check your connection and try again.');
+    throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
   }
 
   return toCoffeeChat(data as CoffeeChatRow);
@@ -269,7 +270,7 @@ export async function updateCoffeeChat(id: string, input: NewCoffeeChatInput): P
 
   if (error) {
     logSupabaseError('logsRepo.updateCoffeeChat', error);
-    throw new Error('Could not save that coffee chat. Check your connection and try again.');
+    throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
   }
 
   return toCoffeeChat(data as CoffeeChatRow);
@@ -280,7 +281,7 @@ export async function deleteCoffeeChat(id: string): Promise<void> {
 
   if (error) {
     logSupabaseError('logsRepo.deleteCoffeeChat', error);
-    throw new Error('Could not delete that coffee chat. Check your connection and try again.');
+    throw new UserFacingError('Could not delete that coffee chat. Check your connection and try again.');
   }
 }
 
@@ -340,7 +341,7 @@ export async function getInterview(id: string): Promise<Interview | null> {
 
   if (error) {
     logSupabaseError('logsRepo.getInterview', error);
-    throw new Error('Could not load that interview. Check your connection and try again.');
+    throw new UserFacingError('Could not load that interview. Check your connection and try again.');
   }
 
   return data ? toInterview(data as InterviewRow) : null;
@@ -362,7 +363,7 @@ export async function createInterview(userId: string, input: NewInterviewInput):
 
   if (error) {
     logSupabaseError('logsRepo.createInterview', error);
-    throw new Error('Could not save that interview. Check your connection and try again.');
+    throw new UserFacingError('Could not save that interview. Check your connection and try again.');
   }
 
   return toInterview(data as InterviewRow);
@@ -384,7 +385,7 @@ export async function updateInterview(id: string, input: NewInterviewInput): Pro
 
   if (error) {
     logSupabaseError('logsRepo.updateInterview', error);
-    throw new Error('Could not save that interview. Check your connection and try again.');
+    throw new UserFacingError('Could not save that interview. Check your connection and try again.');
   }
 
   return toInterview(data as InterviewRow);
@@ -395,6 +396,6 @@ export async function deleteInterview(id: string): Promise<void> {
 
   if (error) {
     logSupabaseError('logsRepo.deleteInterview', error);
-    throw new Error('Could not delete that interview. Check your connection and try again.');
+    throw new UserFacingError('Could not delete that interview. Check your connection and try again.');
   }
 }

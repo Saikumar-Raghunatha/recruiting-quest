@@ -10,14 +10,12 @@
     "primaryColor": "#BF5700",
     "backgroundColor": "#0E0F12",
     "ios": {
-      "icon": "./assets/expo.icon",
       "supportsTablet": false
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0E0F12",
+        "backgroundColor": "#BF5700",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false

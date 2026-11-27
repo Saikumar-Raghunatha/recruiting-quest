@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from 'expo-sqlite/kv-store';
 
 import { config } from '@/config';
+import { logSupabaseError } from '@/utils/devLog';
 
 // createClient() throws immediately if the URL isn't a valid URL. Without a real .env yet,
 // fall back to a harmless placeholder so the app still boots (AGENTS.md rule 7: no crashes).
@@ -27,11 +28,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 // Supabase's auth client doesn't know about React Native's app lifecycle on its own.
 // Only refresh the session's token while the app is actually on screen.
 AppState.addEventListener('change', (state) => {
-  if (state === 'active') {
-    supabase.auth.startAutoRefresh();
-  } else {
-    supabase.auth.stopAutoRefresh();
-  }
+  if (!config.supabase.isConfigured) return;
+  const refresh = state === 'active' ? supabase.auth.startAutoRefresh() : supabase.auth.stopAutoRefresh();
+  void refresh.catch((error) => logSupabaseError('Supabase auth refresh', error));
 });
 
 export default supabase;

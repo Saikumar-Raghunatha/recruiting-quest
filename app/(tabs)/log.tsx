@@ -23,6 +23,7 @@ import {
 } from '@/repo/logsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { parseLocalDateString } from '@/utils/dates';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 const SEGMENTS: { key: LogEntryKind; label: string }[] = [
   { key: 'application', label: 'Applications' },
@@ -70,25 +71,27 @@ export default function LogScreen() {
   const [interviews, setInterviews] = useState<Interview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  // Refetch on focus and ignore responses after the tab closes or the account changes.
+  useFocusEffect(useCallback(() => {
     if (!session) return;
+    let current = true;
     setError(null);
-    Promise.all([
+    void Promise.all([
       listMyApplications(session.user.id),
       listMyCoffeeChats(session.user.id),
       listMyInterviews(session.user.id),
     ])
       .then(([apps, chats, interviewRows]) => {
+        if (!current) return;
         setApplications(apps);
         setCoffeeChats(chats);
         setInterviews(interviewRows);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Something went wrong.'));
-  }, [session]);
-
-  // Refetch on focus — editing or deleting an entry in the modal, then coming back, should
-  // always show the current list.
-  useFocusEffect(useCallback(() => load(), [load]));
+      .catch((err) => {
+        if (current) setError(userFacingMessage(err, 'Could not load your log. Open the Log tab again to retry.'));
+      });
+    return () => { current = false; };
+  }, [session?.user.id]));
 
   function openEntry(kind: LogEntryKind, id?: string) {
     router.push({ pathname: '/log-entry', params: id ? { kind, id } : { kind } });

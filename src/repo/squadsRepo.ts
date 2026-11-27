@@ -1,10 +1,12 @@
 // Every Supabase call for the `squads` table (plus the activity feed posts that go with
 // creating/joining one) lives here (docs/07 §3).
 
+import { postActivityFeedItem } from '@/repo/xpRepo';
 import { getMyProfile } from '@/repo/profilesRepo';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { mondayOf, toLocalDateString } from '@/utils/dates';
+import { UserFacingError } from '@/utils/userFacingError';
 
 /** One row from `squads` (docs/02 §4.1), converted to camelCase. */
 export type Squad = {
@@ -48,18 +50,7 @@ function toSquad(row: SquadRow): Squad {
 async function postJoinedSquadActivity(squadId: string, actorId: string): Promise<void> {
   const profile = await getMyProfile(actorId).catch(() => null);
   const name = profile?.displayName?.trim() || 'A new squadmate';
-
-  const { error } = await supabase.from('activity_feed').insert({
-    squad_id: squadId,
-    actor_id: actorId,
-    type: 'joined_squad',
-    message: `${name} joined the squad 🎉`,
-  });
-
-  if (error) {
-    logSupabaseError('squadsRepo.postJoinedSquadActivity', error);
-    console.warn('Could not post to the activity feed:', error.message);
-  }
+  await postActivityFeedItem(squadId, actorId, 'joined_squad', `${name} joined the squad 🎉`);
 }
 
 /**
@@ -76,10 +67,10 @@ export async function createSquad(name: string): Promise<Squad> {
 
   if (error) {
     if (error.message === 'ALREADY_IN_SQUAD') {
-      throw new Error("You're already in a squad.");
+      throw new UserFacingError("You're already in a squad.");
     }
     logSupabaseError('squadsRepo.createSquad', error);
-    throw new Error('Could not create your squad. Check your connection and try again.');
+    throw new UserFacingError('Could not create your squad. Check your connection and try again.');
   }
 
   return toSquad(data as SquadRow);
@@ -96,14 +87,14 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
 
   if (error) {
     if (error.message === 'CODE_NOT_FOUND') {
-      throw new Error('Code not found.');
+      throw new UserFacingError('Code not found.');
     }
     if (error.message.startsWith('SQUAD_FULL')) {
       const maxSize = error.message.split(':')[1] ?? '?';
-      throw new Error(`Squad is full (${maxSize}/${maxSize}).`);
+      throw new UserFacingError(`Squad is full (${maxSize}/${maxSize}).`);
     }
     logSupabaseError('squadsRepo.joinSquad', error);
-    throw new Error('Could not join that squad. Check your connection and try again.');
+    throw new UserFacingError('Could not join that squad. Check your connection and try again.');
   }
 
   const squad = toSquad(data as SquadRow);
@@ -117,7 +108,7 @@ export async function getSquad(squadId: string): Promise<Squad | null> {
 
   if (error) {
     logSupabaseError('squadsRepo.getSquad', error);
-    throw new Error('Could not load your squad. Check your connection and try again.');
+    throw new UserFacingError('Could not load your squad. Check your connection and try again.');
   }
 
   return data ? toSquad(data as SquadRow) : null;
@@ -143,7 +134,7 @@ export async function listSquadWeekApplications(memberIds: string[], today: Date
 
     if (error) {
       logSupabaseError('squadsRepo.listSquadWeekApplications', error);
-      throw new Error('Could not load this week’s squad applications. Try again.');
+      throw new UserFacingError('Could not load this week’s squad applications. Try again.');
     }
     for (const row of data) applications.push({ userId: row.user_id, appliedOn: row.applied_on });
     if (data.length < pageSize) return applications;
@@ -155,7 +146,7 @@ export async function claimWeeklyRaid(squadId: string): Promise<number> {
   const { data, error } = await supabase.rpc('claim_weekly_raid', { raid_squad_id: squadId });
   if (error) {
     logSupabaseError('squadsRepo.claimWeeklyRaid', error);
-    throw new Error('Could not check the raid reward. Pull down to try again.');
+    throw new UserFacingError('Could not check the raid reward. Pull down to try again.');
   }
   return data;
 }

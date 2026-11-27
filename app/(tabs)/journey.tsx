@@ -3,7 +3,7 @@
 // detail.
 
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,6 +18,7 @@ import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 export default function JourneyScreen() {
   const router = useRouter();
   const { missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
+  const [isRefreshing, setIsRefreshing] = useState(true);
 
   // Refetch every time this tab gains focus — Mission detail completes missions and can
   // unlock a stage, and this is the simplest way to see that without duplicating state.
@@ -27,8 +28,11 @@ export default function JourneyScreen() {
   // "any log entry added, edited or deleted" trigger needs.
   useFocusEffect(
     useCallback(() => {
-      refreshMissions();
-      runRecommendationEngine();
+      let current = true;
+      setIsRefreshing(true);
+      void refreshMissions().then(() => { if (current) setIsRefreshing(false); });
+      void runRecommendationEngine();
+      return () => { current = false; };
     }, [refreshMissions, runRecommendationEngine]),
   );
 
@@ -37,6 +41,7 @@ export default function JourneyScreen() {
   const recommendedMissions = missions.filter(
     (mission) => mission.source === 'recommended' && mission.status !== 'completed',
   );
+  const isInitialLoad = isLoading || (isRefreshing && missions.length === 0);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -45,7 +50,10 @@ export default function JourneyScreen() {
         <Text style={styles.title}>Your journey</Text>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        {isInitialLoad ? <ActivityIndicator color={colors.accent} /> : null}
+        {!isInitialLoad && !error && missions.length === 0 ? (
+          <Text style={styles.empty}>No missions yet.</Text>
+        ) : null}
 
         {!isLoading && recommendedMissions.length > 0 ? (
           <View style={styles.recommendedSection}>
@@ -61,7 +69,7 @@ export default function JourneyScreen() {
           </View>
         ) : null}
 
-        {!isLoading
+        {!isInitialLoad && missions.length > 0
           ? STAGES.map((stage) => (
               <StageIsland
                 key={stage.id}
@@ -95,6 +103,7 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.sm,
   },
+  empty: { color: colors.textMuted, fontSize: fontSizes.sm },
   recommendedSection: {
     gap: spacing.sm,
   },

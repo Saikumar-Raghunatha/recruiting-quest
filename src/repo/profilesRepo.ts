@@ -3,6 +3,7 @@
 
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 /** One row from `profiles` (docs/02 §4.2), converted to camelCase. */
 export type Profile = {
@@ -78,7 +79,7 @@ export async function getMyProfile(userId: string): Promise<Profile | null> {
 
   if (error) {
     logSupabaseError('profilesRepo.getMyProfile', error);
-    throw new Error('Could not load your profile. Check your connection and try again.');
+    throw new UserFacingError('Could not load your profile. Check your connection and try again.');
   }
 
   return data ? toProfile(data as ProfileRow) : null;
@@ -116,7 +117,7 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
 
   if (error) {
     logSupabaseError('profilesRepo.createProfile', error);
-    throw new Error('Could not save your profile. Check your connection and try again.');
+    throw new UserFacingError('Could not save your profile. Check your connection and try again.');
   }
 
   return toProfile(data as ProfileRow);
@@ -132,7 +133,7 @@ export async function listSquadMembers(squadId: string): Promise<Profile[]> {
 
   if (error) {
     logSupabaseError('profilesRepo.listSquadMembers', error);
-    throw new Error('Could not load your squad. Check your connection and try again.');
+    throw new UserFacingError('Could not load your squad. Check your connection and try again.');
   }
 
   return (data as ProfileRow[]).map(toProfile);
@@ -148,7 +149,7 @@ export async function setCurrentStage(userId: string, stage: number): Promise<vo
 
   if (error) {
     logSupabaseError('profilesRepo.setCurrentStage', error);
-    throw new Error('Could not update your stage. Check your connection and try again.');
+    throw new UserFacingError('Could not update your stage. Check your connection and try again.');
   }
 }
 
@@ -158,6 +159,6 @@ export async function setAiPreference(userId: string, enabled: boolean): Promise
 
   if (error) {
     logSupabaseError('profilesRepo.setAiPreference', error);
-    throw new Error('Could not save your AI preference. Check your connection and try again.');
+    throw new UserFacingError('Could not save your AI preference. Check your connection and try again.');
   }
 }

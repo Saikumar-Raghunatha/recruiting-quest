@@ -19,6 +19,7 @@ import { listMyBadgeKeys } from '@/repo/badgesRepo';
 import { createTestApplications } from '@/repo/logsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { daysUntil, parseLocalDateString } from '@/utils/dates';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 function formatTargetDate(dateString: string): string {
   return parseLocalDateString(dateString).toLocaleDateString(undefined, {
@@ -42,16 +43,25 @@ export default function MeScreen() {
     runRecommendationEngine,
   } = useGame();
 
-  const [earnedBadgeKeys, setEarnedBadgeKeys] = useState<string[]>([]);
+  const [earnedBadgeKeys, setEarnedBadgeKeys] = useState<string[] | null>(null);
+  const [badgeError, setBadgeError] = useState<string | null>(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [isAddingTestApps, setIsAddingTestApps] = useState(false);
   const [devToolsMessage, setDevToolsMessage] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      refreshProfile();
-      if (session) listMyBadgeKeys(session.user.id).then(setEarnedBadgeKeys).catch(() => undefined);
-    }, [refreshProfile, session]),
+      void refreshProfile();
+      if (!session) return;
+      let current = true;
+      setBadgeError(null);
+      void listMyBadgeKeys(session.user.id)
+        .then((keys) => { if (current) setEarnedBadgeKeys(keys); })
+        .catch((error) => {
+          if (current) setBadgeError(userFacingMessage(error, 'Could not load your badges. Try again.'));
+        });
+      return () => { current = false; };
+    }, [refreshProfile, session?.user.id]),
   );
 
   async function handleUnlockAllStages() {
@@ -61,7 +71,7 @@ export default function MeScreen() {
       await unlockAllStages();
       setDevToolsMessage('All stages unlocked.');
     } catch (err) {
-      setDevToolsMessage(err instanceof Error ? err.message : 'Something went wrong.');
+      setDevToolsMessage(userFacingMessage(err, 'Something went wrong.'));
     } finally {
       setIsUnlocking(false);
     }
@@ -87,7 +97,7 @@ export default function MeScreen() {
       }
       setDevToolsMessage('Added 15 test applications.');
     } catch (err) {
-      setDevToolsMessage(err instanceof Error ? err.message : 'Something went wrong.');
+      setDevToolsMessage(userFacingMessage(err, 'Something went wrong.'));
     } finally {
       setIsAddingTestApps(false);
     }
@@ -110,6 +120,7 @@ export default function MeScreen() {
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        {!profile && !error && !isLoading ? <Text style={styles.role}>Your profile is still getting ready.</Text> : null}
 
         {profile ? (
           <Card>
@@ -133,8 +144,10 @@ export default function MeScreen() {
 
         <Card>
           <Text style={styles.sectionTitle}>Badges</Text>
+          {badgeError ? <Text style={styles.error} accessibilityRole="alert">{badgeError}</Text> : null}
+          {!earnedBadgeKeys && !badgeError ? <ActivityIndicator color={colors.accent} /> : null}
           <View style={styles.badgeGrid}>
-            {BADGES.map((badge) => {
+            {earnedBadgeKeys && BADGES.map((badge) => {
               const earned = earnedBadgeKeys.includes(badge.key);
               return (
                 <View key={badge.key} style={styles.badgeCell}>

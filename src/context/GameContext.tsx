@@ -64,6 +64,7 @@ import {
   updateStreakFields,
   syncMyXp,
 } from '@/repo/xpRepo';
+import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 
 /** One thing that just happened and might be worth XP (docs/05 §8, "write the row(s)"). */
 export type XpSource =
@@ -138,7 +139,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [missions, setMissions] = useState<UserMission[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [missionsError, setMissionsError] = useState<string | null>(null);
+  const error = profileError ?? missionsError;
   const [rewardPayload, setRewardPayload] = useState<RewardPayload | null>(null);
   const [aiKeyRejected, setAiKeyRejected] = useState(false);
   const pendingPreference = useRef<{ userId: string; enabled: boolean } | null>(null);
@@ -187,10 +190,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (activeUser.current !== userId || read !== profileRead.current || version !== preferenceVersion.current) return;
       const pending = pendingPreference.current;
       setProfile(fresh && pending?.userId === userId ? { ...fresh, aiEnabled: pending.enabled } : fresh);
-      setError(null);
+      setProfileError(null);
     } catch (err) {
       if (activeUser.current === userId && read === profileRead.current) {
-        setError(err instanceof Error ? err.message : 'Something went wrong.');
+        setProfileError(userFacingMessage(err, 'Could not load your profile. Try again.'));
       }
     }
   }, [userId]);
@@ -202,10 +205,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const fresh = await listMyMissions(userId);
       if (activeUser.current !== userId || read !== missionsRead.current) return;
       setMissions(fresh);
-      setError(null);
+      setMissionsError(null);
     } catch (err) {
       if (activeUser.current === userId && read === missionsRead.current) {
-        setError(err instanceof Error ? err.message : 'Something went wrong.');
+        setMissionsError(userFacingMessage(err, 'Could not load your missions. Try again.'));
       }
     }
   }, [userId]);
@@ -246,7 +249,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setAiKeyRejected(true);
       }
       // A provider or database error must never log the key, prompt, or reply.
-      console.warn('[GameContext] Could not personalize missions. Using built-in copy.');
+      if (__DEV__) console.info('[GameContext] Could not personalize missions. Using built-in copy.');
     } finally {
       for (const { id } of candidates) personalizingIds.current.delete(id);
     }
@@ -261,6 +264,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!userId) {
       setProfile(null);
       setMissions([]);
+      setProfileError(null);
+      setMissionsError(null);
       setIsLoading(false);
       return;
     }
@@ -268,24 +273,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let isCurrent = true;
     setIsLoading(true);
 
-    Promise.all([getMyProfile(userId), listMyMissions(userId)])
-      .then(([profileResult, missionsResult]) => {
-        if (!isCurrent) return;
-        setProfile(profileResult);
-        setMissions(missionsResult);
-        setError(null);
-      })
-      .catch((err) => {
-        if (isCurrent) setError(err instanceof Error ? err.message : 'Something went wrong.');
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoading(false);
-      });
+    void refresh().then(() => {
+      if (isCurrent) setIsLoading(false);
+    });
 
     return () => {
       isCurrent = false;
     };
-  }, [userId]);
+  }, [userId, refresh]);
 
   /**
    * The mission engine trigger (docs/04 §5): fetches fresh profile, missions and log rows
@@ -351,7 +346,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           void personalizeMissions(stageBatch, stats, freshProfile);
         }
       } catch (err) {
-        if (__DEV__) console.error('[GameContext] runRecommendationEngine failed:', err);
+        if (__DEV__) console.info('[GameContext] runRecommendationEngine failed:', err);
       }
     }
 
@@ -366,7 +361,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const loadSampleHistory = useCallback(async () => {
-    if (!userId) throw new Error('Log in to load sample history.');
+    if (!userId) throw new UserFacingError('Log in to load sample history.');
     const loaded = await loadSampleHistoryRepo(userId);
     await refresh();
     if (loaded) await runRecommendationEngine();
@@ -374,7 +369,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [userId, refresh, runRecommendationEngine]);
 
   const resetMyProgress = useCallback(async () => {
-    if (!userId) throw new Error('Log in to reset your progress.');
+    if (!userId) throw new UserFacingError('Log in to reset your progress.');
     resettingUser.current = userId;
     try {
       // An earlier engine run must finish before the reset deletes its missions.
@@ -512,7 +507,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           if (raidXp > 0) xpTotal = await syncMyXp();
         } catch (error) {
           // The live squad refresh retries the claim independently of this event.
-          if (__DEV__) console.warn('[GameContext] Could not check the raid reward.', error);
+          if (__DEV__) console.info('[GameContext] Could not check the raid reward.', error);
         }
       }
       const finalLevel = levelFor(xpTotal);
@@ -584,7 +579,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       try {
         await processEvent([{ kind: 'mission', mission: updated }]);
       } catch (err) {
-        if (__DEV__) console.error('[GameContext] processEvent failed after completeLinkMission:', err);
+        if (__DEV__) console.info('[GameContext] processEvent failed after completeLinkMission:', err);
         await refreshMissions();
       }
     },
@@ -634,7 +629,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       try {
         await processEvent([{ kind: 'mission', mission: updated }]);
       } catch (err) {
-        if (__DEV__) console.error('[GameContext] processEvent failed after completeApprovalMission:', err);
+        if (__DEV__) console.info('[GameContext] processEvent failed after completeApprovalMission:', err);
         await refreshMissions();
       }
     },

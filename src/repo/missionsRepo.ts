@@ -11,6 +11,7 @@ import {
 } from '@/repo/logsRepo';
 import { setCurrentStage } from '@/repo/profilesRepo';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 export type MissionStatus = 'locked' | 'available' | 'pending_approval' | 'completed';
 export type MissionSource = 'base' | 'recommended';
@@ -118,7 +119,7 @@ export async function createBaseMissions(userId: string): Promise<void> {
 
   if (countError) {
     logSupabaseError('missionsRepo.createBaseMissions (count)', countError);
-    throw new Error('Could not set up your missions. Check your connection and try again.');
+    throw new UserFacingError('Could not set up your missions. Check your connection and try again.');
   }
 
   if (count && count > 0) return;
@@ -127,7 +128,7 @@ export async function createBaseMissions(userId: string): Promise<void> {
 
   if (error) {
     logSupabaseError('missionsRepo.createBaseMissions (insert)', error);
-    throw new Error('Could not set up your missions. Check your connection and try again.');
+    throw new UserFacingError('Could not set up your missions. Check your connection and try again.');
   }
 }
 
@@ -142,7 +143,7 @@ export async function listMyMissions(userId: string): Promise<UserMission[]> {
 
   if (error) {
     logSupabaseError('missionsRepo.listMyMissions', error);
-    throw new Error('Could not load your missions. Check your connection and try again.');
+    throw new UserFacingError('Could not load your missions. Check your connection and try again.');
   }
 
   return (data as UserMissionRow[]).map(toUserMission);
@@ -164,7 +165,7 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
 
   if (evidenceError) {
     logSupabaseError('missionsRepo.completeLinkMission (evidence)', evidenceError);
-    throw new Error('Could not save your evidence. Check your connection and try again.');
+    throw new UserFacingError('Could not save your evidence. Check your connection and try again.');
   }
 
   const { data, error } = await supabase
@@ -176,7 +177,7 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
 
   if (error) {
     logSupabaseError('missionsRepo.completeLinkMission (status)', error);
-    throw new Error('Could not mark this mission complete. Check your connection and try again.');
+    throw new UserFacingError('Could not mark this mission complete. Check your connection and try again.');
   }
 
   if (mission.source === 'base') {
@@ -222,7 +223,7 @@ export async function createRecommendedMissions(
 
   if (error) {
     logSupabaseError('missionsRepo.createRecommendedMissions', error);
-    throw new Error('Could not save your recommendations. Check your connection and try again.');
+    throw new UserFacingError('Could not save your recommendations. Check your connection and try again.');
   }
 
   return (data as UserMissionRow[]).map(toUserMission);
@@ -247,7 +248,7 @@ export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<voi
 
     if (error) {
       logSupabaseError('missionsRepo.updateMissionReasons', error);
-      throw new Error('Could not refresh your recommendations. Check your connection and try again.');
+      throw new UserFacingError('Could not refresh your recommendations. Check your connection and try again.');
     }
   }
 }
@@ -264,7 +265,7 @@ export async function saveMissionAiCopy(userId: string, entries: { id: string; t
 
     if (error) {
       logSupabaseError('missionsRepo.saveMissionAiCopy', error);
-      throw new Error('Could not save personalized mission copy.');
+      throw new UserFacingError('Could not save personalized mission copy.');
     }
   }
 }
@@ -277,7 +278,7 @@ export async function getMissionById(id: string): Promise<UserMission | null> {
 
   if (error) {
     logSupabaseError('missionsRepo.getMissionById', error);
-    throw new Error('Could not load that mission. Check your connection and try again.');
+    throw new UserFacingError('Could not load that mission. Check your connection and try again.');
   }
 
   return data ? toUserMission(data as UserMissionRow) : null;
@@ -297,7 +298,7 @@ export async function markMissionPendingApproval(missionId: string): Promise<Use
 
   if (error) {
     logSupabaseError('missionsRepo.markMissionPendingApproval', error);
-    throw new Error('Could not update this mission. Check your connection and try again.');
+    throw new UserFacingError('Could not update this mission. Check your connection and try again.');
   }
 
   return toUserMission(data as UserMissionRow);
@@ -330,7 +331,7 @@ export async function completeApprovalMission(
 
   if (evidenceError) {
     logSupabaseError('missionsRepo.completeApprovalMission (evidence)', evidenceError);
-    throw new Error('Could not save your evidence. Check your connection and try again.');
+    throw new UserFacingError('Could not save your evidence. Check your connection and try again.');
   }
 
   const { data, error } = await supabase
@@ -343,7 +344,7 @@ export async function completeApprovalMission(
 
   if (error) {
     logSupabaseError('missionsRepo.completeApprovalMission (status)', error);
-    throw new Error('Could not mark this mission complete. Check your connection and try again.');
+    throw new UserFacingError('Could not mark this mission complete. Check your connection and try again.');
   }
 
   if (!data) return null;
@@ -370,7 +371,7 @@ export async function revertApprovalMission(missionId: string): Promise<UserMiss
 
   if (error) {
     logSupabaseError('missionsRepo.revertApprovalMission', error);
-    throw new Error('Could not update this mission. Check your connection and try again.');
+    throw new UserFacingError('Could not update this mission. Check your connection and try again.');
   }
 
   return toUserMission(data as UserMissionRow);
@@ -393,7 +394,7 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
 
   if (error) {
     logSupabaseError('missionsRepo.unlockNextStageIfComplete (check)', error);
-    throw new Error('Could not check your stage progress. Check your connection and try again.');
+    throw new UserFacingError('Could not check your stage progress. Check your connection and try again.');
   }
 
   const stageComplete = (data as { status: MissionStatus }[]).every((row) => row.status === 'completed');
@@ -409,7 +410,7 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
 
   if (unlockError) {
     logSupabaseError('missionsRepo.unlockNextStageIfComplete (unlock)', unlockError);
-    throw new Error('Could not unlock your next stage. Check your connection and try again.');
+    throw new UserFacingError('Could not unlock your next stage. Check your connection and try again.');
   }
 
   await setCurrentStage(userId, stage + 1);
@@ -431,7 +432,7 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
 
   if (error) {
     logSupabaseError('missionsRepo.devUnlockAllStages (missions)', error);
-    throw new Error('Could not unlock stages. Check your connection and try again.');
+    throw new UserFacingError('Could not unlock stages. Check your connection and try again.');
   }
 
   await setCurrentStage(userId, 5);
@@ -487,7 +488,7 @@ export async function recomputeLogCountMissions(userId: string): Promise<UserMis
 
   if (fetchError) {
     logSupabaseError('missionsRepo.recomputeLogCountMissions (fetch)', fetchError);
-    throw new Error('Could not check your mission progress. Check your connection and try again.');
+    throw new UserFacingError('Could not check your mission progress. Check your connection and try again.');
   }
 
   const missions = (logCountRows as UserMissionRow[]).map(toUserMission);
@@ -507,7 +508,7 @@ export async function recomputeLogCountMissions(userId: string): Promise<UserMis
 
     if (evidenceError) {
       logSupabaseError('missionsRepo.recomputeLogCountMissions (evidence)', evidenceError);
-      throw new Error('Could not save your progress. Check your connection and try again.');
+      throw new UserFacingError('Could not save your progress. Check your connection and try again.');
     }
 
     const completedAt = new Date().toISOString();
@@ -518,7 +519,7 @@ export async function recomputeLogCountMissions(userId: string): Promise<UserMis
 
     if (completeError) {
       logSupabaseError('missionsRepo.recomputeLogCountMissions (complete)', completeError);
-      throw new Error('Could not mark this mission complete. Check your connection and try again.');
+      throw new UserFacingError('Could not mark this mission complete. Check your connection and try again.');
     }
 
     completedMissions.push({ ...mission, status: 'completed', completedAt });

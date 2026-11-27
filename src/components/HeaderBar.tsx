@@ -61,8 +61,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   levelLabel: {
+    flexShrink: 1,
     color: colors.text,
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,

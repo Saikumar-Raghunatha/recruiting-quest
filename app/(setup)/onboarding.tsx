@@ -16,6 +16,7 @@ import { createBaseMissions } from '@/repo/missionsRepo';
 import { createProfile, type NewProfileInput } from '@/repo/profilesRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { toLocalDateString } from '@/utils/dates';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 const TARGET_ROLES: NewProfileInput['targetRole'][] = [
   'Data Analyst',
@@ -88,7 +89,7 @@ export default function OnboardingScreen() {
       await createBaseMissions(session.user.id);
       router.replace('/(setup)/squad-setup');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -96,7 +97,10 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Start your quest</Text>
 
         <TextField
@@ -128,6 +132,7 @@ export default function OnboardingScreen() {
               value={targetDate ?? tomorrow()}
               mode="date"
               display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              style={styles.datePicker}
               minimumDate={tomorrow()}
               onChange={handleDateChange}
             />
@@ -183,6 +188,7 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
   },
+  datePicker: { alignSelf: 'center' },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

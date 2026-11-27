@@ -7,8 +7,8 @@ export function logSupabaseError(label: string, error: unknown): void {
 
   if (error && typeof error === 'object') {
     const { message, code, details, hint } = error as Record<string, unknown>;
-    console.error(`[${label}]`, { message, code, details, hint });
+    console.info(`[${label}]`, { message, code, details, hint });
   } else {
-    console.error(`[${label}]`, error);
+    console.info(`[${label}]`, error);
   }
 }

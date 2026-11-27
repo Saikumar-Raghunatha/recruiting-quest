@@ -1,7 +1,7 @@
 // Settings for AI personalization, sample history, account progress, and sign-out.
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -10,12 +10,14 @@ import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 export default function SettingsScreen() {
   const { signOut } = useAuth();
-  const { profile, aiKeyRejected, setAiEnabled, hasSampleHistory, loadSampleHistory, resetMyProgress } = useGame();
+  const { profile, isLoading, error: profileError, aiKeyRejected, setAiEnabled, hasSampleHistory, loadSampleHistory, resetMyProgress } = useGame();
   const { refresh: refreshSquad } = useSquad();
   const [sampleLoaded, setSampleLoaded] = useState<boolean | null>(null);
+  const [sampleCheckError, setSampleCheckError] = useState(false);
   const [progressAction, setProgressAction] = useState<'load' | 'reset' | null>(null);
   const actionInFlight = useRef(false);
   const sampleCheck = useRef(0);
@@ -27,13 +29,17 @@ export default function SettingsScreen() {
   useEffect(() => {
     const check = ++sampleCheck.current;
     setSampleLoaded(null);
+    setSampleCheckError(false);
     void hasSampleHistory().then(
       (loaded) => {
         if (check === sampleCheck.current) setSampleLoaded(loaded);
       },
       () => {
         // The load operation also checks the marker, so the user can still retry.
-        if (check === sampleCheck.current) setSampleLoaded(false);
+        if (check === sampleCheck.current) {
+          setSampleLoaded(false);
+          setSampleCheckError(true);
+        }
       },
     );
     return () => { sampleCheck.current += 1; };
@@ -43,6 +49,7 @@ export default function SettingsScreen() {
     if (actionInFlight.current) return;
     actionInFlight.current = true;
     setProgressAction(action);
+    setSampleCheckError(false);
     setError(null);
     setSuccess(null);
     try {
@@ -57,9 +64,9 @@ export default function SettingsScreen() {
         setSampleLoaded(false);
         setSuccess('Your progress was reset.');
       }
-      void refreshSquad();
+      void refreshSquad(); // The squad provider reports partial refresh failures on its tab.
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update your progress.');
+      setError(userFacingMessage(err, 'Could not update your progress.'));
     } finally {
       setProgressAction(null);
       actionInFlight.current = false;
@@ -86,7 +93,7 @@ export default function SettingsScreen() {
     try {
       await setAiEnabled(enabled);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save your AI preference.');
+      setError(userFacingMessage(err, 'Could not save your AI preference.'));
     } finally {
       setIsSaving(false);
     }
@@ -98,7 +105,7 @@ export default function SettingsScreen() {
     try {
       await signOut();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not log out.');
+      setError(userFacingMessage(err, 'Could not log out.'));
     } finally {
       setIsSigningOut(false);
     }
@@ -106,6 +113,8 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+      {profileError ? <Text style={styles.error} accessibilityRole="alert">{profileError}</Text> : null}
       <Card>
         <View style={styles.row}>
           <Text style={styles.label}>AI personalization</Text>
@@ -128,6 +137,10 @@ export default function SettingsScreen() {
       </Card>
       <Card>
         <View style={styles.progressActions}>
+          {sampleLoaded === null && progressAction === null ? <ActivityIndicator color={colors.accent} /> : null}
+          {sampleCheckError ? (
+            <Text style={styles.error} accessibilityRole="alert">Could not check your sample history. Tap Load sample history to try again.</Text>
+          ) : null}
           <Button
             label="Load sample history"
             onPress={confirmLoad}

@@ -5,8 +5,8 @@
 
 ## Current status
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The live migrations and two-phone checks are pending.
-- **Next step:** Apply the pending migrations and verify Step 11 on two phones. Step 12 is the next build step.
-- **Overall state:** TypeScript is clean, all 96 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 and Step 10 phone checks are also pending.
+- **Next step:** Apply the pending migrations and run the full Step 12 demo script twice on both phones. Verify the keyboard layout and that Dev tools are hidden.
+- **Overall state:** Step 12 code and README are ready for rehearsal. TypeScript is clean, all 98 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported. The Step 9–11 device checks and the Step 12 rehearsal are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. On the existing project, run [the Step 10 weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) if pending, then run [the Step 11 sample history migration](supabase/migrations/20261128_sample_history.sql) in the Supabase SQL Editor. Both are transactional and re-runnable.
 
 ## Environment
@@ -17,7 +17,7 @@
 | React Native / React | 0.88.1 / 19.3.0 |
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is the committed, blank-values template). Confirmed `.env` is **not tracked by git** (`git ls-files` shows only `.env.example`). |
 | AI provider in .env | **gemini** (a key is present; Step 9 reads the provider, endpoint and model from `.env`) |
-| DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
+| DEV_TOOLS | **false** in the local `.env`. Restart Expo with `-c` and check that the Me tab has no Dev tools section. |
 | schema.sql run in Supabase | **Through Step 9**, including `rule_id`. The Step 10 and Step 11 incremental migrations are pending on the live project. |
 
 ## Step checklist
@@ -35,11 +35,13 @@
 | 9 | AI provider + toggle + fallback | ✅ | Step 9 commit |
 | 10 | Squad tab + Stats tab + atomic weekly raid rewards | ✅ | Step 10 commit |
 | 11 | Sample history + reset | ✅ | Step 11 commit |
-| 12 | Polish + demo rehearsal | ⬜ | |
+| 12 | Polish + demo rehearsal | 🔄 | Step 12 WIP commit |
 
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 12] The two consecutive live runs and small-iPhone keyboard and layout checks are pending. This Mac has no iOS Simulator tooling.
+- [Step 12] The demo script mentions a badge on the first résumé approval. The badge rules award XP for that approval on a fresh account. The README shows badges after the sample history load.
 - [Step 11] Apply the sample history migration after the weekly raid migration on the live project. The two-phone checks below are pending.
 - [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
@@ -128,6 +130,27 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 – Polish and demo rehearsal (2026-11-27)
+
+**Status:** 🔄 Code and automated checks complete. Live rehearsal pending.
+
+**What was built:** Reviewed every route and the global overlays. The launch gate reports session and profile lookup failures with a retry action. Forms scroll with the keyboard open, and the log date picker sits next to its field. Slow loads and missing data get clearer feedback. Screens display actionable app errors and use friendly fallback text for unexpected errors. Realtime cleanup, clipboard, and other background operations handle rejections. The icon uses a burnt-orange background and a target mark based on the welcome screen, and the splash stays dark. The README covers setup, the two-phone script, and the backup accounts.
+
+**Files added/changed:** App screens and config, icon and splash assets, shared components, contexts and repositories, the screen error helper and its two regression tests, and the README.
+
+**Packages installed:** None. The Expo SDK remains 58.
+
+**Schema changes:** None. Apply the existing Step 10 and Step 11 migrations to the live project if pending.
+
+**Checks:** `npx tsc --noEmit` passed with 0 errors. `npm test` passed all 98 tests. `npx expo-doctor` passed 20/20. The iOS bundle exported with Dev tools disabled. The local `.env` is ignored and its Dev tools flag is off.
+
+**How the user verifies on the phone (docs/08 Step 12):**
+1. Run the full [four-minute demo script](docs/03-screens-navigation.md#5-two-phone-demo-path-how-the-screens-connect-live) twice in a row, start to finish, on both phones. Confirm neither run crashes or shows a red screen.
+2. Restart Expo with `npx expo start -c --tunnel` and check that **Dev tools** is gone from **Me** on both phones with `EXPO_PUBLIC_DEV_TOOLS=false`.
+3. On the small iPhone, open the keyboard on auth, setup, mission evidence, all three log forms, and review. Scroll to the final field and confirm the action buttons are reachable. Check the date picker and invite code screens as well.
+
+**Next step:** Rehearse on both phones and record the results.
 
 ### Step 11 – Sample history and account reset (2026-11-27)
 

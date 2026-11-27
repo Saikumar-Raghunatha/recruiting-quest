@@ -24,6 +24,7 @@ export function Chip({ label, selected, onPress }: Props) {
 
 const styles = StyleSheet.create({
   base: {
+    maxWidth: '100%',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,

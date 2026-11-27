@@ -72,11 +72,11 @@ export function ApprovalBanner() {
         if (mission && mission.status === 'pending_approval') {
           if (request.status === 'approved') {
             completeApprovalMission(mission, request).catch((err) => {
-              if (__DEV__) console.error('[ApprovalBanner] completeApprovalMission failed:', err);
+              if (__DEV__) console.info('[ApprovalBanner] completeApprovalMission failed:', err);
             });
           } else {
             revertApprovalMission(mission).catch((err) => {
-              if (__DEV__) console.error('[ApprovalBanner] revertApprovalMission failed:', err);
+              if (__DEV__) console.info('[ApprovalBanner] revertApprovalMission failed:', err);
             });
           }
         }

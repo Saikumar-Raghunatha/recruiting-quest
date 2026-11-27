@@ -65,7 +65,7 @@ export default function SquadScreen() {
   function reviewTitle(missionId: string, requesterId: string): string {
     const mission = reviewMissions[missionId];
     const requester = members.find((member) => member.id === requesterId);
-    return mission ? getMissionTitle(mission, aiEnabled && requester?.aiEnabled === true) : '…';
+    return mission ? getMissionTitle(mission, aiEnabled && requester?.aiEnabled === true) : 'Mission review';
   }
 
   async function handleRefresh() {
@@ -188,7 +188,7 @@ export default function SquadScreen() {
         ) : null}
 
         <Text style={styles.sectionLabel}>Activity</Text>
-        {feed.length === 0 ? (
+        {feed.length === 0 && !isLoading && !error ? (
           <Text style={styles.empty}>No activity yet.</Text>
         ) : (
           feed.map((item) => (

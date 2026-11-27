@@ -2,6 +2,7 @@
 
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 const DUPLICATE_KEY = '23505';
 
@@ -11,7 +12,7 @@ export async function listMyBadgeKeys(userId: string): Promise<string[]> {
 
   if (error) {
     logSupabaseError('badgesRepo.listMyBadgeKeys', error);
-    throw new Error('Could not load your badges. Check your connection and try again.');
+    throw new UserFacingError('Could not load your badges. Check your connection and try again.');
   }
 
   return (data as { badge_key: string }[]).map((row) => row.badge_key);
@@ -28,6 +29,6 @@ export async function awardBadge(userId: string, badgeKey: string): Promise<void
   if (error) {
     if (error.code === DUPLICATE_KEY) return;
     logSupabaseError('badgesRepo.awardBadge', error);
-    throw new Error('Could not save your badge. Check your connection and try again.');
+    throw new UserFacingError('Could not save your badge. Check your connection and try again.');
   }
 }

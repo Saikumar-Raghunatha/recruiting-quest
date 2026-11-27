@@ -12,6 +12,12 @@ import { listActivityFeed, type ActivityFeedItem } from '@/repo/feedRepo';
 import { listSquadMembers, type Profile } from '@/repo/profilesRepo';
 import { getSquad, listSquadWeekApplications, type Squad } from '@/repo/squadsRepo';
 import { toLocalDateString } from '@/utils/dates';
+import { logSupabaseError } from '@/utils/devLog';
+import { userFacingMessage } from '@/utils/userFacingError';
+
+function removeChannel(channel: ReturnType<typeof supabase.channel>) {
+  void supabase.removeChannel(channel).catch((error) => logSupabaseError('Realtime cleanup', error));
+}
 
 type RespondContext = { reviewerId: string; reviewerName: string; requesterName: string; missionTitle: string };
 
@@ -72,7 +78,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         if (status === 'SUBSCRIBED') void refreshProfile();
       });
     return () => {
-      void supabase.removeChannel(channel);
+      removeChannel(channel);
     };
   }, [userId, refreshProfile]);
 
@@ -116,7 +122,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     ]);
     if (version !== loadVersion.current) return;
     const failure = results.find((result) => result.status === 'rejected');
-    setError(failure ? (failure.reason instanceof Error ? failure.reason.message : 'Could not load all squad data.') : null);
+    setError(failure ? userFacingMessage(failure.reason, 'Could not load all squad data. Pull down to try again.') : null);
     setIsLoading(false);
   }, [squadId]);
 
@@ -173,7 +179,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       });
 
     return () => {
-      void supabase.removeChannel(channel);
+      removeChannel(channel);
     };
   }, [squadId, loadAll]);
 
@@ -193,7 +199,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       });
 
     return () => {
-      void supabase.removeChannel(channel);
+      removeChannel(channel);
     };
   }, [squadId, memberIds, loadAll]);
 
@@ -207,7 +213,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     checkRaid(squadId)
       .then(() => { if (current) setRaidError(null); })
       .catch((err) => {
-        if (current) setRaidError(err instanceof Error ? err.message : 'Could not check the raid reward.');
+        if (current) setRaidError(userFacingMessage(err, 'Could not check the raid reward.'));
       });
     return () => { current = false; };
   }, [squadId, squad?.id, stats]);

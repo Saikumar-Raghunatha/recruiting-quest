@@ -10,7 +10,7 @@ import { useDashboardStats } from '@/context/useDashboardStats';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function StatsScreen() {
-  const { stats, error } = useDashboardStats();
+  const { stats, isLoading, error } = useDashboardStats();
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -18,7 +18,8 @@ export default function StatsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.heading}>Stats</Text>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {!stats && !error ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        {!stats && !isLoading && !error ? <Text style={styles.comparison}>Your profile is still getting ready.</Text> : null}
         {stats ? (
           <>
             <View style={styles.row}>

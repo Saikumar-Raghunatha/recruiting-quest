@@ -6,6 +6,7 @@ import { markMissionPendingApproval, type UserMission } from '@/repo/missionsRep
 import { listSquadMembers } from '@/repo/profilesRepo';
 import { postActivityFeedItem, type ActivityFeedType } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
@@ -65,7 +66,7 @@ export async function listForSquad(squadId: string): Promise<ConfirmationRequest
 
   if (error) {
     logSupabaseError('approvalsRepo.listForSquad', error);
-    throw new Error('Could not load approval requests. Check your connection and try again.');
+    throw new UserFacingError('Could not load approval requests. Check your connection and try again.');
   }
 
   return (data as ConfirmationRequestRow[]).map(toConfirmationRequest);
@@ -77,7 +78,7 @@ export async function getRequest(requestId: string): Promise<ConfirmationRequest
 
   if (error) {
     logSupabaseError('approvalsRepo.getRequest', error);
-    throw new Error('Could not load that request. Check your connection and try again.');
+    throw new UserFacingError('Could not load that request. Check your connection and try again.');
   }
 
   return data ? toConfirmationRequest(data as ConfirmationRequestRow) : null;
@@ -109,7 +110,7 @@ export async function createRequest(
     }));
 
   const reviewerId = pickReviewer(requesterId, candidates, history);
-  if (!reviewerId) throw new Error('Invite a squadmate first.');
+  if (!reviewerId) throw new UserFacingError('Invite a squadmate first.');
 
   const { data, error } = await supabase
     .from('confirmation_requests')
@@ -125,7 +126,7 @@ export async function createRequest(
 
   if (error) {
     logSupabaseError('approvalsRepo.createRequest', error);
-    throw new Error('Could not ask your squad to confirm. Check your connection and try again.');
+    throw new UserFacingError('Could not ask your squad to confirm. Check your connection and try again.');
   }
 
   await markMissionPendingApproval(mission.id);
@@ -163,7 +164,7 @@ export async function respond(
 
   if (error) {
     logSupabaseError('approvalsRepo.respond', error);
-    throw new Error('Could not save your review. Check your connection and try again.');
+    throw new UserFacingError('Could not save your review. Check your connection and try again.');
   }
 
   const verb = decision === 'approved' ? 'approved' : 'rejected';
@@ -189,7 +190,7 @@ export async function countMyReviews(userId: string): Promise<number> {
 
   if (error) {
     logSupabaseError('approvalsRepo.countMyReviews', error);
-    throw new Error('Could not check your reviews. Check your connection and try again.');
+    throw new UserFacingError('Could not check your reviews. Check your connection and try again.');
   }
 
   return count ?? 0;

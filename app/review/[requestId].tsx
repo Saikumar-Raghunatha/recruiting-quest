@@ -16,6 +16,7 @@ import { APPROVAL_CHECKLISTS } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 const MIN_COMMENT_LENGTH = 10;
 
@@ -23,7 +24,7 @@ export default function ReviewRequestScreen() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
   const { profile, aiEnabled, getMissionById, processEvent } = useGame();
-  const { members, requests, respondToRequest } = useSquad();
+  const { members, requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
   const [isLoadingMission, setIsLoadingMission] = useState(true);
@@ -41,13 +42,14 @@ export default function ReviewRequestScreen() {
       return;
     }
     let isCurrent = true;
+    setError(null);
     setIsLoadingMission(true);
     getMissionById(request.userMissionId)
       .then((result) => {
         if (isCurrent) setMission(result);
       })
       .catch((err) => {
-        if (isCurrent) setError(err instanceof Error ? err.message : 'Something went wrong.');
+        if (isCurrent) setError(userFacingMessage(err, 'Something went wrong.'));
       })
       .finally(() => {
         if (isCurrent) setIsLoadingMission(false);
@@ -74,12 +76,12 @@ export default function ReviewRequestScreen() {
 
   const trimmedComment = comment.trim();
   const commentIsLongEnough = trimmedComment.length >= MIN_COMMENT_LENGTH;
-  const allTicked = checklist.length === 0 || ticked.every(Boolean);
+  const allTicked = ticked.length === checklist.length && ticked.every(Boolean);
   const canApprove = allTicked && commentIsLongEnough;
   const canReject = commentIsLongEnough;
 
   async function handleDecision(decision: 'approved' | 'rejected') {
-    if (!request || !mission || !profile) return;
+    if (!request || !mission || !profile || isSubmitting || (decision === 'approved' ? !canApprove : !canReject)) return;
     setError(null);
     setIsSubmitting(decision === 'approved' ? 'approve' : 'reject');
     try {
@@ -89,16 +91,19 @@ export default function ReviewRequestScreen() {
         requesterName: nameFor(request.requesterId),
         missionTitle: mission.title,
       });
-      await processEvent([{ kind: 'review', requestId: request.id }]);
       router.back();
+      // The decision has already saved. Reward failures should not invite a second submission.
+      void processEvent([{ kind: 'review', requestId: request.id }]).catch((error) => {
+        if (__DEV__) console.info('[Review] Could not award review XP:', error);
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsSubmitting(null);
     }
   }
 
-  if (isLoadingMission) {
+  if (isLoadingMission || (!request && isSquadLoading)) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <ActivityIndicator color={colors.accent} style={styles.spinner} />
@@ -109,7 +114,7 @@ export default function ReviewRequestScreen() {
   if (!request || !mission) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <Text style={styles.error}>{error ?? 'Request not found.'}</Text>
+        <Text style={styles.error}>{error ?? squadError ?? 'This review request is no longer available.'}</Text>
       </SafeAreaView>
     );
   }
@@ -122,7 +127,10 @@ export default function ReviewRequestScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{getMissionTitle(mission, showAi)}</Text>
         <Text style={styles.subtitle}>
           {requesterName} asks {isReviewer ? 'you' : reviewerName} to confirm
@@ -132,7 +140,9 @@ export default function ReviewRequestScreen() {
           <Button
             label="Open link"
             variant="secondary"
-            onPress={() => Linking.openURL(request.attachmentUrl!).catch(() => undefined)}
+            onPress={() => Linking.openURL(request.attachmentUrl!).catch(() => {
+              setError('Could not open the link. Ask your squadmate to check it.');
+            })}
           />
         ) : null}
 
@@ -186,7 +196,7 @@ export default function ReviewRequestScreen() {
                   label="Reject ✕"
                   variant="secondary"
                   onPress={() => handleDecision('rejected')}
-                  disabled={!canReject}
+                  disabled={!canReject || isSubmitting !== null}
                   loading={isSubmitting === 'reject'}
                 />
               </View>
@@ -194,7 +204,7 @@ export default function ReviewRequestScreen() {
                 <Button
                   label="Approve ✅"
                   onPress={() => handleDecision('approved')}
-                  disabled={!canApprove}
+                  disabled={!canApprove || isSubmitting !== null}
                   loading={isSubmitting === 'approve'}
                 />
               </View>

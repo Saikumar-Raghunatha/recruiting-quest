@@ -18,6 +18,7 @@ import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 function difficultyStars(difficulty: number): string {
   return '★'.repeat(difficulty) + '☆'.repeat(3 - difficulty);
@@ -74,12 +75,13 @@ export default function MissionDetailScreen() {
     }
 
     let isCurrent = true;
+    setProgressError(null);
     getLogCountProgress(mission)
       .then((count) => {
         if (isCurrent) setProgress(count);
       })
       .catch((err) => {
-        if (isCurrent) setProgressError(err instanceof Error ? err.message : 'Something went wrong.');
+        if (isCurrent) setProgressError(userFacingMessage(err, 'Something went wrong.'));
       });
 
     return () => {
@@ -101,7 +103,7 @@ export default function MissionDetailScreen() {
     try {
       await completeLinkMission(mission, url.trim());
     } catch (err) {
-      setLinkError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setLinkError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -129,7 +131,7 @@ export default function MissionDetailScreen() {
     try {
       await requestApproval(mission, trimmed || null);
     } catch (err) {
-      setApprovalError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setApprovalError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsAskingSquad(false);
     }
@@ -148,10 +150,12 @@ export default function MissionDetailScreen() {
     );
   }
 
-  if (missionsError || !mission) {
+  if (!mission) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <Text style={styles.error}>{missionsError ?? 'Mission not found.'}</Text>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.error}>{missionsError ?? 'This mission is no longer available.'}</Text>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -171,8 +175,12 @@ export default function MissionDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{displayTitle}</Text>
+        {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
 
         <View style={styles.metaRow}>
           {stage ? (
@@ -227,9 +235,9 @@ export default function MissionDetailScreen() {
               <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
             ) : (
               <>
-                <Text style={styles.progress}>
-                  {progressError ? progressError : `${progress ?? '…'} / ${mission.targetCount}`}
-                </Text>
+                {progressError ? <Text style={styles.error}>{progressError}</Text>
+                  : progress === null ? <ActivityIndicator color={colors.accent} />
+                  : <Text style={styles.progress}>{progress} / {mission.targetCount}</Text>}
                 <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
               </>
             )

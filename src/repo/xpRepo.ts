@@ -7,6 +7,7 @@ import { PER_ENTRY_REASON_PREFIX, type XpLedgerEvent } from '@/game/xp';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
+import { UserFacingError } from '@/utils/userFacingError';
 
 /** The `activity_feed.type` values this app writes (docs/02 §4.11's full CHECK list). */
 export type ActivityFeedType =
@@ -46,7 +47,7 @@ export async function insertXpEvent(
       return false;
     }
     logSupabaseError('xpRepo.insertXpEvent', error);
-    throw new Error('Could not save your XP. Check your connection and try again.');
+    throw new UserFacingError('Could not save your XP. Check your connection and try again.');
   }
   return true;
 }
@@ -62,7 +63,7 @@ async function hasXpEvent(
   const { data, error } = await query.limit(1).maybeSingle();
   if (error) {
     logSupabaseError('xpRepo.hasXpEvent', error);
-    throw new Error('Could not check your XP history. Check your connection and try again.');
+    throw new UserFacingError('Could not check your XP history. Check your connection and try again.');
   }
   return data !== null;
 }
@@ -72,7 +73,7 @@ export async function syncMyXp(): Promise<number> {
 
   if (error) {
     logSupabaseError('xpRepo.syncMyXp', error);
-    throw new Error('Could not save your XP. Check your connection and try again.');
+    throw new UserFacingError('Could not save your XP. Check your connection and try again.');
   }
   return data;
 }
@@ -100,7 +101,7 @@ export async function updateStreakFields(userId: string, fields: StreakFields): 
 
   if (error) {
     logSupabaseError('xpRepo.updateStreakFields', error);
-    throw new Error('Could not save your streak. Check your connection and try again.');
+    throw new UserFacingError('Could not save your streak. Check your connection and try again.');
   }
 }
 
@@ -123,7 +124,7 @@ export async function sumTodayPerEntryXp(userId: string, today: Date = new Date(
 
   if (error) {
     logSupabaseError('xpRepo.sumTodayPerEntryXp', error);
-    throw new Error('Could not check your XP today. Check your connection and try again.');
+    throw new UserFacingError('Could not check your XP today. Check your connection and try again.');
   }
 
   return (data as { amount: number }[]).reduce((sum, row) => sum + row.amount, 0);
@@ -151,7 +152,7 @@ export async function countTodayXpEventsWithReason(
 
   if (error) {
     logSupabaseError('xpRepo.countTodayXpEventsWithReason', error);
-    throw new Error('Could not check your XP today. Check your connection and try again.');
+    throw new UserFacingError('Could not check your XP today. Check your connection and try again.');
   }
 
   return count ?? 0;
@@ -166,7 +167,7 @@ export async function listMyXpEvents(userId: string): Promise<XpLedgerEvent[]> {
 
     if (error) {
       logSupabaseError('xpRepo.listMyXpEvents', error);
-      throw new Error('Could not read your XP history. Check your connection and try again.');
+      throw new UserFacingError('Could not read your XP history. Check your connection and try again.');
     }
     events.push(...data.map(({ amount, reason, created_at }) => ({ amount, reason, createdAt: created_at })));
     if (data.length < pageSize) return events;
@@ -200,7 +201,7 @@ export async function recomputeProfile(userId: string): Promise<void> {
 
   if (updateError) {
     logSupabaseError('xpRepo.recomputeProfile (write)', updateError);
-    throw new Error('Could not recompute your profile. Check your connection and try again.');
+    throw new UserFacingError('Could not recompute your profile. Check your connection and try again.');
   }
   await syncMyXp();
 }
@@ -216,10 +217,10 @@ export async function postActivityFeedItem(
   type: Exclude<ActivityFeedType, 'raid_complete'>,
   message: string,
 ): Promise<void> {
-  const { error } = await supabase.from('activity_feed').insert({ squad_id: squadId, actor_id: actorId, type, message });
-
-  if (error) {
+  try {
+    const { error } = await supabase.from('activity_feed').insert({ squad_id: squadId, actor_id: actorId, type, message });
+    if (error) logSupabaseError('xpRepo.postActivityFeedItem', error);
+  } catch (error) {
     logSupabaseError('xpRepo.postActivityFeedItem', error);
-    console.warn('Could not post to the activity feed:', error.message);
   }
 }

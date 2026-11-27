@@ -9,11 +9,12 @@ import { useGame } from '@/context/GameContext';
 import { buildDashboardStats, type StatsRows } from '@/game/stats';
 import { listMyApplications, listMyCoffeeChats, listMyInterviews } from '@/repo/logsRepo';
 import { toLocalDateString } from '@/utils/dates';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 export function useDashboardStats() {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const { profile, missions, refresh, error: gameError } = useGame();
+  const { profile, missions, refresh, isLoading: gameLoading, error: gameError } = useGame();
   const [loaded, setLoaded] = useState<{ userId: string; rows: StatsRows } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(() => new Date());
@@ -38,7 +39,7 @@ export function useDashboardStats() {
         }
       } catch (err) {
         if (current && request === read) {
-          setError(err instanceof Error ? err.message : 'Could not load your stats. Try again.');
+          setError(userFacingMessage(err, 'Could not load your stats. Try again.'));
         }
       }
     };
@@ -60,5 +61,6 @@ export function useDashboardStats() {
   const stats = loaded && loaded.userId === userId && profile && profile.id === userId
     ? buildDashboardStats(loaded.rows, profile, missions, today)
     : null;
-  return { stats, error: error ?? gameError };
+  const isLoading = Boolean(userId && (gameLoading || loaded?.userId !== userId) && !error && !gameError);
+  return { stats, isLoading, error: error ?? gameError };
 }

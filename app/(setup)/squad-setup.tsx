@@ -13,6 +13,7 @@ import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { createSquad, joinSquad, type Squad } from '@/repo/squadsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 const INVITE_CODE_LENGTH = 6;
 
@@ -22,6 +23,7 @@ export default function SquadSetupScreen() {
 
   const [createdSquad, setCreatedSquad] = useState<Squad | null>(null);
   const [copyLabel, setCopyLabel] = useState('Copy code');
+  const [copyError, setCopyError] = useState(false);
 
   const [squadName, setSquadName] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export default function SquadSetupScreen() {
       const squad = await createSquad(trimmedName);
       setCreatedSquad(squad);
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setCreateError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsCreating(false);
     }
@@ -57,9 +59,17 @@ export default function SquadSetupScreen() {
 
   async function handleCopyCode() {
     if (!createdSquad) return;
-    await Clipboard.setStringAsync(createdSquad.inviteCode);
-    setCopyLabel('Copied!');
-    setTimeout(() => setCopyLabel('Copy code'), 2000);
+    setCopyError(false);
+    try {
+      if (await Clipboard.setStringAsync(createdSquad.inviteCode)) {
+        setCopyLabel('Copied!');
+        return;
+      }
+    } catch {
+      // The code is still visible and can be shared verbally.
+    }
+    setCopyLabel('Copy code');
+    setCopyError(true);
   }
 
   function handleContinue() {
@@ -84,7 +94,7 @@ export default function SquadSetupScreen() {
       await joinSquad(trimmedCode, session.user.id);
       router.replace('/(tabs)/journey');
     } catch (err) {
-      setJoinError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setJoinError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsJoining(false);
     }
@@ -93,7 +103,7 @@ export default function SquadSetupScreen() {
   if (createdSquad) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={styles.codeScreen}>
+        <ScrollView contentContainerStyle={styles.codeScreen}>
           <Text style={styles.title}>Your squad's invite code</Text>
           <Text style={styles.code}>{createdSquad.inviteCode}</Text>
           <Text style={styles.codeHint}>
@@ -101,16 +111,20 @@ export default function SquadSetupScreen() {
           </Text>
           <View style={styles.codeActions}>
             <Button label={copyLabel} variant="secondary" onPress={handleCopyCode} />
+            {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the code. You can share it from this screen.</Text> : null}
             <Button label="Continue" onPress={handleContinue} />
           </View>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Join forces</Text>
 
         <Card>
@@ -122,7 +136,7 @@ export default function SquadSetupScreen() {
             placeholder="e.g. Longhorn Analysts"
             error={createError}
           />
-          <Button label="Create" onPress={handleCreateSquad} loading={isCreating} />
+          <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabled={isJoining} />
         </Card>
 
         <Card>
@@ -137,7 +151,7 @@ export default function SquadSetupScreen() {
             maxLength={INVITE_CODE_LENGTH}
             error={joinError}
           />
-          <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} />
+          <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} disabled={isCreating} />
         </Card>
       </ScrollView>
     </SafeAreaView>
@@ -164,11 +178,11 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.semibold,
   },
   codeScreen: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.xl,
+    padding: spacing.xl,
   },
   code: {
     color: colors.accent,
@@ -186,4 +200,5 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginTop: spacing.lg,
   },
+  error: { color: colors.danger, fontSize: fontSizes.sm },
 });

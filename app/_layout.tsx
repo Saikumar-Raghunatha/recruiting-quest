@@ -7,14 +7,18 @@
 import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalBanner } from '@/components/ApprovalBanner';
+import { Button } from '@/components/Button';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
-import { colors } from '@/theme';
+import { colors, fontSizes, spacing } from '@/theme';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 /** React Navigation's dark theme, repainted with our palette so headers match the screens. */
 const navigationTheme: Theme = {
@@ -36,9 +40,10 @@ const navigationTheme: Theme = {
  * on the route Expo Router opens first, until a redirect below moves on.
  */
 function LaunchGate({ children }: { children: ReactNode }) {
-  const { session, isLoading: isSessionLoading } = useAuth();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [isProfileLoading, setIsProfileLoading] = useState(true);
+  const { session, isLoading: isSessionLoading, sessionError, retrySession } = useAuth();
+  const userId = session?.user.id;
+  const [profileAttempt, setProfileAttempt] = useState(0);
+  const [lookup, setLookup] = useState<{ key: string; profile: Profile | null; error: string | null } | null>(null);
   const segments = useSegments();
   const router = useRouter();
 
@@ -47,49 +52,51 @@ function LaunchGate({ children }: { children: ReactNode }) {
   // profile row and then navigate forward, so the cached copy from before that write
   // would otherwise be stale and bounce the user straight back where they came from.
   const setupScreen = segments[0] === '(setup)' ? (segments[1] as string | undefined) : null;
+  const lookupKey = JSON.stringify([userId, setupScreen, profileAttempt]);
+  const currentLookup = lookup?.key === lookupKey ? lookup : null;
 
   useEffect(() => {
-    if (!session) {
-      setProfile(null);
-      setIsProfileLoading(false);
+    if (!userId) {
+      setLookup(null);
       return;
     }
+    if (isSessionLoading || sessionError) return;
 
     let isCurrent = true;
-    setIsProfileLoading(true);
 
-    getMyProfile(session.user.id)
+    getMyProfile(userId)
       .then((result) => {
-        if (isCurrent) setProfile(result);
+        if (isCurrent) setLookup({ key: lookupKey, profile: result, error: null });
       })
       .catch((error) => {
-        // A failed lookup shouldn't crash the app — treat it like "no profile yet"
-        // and let the user try again from Onboarding. getMyProfile already logs the
-        // raw Supabase error in dev; this just avoids bouncing to Onboarding silently.
-        if (__DEV__) console.error('[LaunchGate] profile lookup failed:', error);
-        if (isCurrent) setProfile(null);
-      })
-      .finally(() => {
-        if (isCurrent) setIsProfileLoading(false);
+        if (isCurrent) {
+          setLookup({
+            key: lookupKey,
+            profile: null,
+            error: userFacingMessage(error, 'Could not load your profile. Check your connection and try again.'),
+          });
+        }
       });
 
     return () => {
       isCurrent = false;
     };
-  }, [session?.user.id, setupScreen]);
+  }, [userId, lookupKey, isSessionLoading, sessionError]);
 
   // Decide where the user belongs and redirect there if they aren't already.
   useEffect(() => {
-    if (isSessionLoading || isProfileLoading) return;
+    if (isSessionLoading || sessionError) return;
 
     const group = segments[0] as string | undefined;
     const screen = segments[1] as string | undefined;
 
-    if (!session) {
+    if (!userId) {
       if (group !== '(auth)') router.replace('/(auth)/welcome');
       return;
     }
 
+    if (!currentLookup || currentLookup.error) return;
+    const { profile } = currentLookup;
     if (!profile) {
       if (!(group === '(setup)' && screen === 'onboarding')) {
         router.replace('/(setup)/onboarding');
@@ -108,10 +115,37 @@ function LaunchGate({ children }: { children: ReactNode }) {
     if (group === '(auth)' || group === '(setup)' || group === undefined) {
       router.replace('/(tabs)/journey');
     }
-  }, [isSessionLoading, isProfileLoading, session, profile, segments, router]);
+  }, [isSessionLoading, sessionError, userId, currentLookup, segments, router]);
 
-  return <>{children}</>;
+  const error = sessionError ?? currentLookup?.error;
+  const isRetrying = isSessionLoading || (userId && !currentLookup);
+  return (
+    <>
+      {children}
+      {error || isRetrying ? (
+        <SafeAreaView style={styles.launchStatus}>
+          {error ? (
+            <>
+              <Text accessibilityRole="alert" style={styles.launchError}>{error}</Text>
+              <Button label="Try again" onPress={sessionError ? retrySession : () => setProfileAttempt((attempt) => attempt + 1)} />
+            </>
+          ) : <ActivityIndicator color={colors.accent} />}
+        </SafeAreaView>
+      ) : null}
+    </>
+  );
 }
+
+const styles = StyleSheet.create({
+  launchStatus: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.background,
+    justifyContent: 'center',
+    gap: spacing.md,
+    padding: spacing.xl,
+  },
+  launchError: { color: colors.text, fontSize: fontSizes.md },
+});
 
 function RootNavigator() {
   return (

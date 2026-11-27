@@ -36,6 +36,7 @@ import {
 } from '@/repo/logsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
+import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 
 const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'responded', 'interviewing', 'offer', 'rejected'];
 const INTERVIEW_ROUNDS: InterviewRound[] = ['screen', 'technical', 'behavioral', 'case', 'final'];
@@ -89,26 +90,37 @@ export default function LogEntryScreen() {
   const [outcome, setOutcome] = useState<InterviewOutcome>('pending');
   const [applicationId, setApplicationId] = useState<string | null>(null);
   const [myApplications, setMyApplications] = useState<Application[]>([]);
+  const [isLoadingApplications, setIsLoadingApplications] = useState(false);
+  const [applicationsError, setApplicationsError] = useState<string | null>(null);
 
   // The interview form's optional "linked application" list of chips.
   useEffect(() => {
     if (kind !== 'interview' || !session) return;
-    listMyApplications(session.user.id)
-      .then(setMyApplications)
-      .catch(() => undefined); // best-effort — the dropdown just stays empty on failure.
-  }, [kind, session]);
+    let current = true;
+    setIsLoadingApplications(true);
+    setApplicationsError(null);
+    void listMyApplications(session.user.id)
+      .then((rows) => { if (current) setMyApplications(rows); })
+      .catch((error) => {
+        if (current) setApplicationsError(userFacingMessage(error, 'Could not load linked applications.'));
+      })
+      .finally(() => { if (current) setIsLoadingApplications(false); });
+    return () => { current = false; };
+  }, [kind, session?.user.id]);
 
   // Prefill the form in edit mode.
   useEffect(() => {
     if (!isEditing || !id) return;
     const entryId = id; // a plain string, so it stays narrowed inside the closure below
     let isCurrent = true;
+    setIsLoading(true);
+    setLoadError(null);
 
     async function load() {
       try {
         if (kind === 'application') {
           const row = await getApplication(entryId);
-          if (!row) throw new Error('Application not found.');
+          if (!row) throw new UserFacingError('Application not found.');
           if (!isCurrent) return;
           setCompany(row.company);
           setRole(row.role);
@@ -117,7 +129,7 @@ export default function LogEntryScreen() {
           setDate(parseLocalDateString(row.appliedOn));
         } else if (kind === 'coffee_chat') {
           const row = await getCoffeeChat(entryId);
-          if (!row) throw new Error('Coffee chat not found.');
+          if (!row) throw new UserFacingError('Coffee chat not found.');
           if (!isCurrent) return;
           setPersonName(row.personName);
           setCompany(row.company);
@@ -125,7 +137,7 @@ export default function LogEntryScreen() {
           setDate(parseLocalDateString(row.chatDate));
         } else if (kind === 'interview') {
           const row = await getInterview(entryId);
-          if (!row) throw new Error('Interview not found.');
+          if (!row) throw new UserFacingError('Interview not found.');
           if (!isCurrent) return;
           setCompany(row.company);
           setRound(row.round);
@@ -134,13 +146,13 @@ export default function LogEntryScreen() {
           setDate(parseLocalDateString(row.interviewDate));
         }
       } catch (err) {
-        if (isCurrent) setLoadError(err instanceof Error ? err.message : 'Something went wrong.');
+        if (isCurrent) setLoadError(userFacingMessage(err, 'Something went wrong.'));
       } finally {
         if (isCurrent) setIsLoading(false);
       }
     }
 
-    load();
+    void load();
     return () => {
       isCurrent = false;
     };
@@ -193,7 +205,7 @@ export default function LogEntryScreen() {
         return runRecommendationEngine();
       })
       .catch((err) => {
-        if (__DEV__) console.error('[log-entry] recompute/processEvent failed after save:', err);
+        if (__DEV__) console.info('[log-entry] recompute/processEvent failed after save:', err);
       });
   }
 
@@ -235,7 +247,7 @@ export default function LogEntryScreen() {
         else await createInterview(session.user.id, input);
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
       setIsSaving(false);
       return;
     }
@@ -262,7 +274,7 @@ export default function LogEntryScreen() {
       else if (kind === 'coffee_chat') await deleteCoffeeChat(id);
       else if (kind === 'interview') await deleteInterview(id);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
       setIsDeleting(false);
       return;
     }
@@ -281,17 +293,32 @@ export default function LogEntryScreen() {
     );
   }
 
-  if (loadError) {
+  if (loadError || !Object.hasOwn(KIND_TITLE, kind)) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <Text style={styles.error}>{loadError}</Text>
+        <Text style={styles.errorNotice}>{loadError ?? 'Choose an entry type from the Log tab.'}</Text>
       </SafeAreaView>
     );
   }
 
+  const dateControl = showDatePicker ? (
+    <DateTimePicker
+      value={date}
+      mode="date"
+      display={Platform.OS === 'ios' ? 'inline' : 'default'}
+      onChange={handleDateChange}
+      style={styles.datePicker}
+    />
+  ) : (
+    <Button label={formatDate(date)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+  );
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>
           {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
         </Text>
@@ -312,7 +339,7 @@ export default function LogEntryScreen() {
             />
             <View style={styles.field}>
               <Text style={styles.label}>Applied on</Text>
-              <Button label={formatDate(date)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+              {dateControl}
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Status</Text>
@@ -336,7 +363,7 @@ export default function LogEntryScreen() {
             <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
             <View style={styles.field}>
               <Text style={styles.label}>Date</Text>
-              <Button label={formatDate(date)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+              {dateControl}
             </View>
             <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
           </>
@@ -347,7 +374,7 @@ export default function LogEntryScreen() {
             <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
             <View style={styles.field}>
               <Text style={styles.label}>Date</Text>
-              <Button label={formatDate(date)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+              {dateControl}
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Round</Text>
@@ -372,6 +399,8 @@ export default function LogEntryScreen() {
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Linked application (optional)</Text>
+              {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
+              {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
               <View style={styles.chipRow}>
                 <Chip label="None" selected={applicationId === null} onPress={() => setApplicationId(null)} />
                 {myApplications.map((application) => (
@@ -385,15 +414,6 @@ export default function LogEntryScreen() {
               </View>
             </View>
           </>
-        ) : null}
-
-        {showDatePicker ? (
-          <DateTimePicker
-            value={date}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'inline' : 'default'}
-            onChange={handleDateChange}
-          />
         ) : null}
 
         {formError ? <Text style={styles.error}>{formError}</Text> : null}
@@ -432,12 +452,18 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
   },
+  datePicker: { alignSelf: 'center' },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
   error: {
+    color: colors.danger,
+    fontSize: fontSizes.sm,
+  },
+  errorNotice: {
+    padding: spacing.xl,
     color: colors.danger,
     fontSize: fontSizes.sm,
   },

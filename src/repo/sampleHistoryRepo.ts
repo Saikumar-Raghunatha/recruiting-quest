@@ -13,6 +13,7 @@ import { getMyProfile } from '@/repo/profilesRepo';
 import { getSquad } from '@/repo/squadsRepo';
 import { listMyXpEvents, recomputeProfileFromXp } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 const SAMPLE_LOADED = 'SAMPLE_LOADED';
 
@@ -21,7 +22,7 @@ export async function hasSampleHistory(userId: string): Promise<boolean> {
     .eq('user_id', userId).eq('reason', SAMPLE_LOADED).maybeSingle();
   if (error) {
     logSupabaseError('sampleHistoryRepo.hasSampleHistory', error);
-    throw new Error('Could not check your sample history. Check your connection and try again.');
+    throw new UserFacingError('Could not check your sample history. Check your connection and try again.');
   }
   return data !== null;
 }
@@ -33,9 +34,9 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
     listMyApplications(userId), listMyCoffeeChats(userId), listMyBadgeKeys(userId), countMyReviews(userId),
   ]);
   if (ledger.some(({ reason }) => reason === SAMPLE_LOADED)) return false;
-  if (!profile?.squadId) throw new Error('Join a squad before loading sample history.');
+  if (!profile?.squadId) throw new UserFacingError('Join a squad before loading sample history.');
   const squad = await getSquad(profile.squadId);
-  if (!squad) throw new Error('Could not find your squad. Try again.');
+  if (!squad) throw new UserFacingError('Could not find your squad. Try again.');
 
   const today = new Date();
   const variant = squad.createdBy === userId ? 'A' : 'B';
@@ -44,7 +45,7 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
     .map((mission) => [mission.templateKey, mission]));
   const completions = sample.completions.filter(({ templateKey }) => {
     const mission = baseMissions.get(templateKey);
-    if (!mission) throw new Error('Could not find your starting missions. Try again.');
+    if (!mission) throw new UserFacingError('Could not find your starting missions. Try again.');
     return mission.status !== 'completed';
   });
 
@@ -108,8 +109,8 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
   });
   if (error) {
     logSupabaseError('sampleHistoryRepo.loadSampleHistory', error);
-    if (error.code === '40001') throw new Error('Your progress changed while loading. Try again.');
-    throw new Error('Could not load sample history. Check your connection and try again.');
+    if (error.code === '40001') throw new UserFacingError('Your progress changed while loading. Try again.');
+    throw new UserFacingError('Could not load sample history. Check your connection and try again.');
   }
   return data === true;
 }
@@ -121,6 +122,6 @@ export async function resetMyProgress(userId: string): Promise<void> {
   });
   if (error) {
     logSupabaseError('sampleHistoryRepo.resetMyProgress', error);
-    throw new Error('Could not reset your progress. Check your connection and try again.');
+    throw new UserFacingError('Could not reset your progress. Check your connection and try again.');
   }
 }

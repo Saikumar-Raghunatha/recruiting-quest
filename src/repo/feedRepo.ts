@@ -5,6 +5,7 @@
 import { supabase } from '@/lib/supabase';
 import type { ActivityFeedType } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
+import { UserFacingError } from '@/utils/userFacingError';
 
 /** One row from `activity_feed` (docs/02 §4.11), converted to camelCase. */
 export type ActivityFeedItem = {
@@ -50,7 +51,7 @@ export async function listActivityFeed(squadId: string): Promise<ActivityFeedIte
 
   if (error) {
     logSupabaseError('feedRepo.listActivityFeed', error);
-    throw new Error('Could not load the activity feed. Check your connection and try again.');
+    throw new UserFacingError('Could not load the activity feed. Check your connection and try again.');
   }
 
   return (data as ActivityFeedRow[]).map(toActivityFeedItem);
