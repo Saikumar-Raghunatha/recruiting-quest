@@ -109,8 +109,8 @@ One row per mission a user can see on their journey map. They're created from ca
 | difficulty | int | 1 easy, 2 medium, 3 hard (scales XP) |
 | status | text | `locked` \| `available` \| `pending_approval` \| `completed` |
 | source | text | `base` (starting set) \| `recommended` (from engine) |
-| reason | text, nullable | why it was recommended, e.g. "Response rate 6% < 10%" |
-| rule_id | text, nullable | which rule (`R1`–`R5`) created this mission (topic 4 §4); null for base missions and for any recommended mission saved before this column existed — the engine backfills those from `template_key` the next time it runs |
+| reason | text, nullable | why it was recommended. Refreshed while the rule fires and dated when the rule stops (topic 4 §4). |
+| rule_id | text, nullable | creating rule (`R1`–`R5`). Null for base missions. The engine backfills older uncompleted recommendations from `template_key` (topic 4 §4). |
 | xp_awarded | int, nullable | filled when completed |
 | completed_at | timestamptz, nullable | |
 | created_at | timestamptz | |
@@ -201,7 +201,7 @@ Every XP gain is a row. This drives the level, the streaks, and the XP-over-time
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
+| id | uuid PK | New mission payouts reuse the mission UUID and review payouts reuse the request UUID so retries cannot insert a second event. Other events use generated IDs. |
 | user_id | uuid FK → profiles.id | |
 | amount | int | |
 | reason | text | e.g. "Completed: Log 10 applications" |

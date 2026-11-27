@@ -294,14 +294,20 @@ export async function markMissionPendingApproval(missionId: string): Promise<Use
 export async function completeApprovalMission(
   mission: UserMission,
   evidence: { url: string | null; note: string | null },
-): Promise<UserMission> {
-  const { error: evidenceError } = await supabase.from('evidence').insert({
+): Promise<UserMission | null> {
+  const current = await getMissionById(mission.id);
+  if (current?.status !== 'pending_approval') return null;
+
+  // Save evidence before completion. Replays use the same evidence ID, so two
+  // handlers can safely arrive here before either one transitions the mission.
+  const { error: evidenceError } = await supabase.from('evidence').upsert({
+    id: mission.id,
     user_mission_id: mission.id,
     user_id: mission.userId,
     type: 'approval',
     url: evidence.url,
     note: evidence.note,
-  });
+  }, { onConflict: 'id', ignoreDuplicates: true });
 
   if (evidenceError) {
     logSupabaseError('missionsRepo.completeApprovalMission (evidence)', evidenceError);
@@ -312,13 +318,16 @@ export async function completeApprovalMission(
     .from('user_missions')
     .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
     .eq('id', mission.id)
+    .eq('status', 'pending_approval')
     .select('*')
-    .single();
+    .maybeSingle();
 
   if (error) {
     logSupabaseError('missionsRepo.completeApprovalMission (status)', error);
     throw new Error('Could not mark this mission complete. Check your connection and try again.');
   }
+
+  if (!data) return null;
 
   if (mission.source === 'base') {
     await unlockNextStageIfComplete(mission.userId, mission.stage);

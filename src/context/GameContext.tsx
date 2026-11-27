@@ -65,7 +65,7 @@ export type XpSource =
   | { kind: 'log_entry'; entryKind: PerEntryKind }
   /** Reviewing a request, approve or reject (docs/05 §2) — awarded on the reviewer's own
    * phone, right after they submit their decision (Review modal). */
-  | { kind: 'review' };
+  | { kind: 'review'; requestId: string };
 
 /** Everything earned by one `processEvent` call, shown together in the reward overlay. */
 export type RewardPayload = {
@@ -260,12 +260,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       let perEntryXpToday = await sumTodayPerEntryXp(userId, today);
       let reviewsRewardedToday = await countTodayXpEventsWithReason(userId, REVIEW_REASON, today);
       let xpTotal = startingXpTotal;
+      const processedSources: XpSource[] = [];
 
       for (const source of sources) {
         if (source.kind === 'mission') {
           const amount = xpForMission(source.mission.templateKey);
           if (amount > 0) {
-            await insertXpEvent(userId, amount, `Completed: ${source.mission.title}`, source.mission.id);
+            const awarded = await insertXpEvent(userId, amount, `Completed: ${source.mission.title}`, source.mission.id);
+            if (!awarded) continue;
             xpTotal += amount;
           }
         } else if (source.kind === 'log_entry') {
@@ -277,13 +279,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
           }
         } else {
           const amount = reviewXp(reviewsRewardedToday);
-          reviewsRewardedToday += 1;
           if (amount > 0) {
-            await insertXpEvent(userId, amount, REVIEW_REASON);
+            const awarded = await insertXpEvent(userId, amount, REVIEW_REASON, undefined, source.requestId);
+            if (!awarded) continue;
+            reviewsRewardedToday += 1;
             xpTotal += amount;
           }
         }
+        processedSources.push(source);
       }
+      if (processedSources.length === 0) return;
 
       // Step 3: streaks + milestone XP (milestone XP goes back through steps 1–2; the
       // streak update itself isn't re-run for it, per docs/05 §8).
@@ -362,7 +367,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // yet, see Known issues: activity_feed's type CHECK has no row for it).
       if (profile.squadId) {
         const actorName = profile.displayName?.trim() || 'A squadmate';
-        for (const source of sources) {
+        for (const source of processedSources) {
           if (source.kind === 'mission') {
             await postActivityFeedItem(
               profile.squadId,
@@ -465,6 +470,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         url: request.attachmentUrl,
         note: request.comment,
       });
+      if (!updated) {
+        await refreshMissions();
+        return;
+      }
 
       // Same reasoning as completeLinkMission: the mission is already saved as completed
       // at this point, so a processEvent failure from here on is best-effort.

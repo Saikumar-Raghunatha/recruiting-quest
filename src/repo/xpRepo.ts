@@ -24,8 +24,15 @@ export async function insertXpEvent(
   amount: number,
   reason: string,
   userMissionId?: string,
-): Promise<void> {
+  reviewRequestId?: string,
+): Promise<boolean> {
+  // Older mission XP rows have random IDs. Check their mission link before inserting.
+  if (userMissionId && await hasXpEvent(userId, 'user_mission_id', userMissionId)) return false;
+
+  // Reuse the source UUID so concurrent inserts can never both win the primary key.
+  const eventId = userMissionId ?? reviewRequestId;
   const { error } = await supabase.from('xp_events').insert({
+    ...(eventId ? { id: eventId } : {}),
     user_id: userId,
     amount,
     reason,
@@ -33,9 +40,30 @@ export async function insertXpEvent(
   });
 
   if (error) {
+    if (error.code === '23505' && eventId &&
+      await hasXpEvent(userId, userMissionId ? 'user_mission_id' : 'id', eventId, reviewRequestId ? reason : undefined)) {
+      return false;
+    }
     logSupabaseError('xpRepo.insertXpEvent', error);
     throw new Error('Could not save your XP. Check your connection and try again.');
   }
+  return true;
+}
+
+async function hasXpEvent(
+  userId: string,
+  column: 'id' | 'user_mission_id',
+  value: string,
+  reason?: string,
+): Promise<boolean> {
+  let query = supabase.from('xp_events').select('id').eq('user_id', userId).eq(column, value);
+  if (reason) query = query.eq('reason', reason);
+  const { data, error } = await query.limit(1).maybeSingle();
+  if (error) {
+    logSupabaseError('xpRepo.hasXpEvent', error);
+    throw new Error('Could not check your XP history. Check your connection and try again.');
+  }
+  return data !== null;
 }
 
 export async function updateXpAndLevel(userId: string, xpTotal: number, level: number): Promise<void> {

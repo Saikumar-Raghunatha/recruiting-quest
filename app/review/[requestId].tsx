@@ -88,7 +88,7 @@ export default function ReviewRequestScreen() {
         requesterName: nameFor(request.requesterId),
         missionTitle: mission.title,
       });
-      await processEvent([{ kind: 'review' }]);
+      await processEvent([{ kind: 'review', requestId: request.id }]);
       router.back();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');

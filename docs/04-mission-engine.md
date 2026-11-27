@@ -103,7 +103,7 @@ Checked **in this priority order**. A rule "fires" when its condition is true.
 4. Recommendations are never deleted automatically. If the condition stops being true (e.g. response rate improves), the mission stays until done. That's simpler, and it rewards finishing.
 
    Its **reason line** is kept honest instead, on every engine run, for every uncompleted recommended mission:
-   - Each `REC_*` template belongs to exactly one rule (R1–R5), so the rule that created a mission is looked up from its `template_key` — no extra column needed.
+   - New recommendations store the creating rule (R1–R5) in `user_missions.rule_id`. Base missions leave it null. For older uncompleted recommendations without a rule ID, the engine looks up the rule by `template_key` and backfills `rule_id` even if the reason does not change. Completed missions are left alone.
    - If that rule **still fires**, the mission's `reason` is replaced with the current numbers (same wording as the "Reason line shown to user" column above, recomputed).
    - If the rule **no longer fires**, `reason` is frozen **exactly once**, as `"Recommended <short date>: <original reason, in past tense>"` — e.g. `"Recommended Jun 15: Response rate was 6% from 18 applications, below 10%."`. An already-frozen reason (one that already starts with `"Recommended "`) is left untouched on later runs, so the freeze date doesn't keep moving.
    - If a frozen mission's rule starts firing again later (e.g. the response rate drops back below 10%), its reason resumes live updates.
@@ -130,6 +130,7 @@ The app calls it and saves any results as new `user_missions` rows (`source = 'r
 - any mission is completed
 - "Load sample history" finishes
 - the app comes to the foreground (cheap, catches anything missed)
+- the Journey tab gains focus (refreshes reasons against the latest stats)
 
 ---
 
