@@ -1,7 +1,115 @@
-// Sign up screen: email + password, creates the Supabase account.
+// Sign up screen: email + password, creates the Supabase account (docs/03 #2).
 
-import { PlaceholderScreen } from '@/components/PlaceholderScreen';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/Button';
+import { TextField } from '@/components/TextField';
+import { useAuth } from '@/context/AuthContext';
+import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+
+const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignUpScreen() {
-  return <PlaceholderScreen name="Sign up" route="app/(auth)/sign-up.tsx" comingIn="Step 2" />;
+  const router = useRouter();
+  const { signUp } = useAuth();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleCreateAccount() {
+    setError(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Enter your email.');
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      return;
+    }
+
+    setIsSubmitting(true);
+    const { error: signUpError } = await signUp(trimmedEmail, password);
+    setIsSubmitting(false);
+
+    if (signUpError) {
+      setError(signUpError);
+      return;
+    }
+
+    // docs/03 #2: on success, goes straight to Onboarding.
+    router.replace('/(setup)/onboarding');
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.content}>
+          <Text style={styles.title}>Create your account</Text>
+
+          <View style={styles.fields}>
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              placeholder="you@example.com"
+            />
+            <TextField
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              placeholder="At least 6 characters"
+              error={error}
+            />
+          </View>
+
+          <Button label="Create account" onPress={handleCreateAccount} loading={isSubmitting} />
+
+          <Button
+            label="Have an account? Log in"
+            variant="secondary"
+            onPress={() => router.push('/(auth)/log-in')}
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  flex: {
+    flex: 1,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+  },
+  title: {
+    color: colors.text,
+    fontSize: fontSizes.xxl,
+    fontWeight: fontWeights.bold,
+    marginBottom: spacing.sm,
+  },
+  fields: {
+    gap: spacing.md,
+  },
+});

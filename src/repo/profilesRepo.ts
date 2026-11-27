@@ -1,0 +1,83 @@
+// Every Supabase call for the `profiles` table lives here (docs/07 §3). Screens never
+// import this directly — they go through a context hook instead.
+
+import { supabase } from '@/lib/supabase';
+
+/** One row from `profiles` (docs/02 §4.2), converted to camelCase. */
+export type Profile = {
+  id: string;
+  displayName: string | null;
+  targetRole: 'Data Analyst' | 'Data Scientist' | 'Product Analyst' | 'Other' | null;
+  targetDate: string | null;
+  weeklyHours: number | null;
+  squadId: string | null;
+  currentStage: number;
+  xpTotal: number;
+  level: number;
+  dailyStreak: number;
+  bestDailyStreak: number;
+  weeklyStreak: number;
+  bestWeeklyStreak: number;
+  lastActiveDate: string | null;
+  aiEnabled: boolean;
+  isBot: boolean;
+  createdAt: string;
+};
+
+/** The raw shape Supabase returns: snake_case columns, exactly as in schema.sql. */
+type ProfileRow = {
+  id: string;
+  display_name: string | null;
+  target_role: Profile['targetRole'];
+  target_date: string | null;
+  weekly_hours: number | null;
+  squad_id: string | null;
+  current_stage: number;
+  xp_total: number;
+  level: number;
+  daily_streak: number;
+  best_daily_streak: number;
+  weekly_streak: number;
+  best_weekly_streak: number;
+  last_active_date: string | null;
+  ai_enabled: boolean;
+  is_bot: boolean;
+  created_at: string;
+};
+
+function toProfile(row: ProfileRow): Profile {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    targetRole: row.target_role,
+    targetDate: row.target_date,
+    weeklyHours: row.weekly_hours,
+    squadId: row.squad_id,
+    currentStage: row.current_stage,
+    xpTotal: row.xp_total,
+    level: row.level,
+    dailyStreak: row.daily_streak,
+    bestDailyStreak: row.best_daily_streak,
+    weeklyStreak: row.weekly_streak,
+    bestWeeklyStreak: row.best_weekly_streak,
+    lastActiveDate: row.last_active_date,
+    aiEnabled: row.ai_enabled,
+    isBot: row.is_bot,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * Returns the signed-in user's profile row, or null when it doesn't exist yet —
+ * that's the normal state right after sign-up, before Onboarding (Step 3) creates it.
+ * Throws a friendly error on a real database/network failure; the caller shows it.
+ */
+export async function getMyProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+
+  if (error) {
+    throw new Error('Could not load your profile. Check your connection and try again.');
+  }
+
+  return data ? toProfile(data as ProfileRow) : null;
+}

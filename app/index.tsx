@@ -1,7 +1,23 @@
-// The app's entry route. For now it goes straight to the tabs; Step 2 puts the launch gate here.
+// The app's entry route. The launch gate in app/_layout.tsx redirects away from here as
+// soon as it knows where the user belongs; this spinner is only visible for a moment.
 
-import { Redirect } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import { colors } from '@/theme';
 
 export default function Index() {
-  return <Redirect href="/journey" />;
+  return (
+    <View style={styles.container}>
+      <ActivityIndicator color={colors.accent} size="large" />
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+});

@@ -1,8 +1,15 @@
-// Root layout: the dark navigation theme and the app's stack. The launch gate arrives in Step 2.
+// Root layout: providers, the launch gate (docs/03 §3), and the app's navigation stack.
+//
+// The gate checks three questions in order every time the app opens or the auth state
+// changes: logged in? -> profile filled in? -> in a squad? It sends the user to the first
+// one that isn't done, so a half-finished sign-up never gets stuck (docs/03 §3).
 
-import { DarkTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState, type ReactNode } from 'react';
 
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { colors } from '@/theme';
 
 /** React Navigation's dark theme, repainted with our palette so headers match the screens. */
@@ -19,30 +26,116 @@ const navigationTheme: Theme = {
   },
 };
 
+/**
+ * Watches auth + profile state and redirects to the first unfinished step.
+ * Always renders its children immediately; app/index.tsx shows a brief spinner
+ * on the route Expo Router opens first, until a redirect below moves on.
+ */
+function LaunchGate({ children }: { children: ReactNode }) {
+  const { session, isLoading: isSessionLoading } = useAuth();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [isProfileLoading, setIsProfileLoading] = useState(true);
+  const segments = useSegments();
+  const router = useRouter();
+
+  // Load (or clear) the profile whenever who's logged in changes.
+  useEffect(() => {
+    if (!session) {
+      setProfile(null);
+      setIsProfileLoading(false);
+      return;
+    }
+
+    let isCurrent = true;
+    setIsProfileLoading(true);
+
+    getMyProfile(session.user.id)
+      .then((result) => {
+        if (isCurrent) setProfile(result);
+      })
+      .catch(() => {
+        // A failed lookup shouldn't crash the app — treat it like "no profile yet"
+        // and let the user try again from Onboarding.
+        if (isCurrent) setProfile(null);
+      })
+      .finally(() => {
+        if (isCurrent) setIsProfileLoading(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [session?.user.id]);
+
+  // Decide where the user belongs and redirect there if they aren't already.
+  useEffect(() => {
+    if (isSessionLoading || isProfileLoading) return;
+
+    const group = segments[0] as string | undefined;
+    const screen = segments[1] as string | undefined;
+
+    if (!session) {
+      if (group !== '(auth)') router.replace('/(auth)/welcome');
+      return;
+    }
+
+    if (!profile) {
+      if (!(group === '(setup)' && screen === 'onboarding')) {
+        router.replace('/(setup)/onboarding');
+      }
+      return;
+    }
+
+    if (!profile.squadId) {
+      if (!(group === '(setup)' && screen === 'squad-setup')) {
+        router.replace('/(setup)/squad-setup');
+      }
+      return;
+    }
+
+    // Logged in, profile filled in, in a squad: leave auth/setup for the tabs.
+    if (group === '(auth)' || group === '(setup)' || group === undefined) {
+      router.replace('/(tabs)/journey');
+    }
+  }, [isSessionLoading, isProfileLoading, session, profile, segments, router]);
+
+  return <>{children}</>;
+}
+
+function RootNavigator() {
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="(auth)" />
+      <Stack.Screen name="(setup)" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="mission/[id]" options={{ headerShown: true, title: 'Mission' }} />
+      <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+      <Stack.Screen
+        name="log-entry"
+        options={{ presentation: 'modal', headerShown: true, title: 'Log entry' }}
+      />
+      <Stack.Screen
+        name="review/[requestId]"
+        options={{ presentation: 'modal', headerShown: true, title: 'Review request' }}
+      />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   return (
-    <ThemeProvider value={navigationTheme}>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(setup)" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="mission/[id]" options={{ headerShown: true, title: 'Mission' }} />
-        <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
-        <Stack.Screen
-          name="log-entry"
-          options={{ presentation: 'modal', headerShown: true, title: 'Log entry' }}
-        />
-        <Stack.Screen
-          name="review/[requestId]"
-          options={{ presentation: 'modal', headerShown: true, title: 'Review request' }}
-        />
-      </Stack>
-    </ThemeProvider>
+    <AuthProvider>
+      <ThemeProvider value={navigationTheme}>
+        <StatusBar style="light" />
+        <LaunchGate>
+          <RootNavigator />
+        </LaunchGate>
+      </ThemeProvider>
+    </AuthProvider>
   );
 }

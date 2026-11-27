@@ -1,0 +1,521 @@
+-- Recruiting Quest database schema (docs/02-data-model.md).
+-- Paste this whole file into the Supabase SQL editor and run it once.
+-- It is safe to re-run: every statement uses IF NOT EXISTS / CREATE OR REPLACE /
+-- DROP ... IF EXISTS so running it again (after a small edit) does not error out.
+
+-- ============================================================================
+-- 0. Extensions
+-- ============================================================================
+-- gen_random_uuid() is built into Postgres 13+, but pgcrypto guarantees it
+-- exists on any Supabase project regardless of exact version.
+create extension if not exists pgcrypto;
+
+-- ============================================================================
+-- 1. Tables (docs/02 §4)
+-- ============================================================================
+-- profiles.squad_id references squads.id, and squads.created_by references
+-- profiles.id, so the two tables need each other. We create profiles first
+-- WITHOUT the squad_id foreign key, create squads, then add the squad_id
+-- foreign key with an ALTER TABLE at the end of this section.
+
+-- 1.1 profiles — one row per user. id is NOT a foreign key to auth.users: a
+-- bot squad member (Should item, docs/01 §8) has no login, just a random
+-- uuid. RLS ties a real person's rows to them with auth.uid() instead.
+create table if not exists profiles (
+  id uuid primary key default gen_random_uuid(),
+  display_name text,
+  target_role text check (target_role in ('Data Analyst', 'Data Scientist', 'Product Analyst', 'Other')),
+  target_date date,
+  weekly_hours int check (weekly_hours between 1 and 40),
+  squad_id uuid, -- foreign key to squads.id added below, once squads exists
+  current_stage int not null default 1 check (current_stage between 1 and 5),
+  xp_total int not null default 0 check (xp_total >= 0),
+  level int not null default 1 check (level >= 1),
+  daily_streak int not null default 0 check (daily_streak >= 0),
+  best_daily_streak int not null default 0 check (best_daily_streak >= 0),
+  weekly_streak int not null default 0 check (weekly_streak >= 0),
+  best_weekly_streak int not null default 0 check (best_weekly_streak >= 0),
+  last_active_date date,
+  ai_enabled boolean not null default true,
+  is_bot boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- 1.2 squads — a group of 3–5 people recruiting together.
+create table if not exists squads (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  -- 6 uppercase letters/digits, e.g. K7QX2M.
+  invite_code text not null unique check (invite_code ~ '^[A-Z0-9]{6}$'),
+  max_size int not null default 4 check (max_size between 3 and 5),
+  weekly_raid_target int not null default 40,
+  created_by uuid not null references profiles(id),
+  created_at timestamptz not null default now()
+);
+
+-- Now that squads exists, give profiles.squad_id its foreign key.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'profiles_squad_id_fkey'
+  ) then
+    alter table profiles
+      add constraint profiles_squad_id_fkey foreign key (squad_id) references squads(id);
+  end if;
+end $$;
+
+create index if not exists profiles_squad_id_idx on profiles(squad_id);
+
+-- 1.3 user_missions — one row per mission a user can see on their journey map.
+create table if not exists user_missions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id),
+  template_key text not null,
+  stage int not null check (stage between 1 and 5),
+  title text not null,
+  description text not null,
+  ai_title text,
+  ai_tip text,
+  evidence_type text not null check (evidence_type in ('link', 'log_count', 'approval')),
+  log_kind text check (log_kind is null or log_kind in ('application', 'coffee_chat', 'interview', 'offer')),
+  target_count int not null default 1 check (target_count >= 1),
+  difficulty int not null check (difficulty in (1, 2, 3)),
+  status text not null check (status in ('locked', 'available', 'pending_approval', 'completed')),
+  source text not null check (source in ('base', 'recommended')),
+  reason text,
+  xp_awarded int,
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists user_missions_user_id_idx on user_missions(user_id);
+
+-- 1.4 evidence — what the user submitted as proof for a mission.
+create table if not exists evidence (
+  id uuid primary key default gen_random_uuid(),
+  user_mission_id uuid not null references user_missions(id),
+  user_id uuid not null references profiles(id),
+  type text not null check (type in ('link', 'log_count', 'approval', 'photo')),
+  url text,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists evidence_user_mission_id_idx on evidence(user_mission_id);
+create index if not exists evidence_user_id_idx on evidence(user_id);
+
+-- 1.5 confirmation_requests — the squad-approval flow between two phones.
+-- Realtime enabled (section 4 below).
+create table if not exists confirmation_requests (
+  id uuid primary key default gen_random_uuid(),
+  squad_id uuid not null references squads(id),
+  user_mission_id uuid not null references user_missions(id),
+  requester_id uuid not null references profiles(id),
+  -- assigned by the app (reviewer rotation, topic 5) — never the requester.
+  reviewer_id uuid not null references profiles(id),
+  attachment_url text,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  comment text,
+  flagged_by uuid references profiles(id),
+  flag_comment text,
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  constraint confirmation_requests_reviewer_not_requester check (reviewer_id <> requester_id),
+  -- Approving or rejecting always needs a comment of at least 10 characters.
+  constraint confirmation_requests_comment_length_chk check (
+    status = 'pending' or (comment is not null and char_length(comment) >= 10)
+  )
+);
+
+create index if not exists confirmation_requests_squad_id_idx on confirmation_requests(squad_id);
+create index if not exists confirmation_requests_reviewer_id_idx on confirmation_requests(reviewer_id);
+create index if not exists confirmation_requests_user_mission_id_idx on confirmation_requests(user_mission_id);
+
+-- 1.6 applications — each job/internship application. Realtime enabled.
+create table if not exists applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id),
+  company text not null,
+  role text not null,
+  job_url text,
+  -- Defaults to today, matching the Add/edit log entry modal's default (docs/03 #12).
+  applied_on date not null default current_date,
+  status text not null default 'applied' check (status in ('applied', 'responded', 'interviewing', 'rejected', 'offer')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists applications_user_id_idx on applications(user_id);
+
+-- 1.7 coffee_chats
+create table if not exists coffee_chats (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id),
+  person_name text not null,
+  company text not null,
+  chat_date date not null default current_date,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists coffee_chats_user_id_idx on coffee_chats(user_id);
+
+-- 1.8 interviews — real interviews only (mock interviews use squad approval).
+create table if not exists interviews (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id),
+  application_id uuid references applications(id),
+  company text not null,
+  interview_date date not null,
+  round text not null check (round in ('screen', 'technical', 'behavioral', 'case', 'final')),
+  outcome text not null default 'pending' check (outcome in ('pending', 'passed', 'failed')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists interviews_user_id_idx on interviews(user_id);
+create index if not exists interviews_application_id_idx on interviews(application_id);
+
+-- 1.9 xp_events — every XP gain is a row; drives level, streaks, XP chart.
+-- user_mission_id has no foreign key here, matching docs/02 §4.9 exactly.
+create table if not exists xp_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id),
+  amount int not null,
+  reason text not null,
+  user_mission_id uuid,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists xp_events_user_id_idx on xp_events(user_id);
+
+-- 1.10 user_badges — (user_id, badge_key) so a badge can't be earned twice.
+create table if not exists user_badges (
+  user_id uuid not null references profiles(id),
+  badge_key text not null,
+  earned_at timestamptz not null default now(),
+  primary key (user_id, badge_key)
+);
+
+-- 1.11 activity_feed — the squad's live feed. Realtime enabled.
+create table if not exists activity_feed (
+  id uuid primary key default gen_random_uuid(),
+  squad_id uuid not null references squads(id),
+  actor_id uuid not null references profiles(id),
+  type text not null check (type in (
+    'mission_completed', 'badge_earned', 'level_up', 'approval_requested',
+    'approved', 'rejected', 'joined_squad', 'application_logged'
+  )),
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists activity_feed_squad_id_idx on activity_feed(squad_id);
+
+-- Keep applications.updated_at current on every UPDATE.
+create or replace function set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists applications_set_updated_at on applications;
+create trigger applications_set_updated_at
+  before update on applications
+  for each row
+  execute function set_updated_at();
+
+-- ============================================================================
+-- 2. Helper function: my_squad_id()
+-- ============================================================================
+-- SECURITY DEFINER means this runs with the privileges of the function's
+-- owner, bypassing RLS on `profiles` for this one lookup. Without it, a
+-- policy on `profiles` that reads `profiles` to find "my squad" would be
+-- recursive (Postgres detects and rejects that). Every other table's
+-- policies below call this function instead of querying profiles directly
+-- for "what is MY squad".
+create or replace function my_squad_id()
+returns uuid
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select squad_id from profiles where id = auth.uid();
+$$;
+
+grant execute on function my_squad_id() to authenticated;
+
+-- ============================================================================
+-- 3. RPC: join_squad(code) — docs/02 §6
+-- ============================================================================
+-- A user who isn't in a squad yet can't SELECT any squad row (RLS blocks
+-- it, see section 5), so joining can't be a plain INSERT/UPDATE from the
+-- client. This SECURITY DEFINER function checks the code and capacity,
+-- then sets the caller's own squad_id, bypassing the chicken-and-egg problem.
+create or replace function join_squad(code text)
+returns squads
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_squad squads;
+  member_count int;
+begin
+  select * into target_squad from squads where invite_code = upper(code);
+
+  if target_squad.id is null then
+    raise exception 'CODE_NOT_FOUND';
+  end if;
+
+  select count(*) into member_count from profiles where squad_id = target_squad.id;
+
+  if member_count >= target_squad.max_size then
+    raise exception 'SQUAD_FULL';
+  end if;
+
+  update profiles set squad_id = target_squad.id where id = auth.uid();
+
+  return target_squad;
+end;
+$$;
+
+grant execute on function join_squad(text) to authenticated;
+
+-- ============================================================================
+-- 4. Row Level Security (docs/02 §6)
+-- ============================================================================
+alter table profiles enable row level security;
+alter table squads enable row level security;
+alter table user_missions enable row level security;
+alter table evidence enable row level security;
+alter table confirmation_requests enable row level security;
+alter table applications enable row level security;
+alter table coffee_chats enable row level security;
+alter table interviews enable row level security;
+alter table xp_events enable row level security;
+alter table user_badges enable row level security;
+alter table activity_feed enable row level security;
+
+-- --- profiles: read yourself + squadmates; write only your own row --------
+-- NOTE: bot profiles (is_bot = true) have no auth.uid() of their own, so a
+-- policy for "who may create/edit a bot row" is deferred to the Should item
+-- that adds bot squad members (docs/08 Step 11) — see PROGRESS.md.
+drop policy if exists profiles_select on profiles;
+create policy profiles_select on profiles
+  for select
+  using (id = auth.uid() or squad_id = my_squad_id());
+
+drop policy if exists profiles_insert on profiles;
+create policy profiles_insert on profiles
+  for insert
+  with check (id = auth.uid());
+
+drop policy if exists profiles_update on profiles;
+create policy profiles_update on profiles
+  for update
+  using (id = auth.uid())
+  with check (id = auth.uid());
+
+-- --- squads: read if you're a member; only the creator can update --------
+-- Anyone signed in may INSERT a new squad (naming themselves creator) — this
+-- is how "Create a squad" works; joining an existing one always goes
+-- through join_squad() above instead.
+drop policy if exists squads_select on squads;
+create policy squads_select on squads
+  for select
+  using (id = my_squad_id());
+
+drop policy if exists squads_insert on squads;
+create policy squads_insert on squads
+  for insert
+  with check (created_by = auth.uid());
+
+drop policy if exists squads_update on squads;
+create policy squads_update on squads
+  for update
+  using (created_by = auth.uid())
+  with check (created_by = auth.uid());
+
+-- --- user_missions: read yourself + squadmates; write only your own ------
+drop policy if exists user_missions_select on user_missions;
+create policy user_missions_select on user_missions
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists user_missions_insert on user_missions;
+create policy user_missions_insert on user_missions
+  for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists user_missions_update on user_missions;
+create policy user_missions_update on user_missions
+  for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+-- --- evidence: read yourself + squadmates; write (insert-only) your own --
+drop policy if exists evidence_select on evidence;
+create policy evidence_select on evidence
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists evidence_insert on evidence;
+create policy evidence_insert on evidence
+  for insert
+  with check (user_id = auth.uid());
+
+-- --- confirmation_requests: squad reads; requester creates; only the -----
+-- --- assigned reviewer can resolve it, and only while it is pending ------
+drop policy if exists confirmation_requests_select on confirmation_requests;
+create policy confirmation_requests_select on confirmation_requests
+  for select
+  using (squad_id = my_squad_id());
+
+drop policy if exists confirmation_requests_insert on confirmation_requests;
+create policy confirmation_requests_insert on confirmation_requests
+  for insert
+  with check (requester_id = auth.uid() and squad_id = my_squad_id());
+
+drop policy if exists confirmation_requests_update on confirmation_requests;
+create policy confirmation_requests_update on confirmation_requests
+  for update
+  using (reviewer_id = auth.uid() and status = 'pending')
+  with check (reviewer_id = auth.uid());
+
+-- --- applications / coffee_chats / interviews: read yourself + squadmates;
+-- --- full read/write/delete on only your own rows (Log tab needs delete) -
+drop policy if exists applications_select on applications;
+create policy applications_select on applications
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists applications_insert on applications;
+create policy applications_insert on applications
+  for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists applications_update on applications;
+create policy applications_update on applications
+  for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists applications_delete on applications;
+create policy applications_delete on applications
+  for delete
+  using (user_id = auth.uid());
+
+drop policy if exists coffee_chats_select on coffee_chats;
+create policy coffee_chats_select on coffee_chats
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists coffee_chats_insert on coffee_chats;
+create policy coffee_chats_insert on coffee_chats
+  for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists coffee_chats_update on coffee_chats;
+create policy coffee_chats_update on coffee_chats
+  for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists coffee_chats_delete on coffee_chats;
+create policy coffee_chats_delete on coffee_chats
+  for delete
+  using (user_id = auth.uid());
+
+drop policy if exists interviews_select on interviews;
+create policy interviews_select on interviews
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists interviews_insert on interviews;
+create policy interviews_insert on interviews
+  for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists interviews_update on interviews;
+create policy interviews_update on interviews
+  for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists interviews_delete on interviews;
+create policy interviews_delete on interviews
+  for delete
+  using (user_id = auth.uid());
+
+-- --- xp_events / user_badges: read yourself + squadmates; insert-only ----
+drop policy if exists xp_events_select on xp_events;
+create policy xp_events_select on xp_events
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists xp_events_insert on xp_events;
+create policy xp_events_insert on xp_events
+  for insert
+  with check (user_id = auth.uid());
+
+drop policy if exists user_badges_select on user_badges;
+create policy user_badges_select on user_badges
+  for select
+  using (user_id = auth.uid() or user_id in (select id from profiles where squad_id = my_squad_id()));
+
+drop policy if exists user_badges_insert on user_badges;
+create policy user_badges_insert on user_badges
+  for insert
+  with check (user_id = auth.uid());
+
+-- --- activity_feed: squad reads; any squad member can add a row ----------
+drop policy if exists activity_feed_select on activity_feed;
+create policy activity_feed_select on activity_feed
+  for select
+  using (squad_id = my_squad_id());
+
+drop policy if exists activity_feed_insert on activity_feed;
+create policy activity_feed_insert on activity_feed
+  for insert
+  with check (squad_id = my_squad_id() and actor_id = auth.uid());
+
+-- ============================================================================
+-- 5. Realtime (docs/01 §4.8, §4.4)
+-- ============================================================================
+-- Supabase projects already have an empty `supabase_realtime` publication;
+-- this just adds the tables whose live changes the app listens for.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'confirmation_requests'
+  ) then
+    alter publication supabase_realtime add table public.confirmation_requests;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'activity_feed'
+  ) then
+    alter publication supabase_realtime add table public.activity_feed;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'applications'
+  ) then
+    alter publication supabase_realtime add table public.applications;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+end $$;

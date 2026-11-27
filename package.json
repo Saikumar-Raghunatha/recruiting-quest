@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/ui": "~58.0.30",
     "@expo/vector-icons": "^15.0.2",
+    "@supabase/supabase-js": "^2.119.2",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
@@ -14,6 +15,7 @@
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
     "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
