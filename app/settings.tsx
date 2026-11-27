@@ -1,9 +1,10 @@
 // Settings for AI personalization, sample history, account progress, and sign-out.
 
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { StackScrollView } from '@/components/StackScrollView';
 import { Card } from '@/components/Card';
 import { config } from '@/config';
 import { useAuth } from '@/context/AuthContext';
@@ -112,7 +113,7 @@ export default function SettingsScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <StackScrollView contentContainerStyle={styles.content}>
       {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
       {profileError ? <Text style={styles.error} accessibilityRole="alert">{profileError}</Text> : null}
       <Card>
@@ -166,12 +167,11 @@ export default function SettingsScreen() {
         disabled={isSaving || progressAction !== null}
       />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
-    </ScrollView>
+    </StackScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.xl, gap: spacing.lg },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   progressActions: { gap: spacing.md },

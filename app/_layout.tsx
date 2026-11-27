@@ -4,13 +4,14 @@
 // changes: logged in? -> profile filled in? -> in a squad? It sends the user to the first
 // one that isn't done, so a half-finished sign-up never gets stuck (docs/03 §3).
 
+import { Ionicons } from '@expo/vector-icons';
 import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApprovalBanner } from '@/components/ApprovalBanner';
+import { ApprovalBanner, ApprovalBannerProvider } from '@/components/ApprovalBanner';
 import { Button } from '@/components/Button';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -137,6 +138,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   launchStatus: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.background,
@@ -145,28 +147,73 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   launchError: { color: colors.text, fontSize: fontSizes.md },
+  modalClose: { padding: spacing.sm },
 });
 
+function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: boolean }) {
+  if (hasHeader) {
+    // The opaque native header already places this scene below its measured height.
+    return (
+      <SafeAreaView style={styles.scene} edges={['left', 'right', 'bottom']}>
+        <ApprovalBanner />
+        {children}
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <View style={styles.scene}>
+      {children}
+      <ApprovalBanner overlay />
+    </View>
+  );
+}
+
 function RootNavigator() {
+  const router = useRouter();
+  const modalOptions = {
+    presentation: 'modal',
+    headerShown: true,
+    headerBackVisible: false,
+    headerLeft: () => router.canGoBack() ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        onPress={() => router.back()}
+        style={styles.modalClose}>
+        <Ionicons name="close" size={fontSizes.xl} color={colors.accent} />
+      </Pressable>
+    ) : null,
+  } as const;
+
   return (
     <Stack
+      screenLayout={({ children, options }) => (
+        <StackScene hasHeader={options.headerShown === true}>{children}</StackScene>
+      )}
       screenOptions={{
         headerShown: false,
+        headerTransparent: false,
+        headerStyle: { backgroundColor: colors.surface },
+        headerTitleStyle: { color: colors.text },
+        headerTintColor: colors.accent,
+        headerBackButtonDisplayMode: 'minimal',
+        scrollEdgeEffects: { top: 'hidden' },
         contentStyle: { backgroundColor: colors.background },
       }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(setup)" />
-      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(tabs)" options={{ title: 'Recruiting Quest' }} />
       <Stack.Screen name="mission/[id]" options={{ headerShown: true, title: 'Mission' }} />
       <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
       <Stack.Screen
         name="log-entry"
-        options={{ presentation: 'modal', headerShown: true, title: 'Log entry' }}
+        options={{ ...modalOptions, title: 'Log entry' }}
       />
       <Stack.Screen
         name="review/[requestId]"
-        options={{ presentation: 'modal', headerShown: true, title: 'Review request' }}
+        options={{ ...modalOptions, title: 'Review request' }}
       />
     </Stack>
   );
@@ -179,11 +226,12 @@ export default function RootLayout() {
         <SquadProvider>
           <ThemeProvider value={navigationTheme}>
             <StatusBar style="light" />
-            <LaunchGate>
-              <RootNavigator />
-            </LaunchGate>
+            <ApprovalBannerProvider>
+              <LaunchGate>
+                <RootNavigator />
+              </LaunchGate>
+            </ApprovalBannerProvider>
             <RewardOverlay />
-            <ApprovalBanner />
           </ThemeProvider>
         </SquadProvider>
       </GameProvider>

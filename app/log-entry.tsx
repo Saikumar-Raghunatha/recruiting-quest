@@ -6,10 +6,10 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { StackScrollView } from '@/components/StackScrollView';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
@@ -286,18 +286,14 @@ export default function LogEntryScreen() {
   }
 
   if (isLoading) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <ActivityIndicator color={colors.accent} style={styles.spinner} />
-      </SafeAreaView>
-    );
+    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
   }
 
   if (loadError || !Object.hasOwn(KIND_TITLE, kind)) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <Text style={styles.errorNotice}>{loadError ?? 'Choose an entry type from the Log tab.'}</Text>
-      </SafeAreaView>
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.error}>{loadError ?? 'Choose an entry type from the Log tab.'}</Text>
+      </StackScrollView>
     );
   }
 
@@ -314,124 +310,115 @@ export default function LogEntryScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>
-          {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
-        </Text>
+    <StackScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.title}>
+        {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
+      </Text>
 
-        {kind === 'application' ? (
-          <>
-            <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
-            <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
-            <TextField
-              label="Job link (optional)"
-              value={jobUrl}
-              onChangeText={setJobUrl}
-              placeholder="https://..."
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              error={fieldErrors.jobUrl}
-            />
-            <View style={styles.field}>
-              <Text style={styles.label}>Applied on</Text>
-              {dateControl}
+      {kind === 'application' ? (
+        <>
+          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
+          <TextField
+            label="Job link (optional)"
+            value={jobUrl}
+            onChangeText={setJobUrl}
+            placeholder="https://..."
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            error={fieldErrors.jobUrl}
+          />
+          <View style={styles.field}>
+            <Text style={styles.label}>Applied on</Text>
+            {dateControl}
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Status</Text>
+            <View style={styles.chipRow}>
+              {APPLICATION_STATUSES.map((value) => (
+                <Chip key={value} label={capitalize(value)} selected={status === value} onPress={() => setStatus(value)} />
+              ))}
             </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Status</Text>
-              <View style={styles.chipRow}>
-                {APPLICATION_STATUSES.map((value) => (
-                  <Chip key={value} label={capitalize(value)} selected={status === value} onPress={() => setStatus(value)} />
-                ))}
-              </View>
-            </View>
-          </>
-        ) : null}
+          </View>
+        </>
+      ) : null}
 
-        {kind === 'coffee_chat' ? (
-          <>
-            <TextField
-              label="Person's name"
-              value={personName}
-              onChangeText={setPersonName}
-              error={fieldErrors.personName}
-            />
-            <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
-            <View style={styles.field}>
-              <Text style={styles.label}>Date</Text>
-              {dateControl}
-            </View>
-            <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
-          </>
-        ) : null}
+      {kind === 'coffee_chat' ? (
+        <>
+          <TextField
+            label="Person's name"
+            value={personName}
+            onChangeText={setPersonName}
+            error={fieldErrors.personName}
+          />
+          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <View style={styles.field}>
+            <Text style={styles.label}>Date</Text>
+            {dateControl}
+          </View>
+          <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+        </>
+      ) : null}
 
-        {kind === 'interview' ? (
-          <>
-            <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
-            <View style={styles.field}>
-              <Text style={styles.label}>Date</Text>
-              {dateControl}
+      {kind === 'interview' ? (
+        <>
+          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <View style={styles.field}>
+            <Text style={styles.label}>Date</Text>
+            {dateControl}
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Round</Text>
+            <View style={styles.chipRow}>
+              {INTERVIEW_ROUNDS.map((value) => (
+                <Chip key={value} label={capitalize(value)} selected={round === value} onPress={() => setRound(value)} />
+              ))}
             </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Round</Text>
-              <View style={styles.chipRow}>
-                {INTERVIEW_ROUNDS.map((value) => (
-                  <Chip key={value} label={capitalize(value)} selected={round === value} onPress={() => setRound(value)} />
-                ))}
-              </View>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Outcome</Text>
+            <View style={styles.chipRow}>
+              {INTERVIEW_OUTCOMES.map((value) => (
+                <Chip
+                  key={value}
+                  label={capitalize(value)}
+                  selected={outcome === value}
+                  onPress={() => setOutcome(value)}
+                />
+              ))}
             </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Outcome</Text>
-              <View style={styles.chipRow}>
-                {INTERVIEW_OUTCOMES.map((value) => (
-                  <Chip
-                    key={value}
-                    label={capitalize(value)}
-                    selected={outcome === value}
-                    onPress={() => setOutcome(value)}
-                  />
-                ))}
-              </View>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Linked application (optional)</Text>
+            {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
+            {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
+            <View style={styles.chipRow}>
+              <Chip label="None" selected={applicationId === null} onPress={() => setApplicationId(null)} />
+              {myApplications.map((application) => (
+                <Chip
+                  key={application.id}
+                  label={`${application.company} · ${application.role}`}
+                  selected={applicationId === application.id}
+                  onPress={() => setApplicationId(application.id)}
+                />
+              ))}
             </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Linked application (optional)</Text>
-              {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
-              {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
-              <View style={styles.chipRow}>
-                <Chip label="None" selected={applicationId === null} onPress={() => setApplicationId(null)} />
-                {myApplications.map((application) => (
-                  <Chip
-                    key={application.id}
-                    label={`${application.company} · ${application.role}`}
-                    selected={applicationId === application.id}
-                    onPress={() => setApplicationId(application.id)}
-                  />
-                ))}
-              </View>
-            </View>
-          </>
-        ) : null}
+          </View>
+        </>
+      ) : null}
 
-        {formError ? <Text style={styles.error}>{formError}</Text> : null}
+      {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
-        <Button label="Save" onPress={handleSave} loading={isSaving} disabled={isDeleting} />
-        {isEditing ? (
-          <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabled={isSaving} />
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+      <Button label="Save" onPress={handleSave} loading={isSaving} disabled={isDeleting} />
+      {isEditing ? (
+        <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabled={isSaving} />
+      ) : null}
+    </StackScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   spinner: {
     flex: 1,
   },
@@ -459,11 +446,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   error: {
-    color: colors.danger,
-    fontSize: fontSizes.sm,
-  },
-  errorNotice: {
-    padding: spacing.xl,
     color: colors.danger,
     fontSize: fontSizes.sm,
   },

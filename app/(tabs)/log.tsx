@@ -100,7 +100,7 @@ export default function LogScreen() {
   const isLoading = applications === null || coffeeChats === null || interviews === null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
       <View style={styles.segmentedControl}>
         {SEGMENTS.map((item) => (

@@ -4,10 +4,10 @@
 
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
@@ -143,20 +143,14 @@ export default function MissionDetailScreen() {
   }
 
   if (isMissionsLoading) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <ActivityIndicator color={colors.accent} style={styles.spinner} />
-      </SafeAreaView>
-    );
+    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
   }
 
   if (!mission) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.error}>{missionsError ?? 'This mission is no longer available.'}</Text>
-        </ScrollView>
-      </SafeAreaView>
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.error}>{missionsError ?? 'This mission is no longer available.'}</Text>
+      </StackScrollView>
     );
   }
 
@@ -174,122 +168,113 @@ export default function MissionDetailScreen() {
     : false;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{displayTitle}</Text>
-        {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
+    <StackScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.title}>{displayTitle}</Text>
+      {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
 
-        <View style={styles.metaRow}>
-          {stage ? (
-            <Text style={styles.meta}>
-              {stage.icon} Stage {stage.id} · {stage.name}
+      <View style={styles.metaRow}>
+        {stage ? (
+          <Text style={styles.meta}>
+            {stage.icon} Stage {stage.id} · {stage.name}
+          </Text>
+        ) : null}
+        <Text style={styles.meta}>{difficultyStars(mission.difficulty)}</Text>
+        {template ? <Text style={styles.xp}>+{template.xp} XP</Text> : null}
+      </View>
+
+      <Text style={styles.description}>{mission.description}</Text>
+
+      {mission.source === 'recommended' && mission.reason ? (
+        <Text style={styles.reason}>💡 {mission.reason}</Text>
+      ) : null}
+
+      {displayTip ? (
+        <View style={styles.tipBox}>
+          <Text style={styles.tipLabel}>Tip</Text>
+          <Text style={styles.tip}>{displayTip}</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.evidenceSection}>
+        <Text style={styles.sectionLabel}>Evidence</Text>
+
+        {mission.evidenceType === 'link' ? (
+          mission.status === 'completed' ? (
+            <Text style={styles.completed}>✅ Completed</Text>
+          ) : mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+          ) : (
+            <>
+              <TextField
+                label="Link"
+                value={url}
+                onChangeText={setUrl}
+                placeholder="https://..."
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                error={linkError}
+              />
+              <Button label="Submit" onPress={handleSubmitLink} loading={isSubmitting} />
+            </>
+          )
+        ) : mission.evidenceType === 'log_count' ? (
+          mission.status === 'completed' ? (
+            <Text style={styles.completed}>✅ Completed</Text>
+          ) : mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+          ) : (
+            <>
+              {progressError ? <Text style={styles.error}>{progressError}</Text>
+                : progress === null ? <ActivityIndicator color={colors.accent} />
+                : <Text style={styles.progress}>{progress} / {mission.targetCount}</Text>}
+              <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
+            </>
+          )
+        ) : mission.evidenceType === 'approval' ? (
+          mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+          ) : mission.status === 'completed' ? (
+            <Text style={styles.completed}>
+              ✅ Approved by {memberName(latestRequest?.reviewerId)}
+              {latestRequest?.comment ? ` · "${latestRequest.comment}"` : ''}
             </Text>
-          ) : null}
-          <Text style={styles.meta}>{difficultyStars(mission.difficulty)}</Text>
-          {template ? <Text style={styles.xp}>+{template.xp} XP</Text> : null}
-        </View>
-
-        <Text style={styles.description}>{mission.description}</Text>
-
-        {mission.source === 'recommended' && mission.reason ? (
-          <Text style={styles.reason}>💡 {mission.reason}</Text>
+          ) : mission.status === 'pending_approval' ? (
+            <Text style={styles.progress}>⏳ Waiting for {memberName(latestRequest?.reviewerId)} to review.</Text>
+          ) : (
+            <>
+              {latestRequest?.status === 'rejected' ? (
+                <Text style={styles.rejected}>
+                  ❌ Rejected by {memberName(latestRequest.reviewerId)}
+                  {latestRequest.comment ? ` · "${latestRequest.comment}"` : ''}
+                </Text>
+              ) : null}
+              <TextField
+                label="Link (optional)"
+                value={approvalUrl}
+                onChangeText={setApprovalUrl}
+                placeholder="https://..."
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                error={approvalError}
+              />
+              <Button
+                label="Ask squad to confirm"
+                onPress={handleAskSquad}
+                loading={isAskingSquad}
+                disabled={!hasEligibleReviewer}
+              />
+              {!hasEligibleReviewer ? <Text style={styles.locked}>Invite a squadmate first</Text> : null}
+            </>
+          )
         ) : null}
-
-        {displayTip ? (
-          <View style={styles.tipBox}>
-            <Text style={styles.tipLabel}>Tip</Text>
-            <Text style={styles.tip}>{displayTip}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.evidenceSection}>
-          <Text style={styles.sectionLabel}>Evidence</Text>
-
-          {mission.evidenceType === 'link' ? (
-            mission.status === 'completed' ? (
-              <Text style={styles.completed}>✅ Completed</Text>
-            ) : mission.status === 'locked' ? (
-              <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
-            ) : (
-              <>
-                <TextField
-                  label="Link"
-                  value={url}
-                  onChangeText={setUrl}
-                  placeholder="https://..."
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  error={linkError}
-                />
-                <Button label="Submit" onPress={handleSubmitLink} loading={isSubmitting} />
-              </>
-            )
-          ) : mission.evidenceType === 'log_count' ? (
-            mission.status === 'completed' ? (
-              <Text style={styles.completed}>✅ Completed</Text>
-            ) : mission.status === 'locked' ? (
-              <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
-            ) : (
-              <>
-                {progressError ? <Text style={styles.error}>{progressError}</Text>
-                  : progress === null ? <ActivityIndicator color={colors.accent} />
-                  : <Text style={styles.progress}>{progress} / {mission.targetCount}</Text>}
-                <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
-              </>
-            )
-          ) : mission.evidenceType === 'approval' ? (
-            mission.status === 'locked' ? (
-              <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
-            ) : mission.status === 'completed' ? (
-              <Text style={styles.completed}>
-                ✅ Approved by {memberName(latestRequest?.reviewerId)}
-                {latestRequest?.comment ? ` · "${latestRequest.comment}"` : ''}
-              </Text>
-            ) : mission.status === 'pending_approval' ? (
-              <Text style={styles.progress}>⏳ Waiting for {memberName(latestRequest?.reviewerId)} to review.</Text>
-            ) : (
-              <>
-                {latestRequest?.status === 'rejected' ? (
-                  <Text style={styles.rejected}>
-                    ❌ Rejected by {memberName(latestRequest.reviewerId)}
-                    {latestRequest.comment ? ` · "${latestRequest.comment}"` : ''}
-                  </Text>
-                ) : null}
-                <TextField
-                  label="Link (optional)"
-                  value={approvalUrl}
-                  onChangeText={setApprovalUrl}
-                  placeholder="https://..."
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  error={approvalError}
-                />
-                <Button
-                  label="Ask squad to confirm"
-                  onPress={handleAskSquad}
-                  loading={isAskingSquad}
-                  disabled={!hasEligibleReviewer}
-                />
-                {!hasEligibleReviewer ? <Text style={styles.locked}>Invite a squadmate first</Text> : null}
-              </>
-            )
-          ) : null}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </StackScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   spinner: {
     flex: 1,
   },

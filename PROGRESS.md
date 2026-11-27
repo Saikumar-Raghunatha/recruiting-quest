@@ -40,7 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
-- [Step 12] The two consecutive live runs and small-iPhone keyboard and layout checks are pending. This Mac has no iOS Simulator tooling.
+- [Step 12] The two consecutive live runs and small-iPhone checks for the header and keyboard fix are pending. This Mac has no iOS Simulator tooling.
 - [Step 11] Apply the sample history migration after the weekly raid migration on the live project. The two-phone checks below are pending.
 - [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
@@ -129,6 +129,18 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Navigation headers and safe areas (2026-11-27)
+
+**What changed:** The root Expo Router Stack explicitly uses opaque themed headers and chevron-only Back buttons. Expo Router can default to a translucent system header on iOS with Liquid Glass when the app leaves the background unspecified. The native stack lays out content below its header. The shared scene applies side and bottom safe areas, and a shared scroll view handles the iOS keyboard for Mission, Settings, Log entry, and Review. Log entry and Review share a Close control. The approval banner displays within the focused scene, below the header on stack screens and modals. Headerless auth and setup screens keep their safe areas. The tab bar owns the bottom inset for all five tabs. The Dev tools section stays in the Me scroll view and is disabled in the local demo configuration.
+
+**Checks:** `npx tsc --noEmit` passed with 0 errors. `npm test` passed all 98 tests. `npx expo-doctor` passed 20/20. The iOS bundle exported. Device validation is pending.
+
+**How the user verifies on the phone:**
+1. Open **Upload your résumé** from Journey and **Settings** from Me. Verify the mission title and AI toggle sit below opaque headers without an extra gap. The Back chevron returns to the originating tab.
+2. Open Add and Edit for an application, coffee chat, and interview. Check the form title below the nav bar, open the keyboard on the lowest text field, and scroll to Save. Verify the Close button and swipe-to-dismiss both return to the previous screen.
+3. Open Review on the second phone. Check the mission title, comment field, and Approve/Reject actions with the keyboard open. When a banner arrives on a headered screen, check that Back or Close stays accessible.
+4. Check Welcome, sign-up, login, onboarding, squad setup, and all five tabs for the status bar and tab bar spacing. Confirm that **Me** has no **Dev tools** section and run the full demo twice with no crashes or red screens, as required by Step 12.
 
 ### Step 12 – Polish and demo rehearsal (2026-11-27)
 

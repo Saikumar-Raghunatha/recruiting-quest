@@ -44,7 +44,7 @@ export default function JourneyScreen() {
   const isInitialLoad = isLoading || (isRefreshing && missions.length === 0);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Your journey</Text>

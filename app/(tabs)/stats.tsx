@@ -13,7 +13,7 @@ export default function StatsScreen() {
   const { stats, isLoading, error } = useDashboardStats();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.heading}>Stats</Text>

@@ -5,10 +5,10 @@
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
@@ -104,18 +104,14 @@ export default function ReviewRequestScreen() {
   }
 
   if (isLoadingMission || (!request && isSquadLoading)) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <ActivityIndicator color={colors.accent} style={styles.spinner} />
-      </SafeAreaView>
-    );
+    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
   }
 
   if (!request || !mission) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <StackScrollView contentContainerStyle={styles.content}>
         <Text style={styles.error}>{error ?? squadError ?? 'This review request is no longer available.'}</Text>
-      </SafeAreaView>
+      </StackScrollView>
     );
   }
 
@@ -126,101 +122,92 @@ export default function ReviewRequestScreen() {
   const reviewerName = nameFor(request.reviewerId);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{getMissionTitle(mission, showAi)}</Text>
-        <Text style={styles.subtitle}>
-          {requesterName} asks {isReviewer ? 'you' : reviewerName} to confirm
-        </Text>
+    <StackScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.title}>{getMissionTitle(mission, showAi)}</Text>
+      <Text style={styles.subtitle}>
+        {requesterName} asks {isReviewer ? 'you' : reviewerName} to confirm
+      </Text>
 
-        {request.attachmentUrl ? (
-          <Button
-            label="Open link"
-            variant="secondary"
-            onPress={() => Linking.openURL(request.attachmentUrl!).catch(() => {
-              setError('Could not open the link. Ask your squadmate to check it.');
-            })}
-          />
-        ) : null}
+      {request.attachmentUrl ? (
+        <Button
+          label="Open link"
+          variant="secondary"
+          onPress={() => Linking.openURL(request.attachmentUrl!).catch(() => {
+            setError('Could not open the link. Ask your squadmate to check it.');
+          })}
+        />
+      ) : null}
 
-        {!isReviewer ? (
-          request.status === 'pending' ? (
-            <Text style={styles.waiting}>Waiting for {reviewerName} to review.</Text>
-          ) : (
-            <Text style={styles.resolved}>
-              {request.status === 'approved' ? '✅ Approved' : '❌ Rejected'} by {reviewerName}
-              {request.comment ? ` · "${request.comment}"` : ''}
-            </Text>
-          )
-        ) : request.status !== 'pending' ? (
+      {!isReviewer ? (
+        request.status === 'pending' ? (
+          <Text style={styles.waiting}>Waiting for {reviewerName} to review.</Text>
+        ) : (
           <Text style={styles.resolved}>
-            You {request.status === 'approved' ? 'approved' : 'rejected'} this
+            {request.status === 'approved' ? '✅ Approved' : '❌ Rejected'} by {reviewerName}
             {request.comment ? ` · "${request.comment}"` : ''}
           </Text>
-        ) : (
-          <>
-            {checklist.length > 0 ? (
-              <View style={styles.checklist}>
-                <Text style={styles.sectionLabel}>Checklist</Text>
-                {checklist.map((item, index) => (
-                  <Text
-                    key={item}
-                    style={styles.checklistItem}
-                    onPress={() => toggleChecklistItem(index)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: ticked[index] }}>
-                    {ticked[index] ? '☑' : '☐'} {item}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-
-            <TextField
-              label="Comment (required, 10+ characters)"
-              value={comment}
-              onChangeText={setComment}
-              placeholder="What did you see or discuss?"
-              multiline
-              numberOfLines={3}
-              error={comment.length > 0 && !commentIsLongEnough ? 'Comment must be at least 10 characters.' : null}
-            />
-
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-
-            <View style={styles.actionsRow}>
-              <View style={styles.actionButton}>
-                <Button
-                  label="Reject ✕"
-                  variant="secondary"
-                  onPress={() => handleDecision('rejected')}
-                  disabled={!canReject || isSubmitting !== null}
-                  loading={isSubmitting === 'reject'}
-                />
-              </View>
-              <View style={styles.actionButton}>
-                <Button
-                  label="Approve ✅"
-                  onPress={() => handleDecision('approved')}
-                  disabled={!canApprove || isSubmitting !== null}
-                  loading={isSubmitting === 'approve'}
-                />
-              </View>
+        )
+      ) : request.status !== 'pending' ? (
+        <Text style={styles.resolved}>
+          You {request.status === 'approved' ? 'approved' : 'rejected'} this
+          {request.comment ? ` · "${request.comment}"` : ''}
+        </Text>
+      ) : (
+        <>
+          {checklist.length > 0 ? (
+            <View style={styles.checklist}>
+              <Text style={styles.sectionLabel}>Checklist</Text>
+              {checklist.map((item, index) => (
+                <Text
+                  key={item}
+                  style={styles.checklistItem}
+                  onPress={() => toggleChecklistItem(index)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: ticked[index] }}>
+                  {ticked[index] ? '☑' : '☐'} {item}
+                </Text>
+              ))}
             </View>
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          ) : null}
+
+          <TextField
+            label="Comment (required, 10+ characters)"
+            value={comment}
+            onChangeText={setComment}
+            placeholder="What did you see or discuss?"
+            multiline
+            numberOfLines={3}
+            error={comment.length > 0 && !commentIsLongEnough ? 'Comment must be at least 10 characters.' : null}
+          />
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <View style={styles.actionsRow}>
+            <View style={styles.actionButton}>
+              <Button
+                label="Reject ✕"
+                variant="secondary"
+                onPress={() => handleDecision('rejected')}
+                disabled={!canReject || isSubmitting !== null}
+                loading={isSubmitting === 'reject'}
+              />
+            </View>
+            <View style={styles.actionButton}>
+              <Button
+                label="Approve ✅"
+                onPress={() => handleDecision('approved')}
+                disabled={!canApprove || isSubmitting !== null}
+                loading={isSubmitting === 'approve'}
+              />
+            </View>
+          </View>
+        </>
+      )}
+    </StackScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   spinner: {
     flex: 1,
   },
@@ -228,9 +215,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     padding: spacing.xl,
   },
-  // Normal text, not a big heading — the native "Review request" header (app/_layout.tsx)
-  // already titles this screen; an xxl/bold title here used to render oversized and
-  // blurred right behind it, overlapping the header.
   title: {
     color: colors.text,
     fontSize: fontSizes.md,

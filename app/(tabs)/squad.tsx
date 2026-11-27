@@ -91,7 +91,7 @@ export default function SquadScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
       <ScrollView
         contentContainerStyle={styles.content}
