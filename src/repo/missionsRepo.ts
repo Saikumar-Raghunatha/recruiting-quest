@@ -1,7 +1,7 @@
 // Every Supabase call for the `user_missions` table lives here (docs/07 §3).
 
 import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
-import type { Recommendation, ReasonUpdate } from '@/game/engine';
+import type { Recommendation, ReasonUpdate, RuleId } from '@/game/engine';
 import { countQualifyingEntries } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
 import {
@@ -32,6 +32,9 @@ export type UserMission = {
   status: MissionStatus;
   source: MissionSource;
   reason: string | null;
+  /** Which rule (R1–R5) created this mission (docs/02 §4.3) — null for a base mission, or
+   * a recommended one saved before this column existed (game/engine.ts backfills those). */
+  ruleId: RuleId | null;
   xpAwarded: number | null;
   completedAt: string | null;
   createdAt: string;
@@ -54,6 +57,7 @@ type UserMissionRow = {
   status: MissionStatus;
   source: MissionSource;
   reason: string | null;
+  rule_id: RuleId | null;
   xp_awarded: number | null;
   completed_at: string | null;
   created_at: string;
@@ -76,6 +80,7 @@ function toUserMission(row: UserMissionRow): UserMission {
     status: row.status,
     source: row.source,
     reason: row.reason,
+    ruleId: row.rule_id,
     xpAwarded: row.xp_awarded,
     completedAt: row.completed_at,
     createdAt: row.created_at,
@@ -207,6 +212,7 @@ export async function createRecommendedMissions(
       status: 'available' satisfies MissionStatus,
       source: 'recommended' satisfies MissionSource,
       reason: recommendation.reason,
+      rule_id: recommendation.ruleId,
     };
   });
 
@@ -221,15 +227,21 @@ export async function createRecommendedMissions(
 }
 
 /**
- * Applies the reason-line changes `game/engine.ts`'s `refreshReasons()` computed (docs/04
- * §4 guard rail 4): keeps a still-firing recommendation's reason current, or freezes a
- * no-longer-firing one. A plain loop of single-row updates — simple, and small enough at
- * this app's scale (at most 3 uncompleted recommended missions per user) not to matter.
- * A no-op for an empty list.
+ * Applies the changes `game/engine.ts`'s `refreshReasons()` computed (docs/04 §4 guard
+ * rail 4): keeps a still-firing recommendation's reason current, freezes a no-longer-firing
+ * one, and/or backfills a missing `rule_id` from its template key — each update only
+ * touches the column(s) it actually set. A plain loop of single-row updates — simple, and
+ * small enough at this app's scale (at most 3 uncompleted recommended missions per user)
+ * not to matter. A no-op for an empty list.
  */
 export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<void> {
   for (const update of updates) {
-    const { error } = await supabase.from('user_missions').update({ reason: update.reason }).eq('id', update.missionId);
+    const patch: { reason?: string; rule_id?: RuleId } = {};
+    if (update.reason !== undefined) patch.reason = update.reason;
+    if (update.ruleId !== undefined) patch.rule_id = update.ruleId;
+    if (Object.keys(patch).length === 0) continue;
+
+    const { error } = await supabase.from('user_missions').update(patch).eq('id', update.missionId);
 
     if (error) {
       logSupabaseError('missionsRepo.updateMissionReasons', error);

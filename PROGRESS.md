@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Fix – refresh recommendation reasons
+- **Last completed step:** Fix – recommendation reason refresh for older missions
 - **Next step:** Step 9 – AI provider + settings toggle + fallback
-- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (67 tests), `npx expo-doctor` 20/20. **You must still have (re-)run `supabase/schema.sql`** (from the "Fix: create squad via RPC" step) for Onboarding/Squad setup/Journey to work at all — neither Step 8 nor this fix made any schema changes. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
+- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (70 tests). `npx expo-doctor` showed 19/20 while writing this fix ("Could not fetch bundled native modules" / a package-version check that needs a network call to Expo's servers) — not caused by this fix (no packages were touched; `package.json`/`package-lock.json` are untouched in the diff) and likely a transient connectivity blip in this environment. Re-run it before the demo to confirm it's back to 20/20. **You must (re-)run the updated `supabase/schema.sql`** — this fix adds a `rule_id` column to `user_missions` (see "Schema changes" in the Step log entry below for the exact SQL), on top of the still-outstanding requirement from "Fix: create squad via RPC" for Onboarding/Squad setup/Journey to work at all. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
 
 ## Environment
 | Item | Value |
@@ -124,11 +124,50 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 8] A second, independent `AppState` "app came to the foreground" listener was added inside `GameContext`, alongside `SquadContext`'s existing one (Step 7) — not merged into one shared listener, since the two contexts are deliberately independent of each other (Step 7's decision) and each only needs to re-run its own trigger (`SquadContext` refetches squad data; `GameContext` re-runs the recommendation engine).
 - [Step 8] The "Recommended for you" section (Journey) and Mission detail's reason line show a recommended mission whenever its status isn't `completed` — including `pending_approval` (e.g. `REC_GET_REFERRALS` waiting on a squadmate's review) — not only `available`. `docs/03` #6 just says "shown only when the engine has suggestions"; hiding an awaiting-approval recommendation would make it disappear from the user's view entirely until approved or rejected, which seemed like the wrong read of "suggestions" the user is actively working on.
 - [Step 8] Dev tools' **Add 15 test applications** does the same follow-up a real logged application does (`recomputeLogCountMissions` → `processEvent` if something completed, else `runRecommendationEngine()` directly) rather than only inserting rows — the Step 8 acceptance criteria expects tapping it to make `REC_REWORK_RESUME`/`REC_GET_REFERRALS` show up immediately, which needs the engine to actually run, not just the rows to exist.
-- [Fix: refresh recommendation reasons] **No `rule_id` column was added** — the user's request offered this as an option "if needed." It isn't: every `REC_*` template already belongs to exactly one rule (R1 only ever creates `REC_REWORK_RESUME`/`REC_GET_REFERRALS`, R2 only `REC_PRACTICE_BEHAVIORAL`/`REC_PRACTICE_CASE`, etc. — docs/04 §4's own table), so `src/game/engine.ts` derives "which rule made this mission" from its existing `template_key` via a small static map (`TEMPLATE_RULE`). No schema change, no SQL to run. If a future template is ever shared by two rules, this would need revisiting — flag it to the user then.
-- [Fix: refresh recommendation reasons] A frozen reason ("Recommended Jun 15: ...") **un-freezes automatically** if its rule starts firing again later (checked unconditionally before the frozen-check in `refreshReasons`) — the request didn't address this case explicitly, but leaving a stale freeze in place while the same problem recurs (e.g. response rate drops below 10% again after recovering) seemed clearly wrong for a mission that's supposed to reflect the user's *current* numbers.
+- [Fix: refresh recommendation reasons, superseded by the next fix below] **No `rule_id` column was added** — judged unnecessary at the time, since every `REC_*` template belongs to exactly one rule and that's derivable from `template_key` alone. A real bug report (see the next fix) showed this call was wrong in one respect: deriving `ruleId` purely in code gives no stored signal to tell "this mission predates the column" apart from "this mission's rule genuinely stopped firing," which matters once a related bug needs debugging. The column was added in the next fix.
+- [Fix: refresh recommendation reasons] A frozen reason ("Recommended Jun 15: ...") **un-freezes automatically** if its rule starts firing again later (checked unconditionally before the frozen-check in `refreshReasons`) — the request didn't address this case explicitly, but leaving a stale freeze in place while the same problem recurs (e.g. response rate drops below 10% again after recovering) seemed clearly wrong for a mission that's supposed to reflect the user's *current* numbers. Still true after the next fix.
+- [Fix: recommendation reason refresh for older missions] Investigated the user's hypothesis ("missions created before the fix have no `rule_id`, so they're treated as rule-no-longer-fires") against the actual code from the prior fix: there was **no `rule_id` column at all** at that point — `template_key` → rule was a pure, static, always-correct code map, so a stale frozen reason could not have been caused by a missing/unresolvable rule lookup. The reproducible gap was instead in **when the engine re-runs**: `app/(tabs)/journey.tsx` only called `refreshMissions()` on focus, not the engine itself, so a fire-and-forget engine call from `app/log-entry.tsx` (started right before `router.back()`) racing with the navigation back to Journey could leave the screen showing a reason from before the user's edit/delete landed, with nothing forcing a correction until some other trigger fired. Added the `rule_id` column anyway, per the request, since it also closes a real (if currently unobserved) robustness gap: if a future template is ever shared by two rules, a purely template-key-derived lookup could no longer disambiguate, while a stored `rule_id` always can.
+- [Fix: recommendation reason refresh for older missions] `refreshReasons`'s `ReasonUpdate` now carries `reason` and/or `ruleId` independently (both optional) rather than requiring a reason to also exist — a mission whose stored `rule_id` is missing but whose reason doesn't otherwise need to change (either because it's correct, or because it's already frozen) still gets a `rule_id`-only update, so every uncompleted recommended mission is fully backfilled within one engine run instead of only the ones that happened to also need a reason change.
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Fix – recommendation reason refresh for older missions (2026-11-27)
+**Status:** ✅
+**What was built:** A bug report: after deleting an application, "Rework your résumé"'s reason stayed frozen in past tense even though R1 should still have been firing, and it never corrected itself. See Decisions for the investigation (the prior fix had no `rule_id` column at all, so the user's exact hypothesis didn't apply literally — the real gap was that returning to Journey never re-ran the engine itself, only refetched missions, so a fire-and-forget engine call racing with navigation could leave a stale reason on screen with nothing to correct it). Fixed by closing that trigger gap and adding the `rule_id` column anyway, since it was a reasonable ask and closes a separate latent robustness gap:
+- `supabase/schema.sql` / `docs/02-data-model.md` §4.3: added `user_missions.rule_id` (`text`, nullable, `check (rule_id is null or rule_id in ('R1','R2','R3','R4','R5'))`), via a guarded `alter table ... add column if not exists` so re-running the whole file stays safe on an already-migrated database. **Exact SQL to run** (the `alter table` line is all that's new/needed; re-running the whole `schema.sql` file also works):
+  ```sql
+  alter table user_missions add column if not exists rule_id text;
+  ```
+  Optional one-off backfill (the app also backfills this automatically, mission by mission, the next time the engine runs for each user — this just does it immediately for everyone instead of waiting):
+  ```sql
+  update user_missions
+  set rule_id = case template_key
+    when 'REC_REWORK_RESUME' then 'R1'
+    when 'REC_GET_REFERRALS' then 'R1'
+    when 'REC_PRACTICE_BEHAVIORAL' then 'R2'
+    when 'REC_PRACTICE_CASE' then 'R2'
+    when 'REC_NETWORK_SPRINT' then 'R3'
+    when 'REC_APPLICATION_PUSH' then 'R4'
+    when 'REC_STRETCH_ROLES' then 'R5'
+    else rule_id
+  end
+  where source = 'recommended' and rule_id is null;
+  ```
+- `src/game/engine.ts`: `ExistingMission` gained `ruleId: RuleId | null` (from the new column); `ReasonUpdate` now carries `reason` and/or `ruleId` independently (either, both, or — implicitly, by omission — neither). `refreshReasons` now resolves each mission's rule as `mission.ruleId ?? TEMPLATE_RULE[mission.templateKey]` (the same static map as before, now a fallback instead of the only source) and includes a `ruleId` backfill in its output whenever `mission.ruleId` was null, independent of whether the reason text itself also changed.
+- `src/repo/missionsRepo.ts`: `UserMission`/`UserMissionRow` gained `ruleId`/`rule_id`; `createRecommendedMissions` now saves `recommendation.ruleId` (already available, unused until now) on every new row; `updateMissionReasons` builds a partial patch (`reason` and/or `rule_id`, whichever `ReasonUpdate` actually set) instead of always writing `reason`.
+- `app/(tabs)/journey.tsx`: focus effect now calls `runRecommendationEngine()` alongside `refreshMissions()` — the "after returning to Journey" guarantee the bug report asked for, independent of whether an earlier fire-and-forget call from the Log tab has finished.
+- `__tests__/engine.test.ts`: T8/T9 and the existing `refreshReasons` tests updated for the new required `ruleId` field; replaced the old single-shot "resumes live updates" test with a true two-step freeze-then-refire cycle (`un-freezes once the rule fires again, after having frozen when it stopped firing`); added a `missing rule_id` describe block (3 new tests: backfill alongside a live update, backfill-only on an already-frozen reason, no-op on a completed mission).
+**Files added/changed:** `supabase/schema.sql`, `docs/02-data-model.md`, `src/game/engine.ts`, `src/repo/missionsRepo.ts`, `app/(tabs)/journey.tsx`, `__tests__/engine.test.ts`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** yes — see the `alter table` SQL above. **You must run it** (or the whole updated `schema.sql`) before `rule_id` backfilling/storage works; until then the code-level `TEMPLATE_RULE` fallback keeps everything working off `template_key` alone, exactly as before this fix, so nothing breaks in the meantime.
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` ✅ 70/70 passed (67 + 3 new) · `npx expo-doctor` showed 19/20 (a network-dependent package-version check failed to fetch Expo's module list; no packages were touched by this fix — see "Overall state" above).
+**How the user verifies on the phone:**
+1. Run the `alter table` SQL above (or the whole `schema.sql`) in the Supabase SQL editor.
+2. Get a live "Rework your résumé" recommendation on screen, then edit/delete applications until its rule should no longer fire (response rate climbs to 10%+) — go back to Journey (or just let the tab regain focus) → the reason freezes to "Recommended `<date>`: ... below 10%." in past tense.
+3. Edit/delete again so the response rate drops back below 10% with 15+ applications → return to Journey → the reason goes back to live wording with current numbers, not stuck on the frozen text.
+4. `npm test` passes (70 tests).
+**Next step:** Step 9 – AI provider + settings toggle + fallback
 
 ### Fix – refresh recommendation reasons (2026-11-27)
 **Status:** ✅

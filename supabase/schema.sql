@@ -83,10 +83,18 @@ create table if not exists user_missions (
   status text not null check (status in ('locked', 'available', 'pending_approval', 'completed')),
   source text not null check (source in ('base', 'recommended')),
   reason text,
+  -- Which rule (R1–R5, topic 4 §4) created this mission. Null for base missions (no rule
+  -- ever creates one) and for any recommended mission saved before this column existed —
+  -- game/engine.ts backfills those from template_key the next time it runs.
+  rule_id text check (rule_id is null or rule_id in ('R1', 'R2', 'R3', 'R4', 'R5')),
   xp_awarded int,
   completed_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- Added after the initial release ("Fix: recommendation reason refresh for older
+-- missions") — a no-op once the column exists, so re-running this whole file stays safe.
+alter table user_missions add column if not exists rule_id text;
 
 create index if not exists user_missions_user_id_idx on user_missions(user_id);
 

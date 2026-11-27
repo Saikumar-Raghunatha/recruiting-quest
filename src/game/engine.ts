@@ -15,10 +15,16 @@ export type Recommendation = {
   reason: string;
 };
 
-/** A reason-line change for a mission that already exists (docs/04 §4 guard rail 4). */
+/**
+ * A change to apply to a mission that already exists (docs/04 §4 guard rail 4). `reason`
+ * is present when the reason line itself needs to change; `ruleId` is present when the
+ * mission's stored `rule_id` is missing (saved before that column existed) and needs
+ * backfilling from its template key. Either, or both, can be set.
+ */
 export type ReasonUpdate = {
   missionId: string;
-  reason: string;
+  reason?: string;
+  ruleId?: RuleId;
 };
 
 /** The minimal shape `recommend`/`refreshReasons` need from an existing `user_missions`
@@ -31,15 +37,21 @@ export type ExistingMission = {
   /** ISO timestamp, or null if not completed. */
   completedAt: string | null;
   reason: string | null;
+  /** Which rule created this mission, from the stored `rule_id` column — null for a
+   * mission saved before that column existed (or any base mission). `refreshReasons`
+   * falls back to deriving it from `templateKey` and backfills the column either way. */
+  ruleId: RuleId | null;
 };
 
 const COOLDOWN_DAYS = 7;
 const MAX_UNCOMPLETED_RECOMMENDED = 3;
 
-/** Every rule, in priority order, with the template(s) it creates (docs/04 §4). A
- * template key belongs to exactly one rule, so this also doubles as the "which rule made
- * this mission" lookup `refreshReasons` needs — no extra column required (see PROGRESS.md
- * "Fix: refresh recommendation reasons" for why). */
+/** Every rule, in priority order, with the template(s) it creates (docs/04 §4). A new
+ * recommendation stores which rule made it (`Recommendation.ruleId`, saved to
+ * `user_missions.rule_id`); this map is the fallback for rows saved before that column
+ * existed — a template key belongs to exactly one rule, so it's still a reliable source
+ * to backfill from (see PROGRESS.md "Fix: recommendation reason refresh for older
+ * missions"). */
 const RULE_TEMPLATES: Record<RuleId, string[]> = {
   R1: ['REC_REWORK_RESUME', 'REC_GET_REFERRALS'],
   R2: ['REC_PRACTICE_BEHAVIORAL', 'REC_PRACTICE_CASE'],
@@ -211,15 +223,18 @@ function freezeReason(reason: string, now: Date): string {
 
 /**
  * Guard rail 4 (docs/04 §4): recommendations are never deleted automatically, but their
- * reason line shouldn't go stale either. For every **uncompleted** recommended mission:
- * - if the rule that created it (looked up by template key — see `TEMPLATE_RULE` above)
- *   still fires, its reason is replaced with the current numbers;
- * - if the rule no longer fires, its reason is frozen **once**, as
+ * reason line shouldn't go stale either. For every **uncompleted** recommended mission,
+ * using whichever rule created it — its stored `ruleId`, or (if that's missing, e.g. a
+ * mission saved before the `rule_id` column existed) the one derived from its template
+ * key, which also gets backfilled onto the row so future runs don't need the fallback:
+ * - if the rule **still fires**, its reason is replaced with the current numbers;
+ * - if the rule **no longer fires**, its reason is frozen **once**, as
  *   `"Recommended <short date>: <original reason, past tense>"` — an already-frozen
  *   reason (one that already starts with "Recommended ") is left untouched, so the freeze
  *   date doesn't keep moving every time the engine runs.
- * If a frozen mission's rule starts firing again later, its reason resumes live updates.
- * Returns only the missions whose reason actually needs to change.
+ * If a frozen mission's rule starts firing again later, its reason resumes live updates —
+ * the "only once" rule applies to writing the frozen text, not to recovering from it.
+ * Returns only the missions that actually need a change.
  */
 export function refreshReasons(stats: UserStats, existing: ExistingMission[], now: Date = new Date()): ReasonUpdate[] {
   const rules = evaluateRules(stats);
@@ -228,14 +243,26 @@ export function refreshReasons(stats: UserStats, existing: ExistingMission[], no
   for (const mission of existing) {
     if (mission.status === 'completed') continue;
 
-    const ruleId = TEMPLATE_RULE[mission.templateKey];
-    if (!ruleId) continue; // not a recommendation template (e.g. a base mission)
+    const derivedRuleId = TEMPLATE_RULE[mission.templateKey];
+    if (!derivedRuleId) continue; // not a recommendation template (e.g. a base mission)
 
+    const needsRuleIdBackfill = mission.ruleId === null;
+    const ruleId = mission.ruleId ?? derivedRuleId;
     const rule = rules[ruleId];
+
+    let reason: string | undefined;
     if (rule.fires) {
-      if (mission.reason !== rule.reason) updates.push({ missionId: mission.id, reason: rule.reason });
+      if (mission.reason !== rule.reason) reason = rule.reason;
     } else if (mission.reason && !isFrozenReason(mission.reason)) {
-      updates.push({ missionId: mission.id, reason: freezeReason(mission.reason, now) });
+      reason = freezeReason(mission.reason, now);
+    }
+
+    if (reason !== undefined || needsRuleIdBackfill) {
+      updates.push({
+        missionId: mission.id,
+        ...(reason !== undefined ? { reason } : {}),
+        ...(needsRuleIdBackfill ? { ruleId: derivedRuleId } : {}),
+      });
     }
   }
 

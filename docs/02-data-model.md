@@ -110,6 +110,7 @@ One row per mission a user can see on their journey map. They're created from ca
 | status | text | `locked` \| `available` \| `pending_approval` \| `completed` |
 | source | text | `base` (starting set) \| `recommended` (from engine) |
 | reason | text, nullable | why it was recommended, e.g. "Response rate 6% < 10%" |
+| rule_id | text, nullable | which rule (`R1`–`R5`) created this mission (topic 4 §4); null for base missions and for any recommended mission saved before this column existed — the engine backfills those from `template_key` the next time it runs |
 | xp_awarded | int, nullable | filled when completed |
 | completed_at | timestamptz, nullable | |
 | created_at | timestamptz | |

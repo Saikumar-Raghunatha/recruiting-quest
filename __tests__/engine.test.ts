@@ -124,7 +124,14 @@ describe('recommend', () => {
       weeklyHours: 8,
     });
     const existing: ExistingMission[] = [
-      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: 'old reason' },
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'available',
+        completedAt: null,
+        reason: 'old reason',
+        ruleId: 'R1',
+      },
     ];
     const result = recommend(stats, existing, NOW);
     expect(keys(result)).toEqual(['REC_GET_REFERRALS']);
@@ -147,6 +154,7 @@ describe('recommend', () => {
         status: 'completed',
         completedAt: twoDaysAgo,
         reason: 'old reason',
+        ruleId: 'R1',
       },
     ];
     const result = recommend(stats, existing, NOW);
@@ -164,12 +172,21 @@ describe('refreshReasons', () => {
     applicationsThisWeek: 5,
     weeklyHours: 8,
   };
+  const R1_ON_TRACK_STATS: Partial<UserStats> = { ...R1_STATS, responseRate: 0.25 }; // ≥ 10%, R1 no longer fires
   const ORIGINAL_REASON = 'Response rate 6% from 18 applications – below 10%.';
+  const FROZEN_REASON = 'Recommended Jun 1: Response rate was 6% from 18 applications, below 10%.';
 
   it('still fires: replaces the reason with the current numbers', () => {
     const stats = baseStats({ ...R1_STATS, totalApplications: 20, responseRate: 0.05 }); // still < 10%
     const existing: ExistingMission[] = [
-      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: ORIGINAL_REASON },
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'available',
+        completedAt: null,
+        reason: ORIGINAL_REASON,
+        ruleId: 'R1',
+      },
     ];
     expect(refreshReasons(stats, existing, NOW)).toEqual([
       { missionId: 'm1', reason: 'Response rate 5% from 20 applications – below 10%.' },
@@ -177,9 +194,16 @@ describe('refreshReasons', () => {
   });
 
   it('no longer fires: freezes the reason once, in past tense with a short date', () => {
-    const stats = baseStats({ ...R1_STATS, responseRate: 0.25 }); // now ≥ 10%, R1 no longer fires
+    const stats = baseStats(R1_ON_TRACK_STATS);
     const existing: ExistingMission[] = [
-      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: ORIGINAL_REASON },
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'available',
+        completedAt: null,
+        reason: ORIGINAL_REASON,
+        ruleId: 'R1',
+      },
     ];
     const updates = refreshReasons(stats, existing, NOW);
     expect(updates).toEqual([
@@ -188,24 +212,109 @@ describe('refreshReasons', () => {
 
     // Running it again on the now-frozen reason makes no further change (the freeze date
     // doesn't keep moving).
-    const alreadyFrozen: ExistingMission[] = [{ ...existing[0], reason: updates[0].reason }];
+    const alreadyFrozen: ExistingMission[] = [{ ...existing[0], reason: updates[0].reason! }];
     expect(refreshReasons(stats, alreadyFrozen, NOW)).toEqual([]);
   });
 
-  it('a mission whose rule fires again later resumes live updates', () => {
-    const frozen = 'Recommended Jun 1: Response rate was 6% from 18 applications, below 10%.';
-    const existing: ExistingMission[] = [
-      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'available', completedAt: null, reason: frozen },
+  it('un-freezes once the rule fires again, after having frozen when it stopped firing', () => {
+    const live: ExistingMission[] = [
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'available',
+        completedAt: null,
+        reason: ORIGINAL_REASON,
+        ruleId: 'R1',
+      },
     ];
-    const stats = baseStats(R1_STATS); // R1 fires again
-    expect(refreshReasons(stats, existing, NOW)).toEqual([{ missionId: 'm1', reason: ORIGINAL_REASON }]);
+
+    // Step 1: the rate improves, so R1 stops firing -> freeze.
+    const freezeUpdates = refreshReasons(baseStats(R1_ON_TRACK_STATS), live, NOW);
+    expect(freezeUpdates).toHaveLength(1);
+    const frozenReason = freezeUpdates[0].reason!;
+    expect(frozenReason.startsWith('Recommended ')).toBe(true);
+
+    // Step 2: the rate drops back below 10%, so R1 fires again -> the frozen reason is
+    // replaced with a live one ("only once" applies to writing the freeze, not recovering
+    // from it), not left frozen forever.
+    const frozenMissions: ExistingMission[] = [{ ...live[0], reason: frozenReason }];
+    expect(refreshReasons(baseStats(R1_STATS), frozenMissions, NOW)).toEqual([
+      { missionId: 'm1', reason: ORIGINAL_REASON },
+    ]);
   });
 
   it('leaves completed recommended missions alone', () => {
     const stats = baseStats({ totalApplications: 0, coffeeChats: 0, currentStage: 1 });
     const existing: ExistingMission[] = [
-      { id: 'm1', templateKey: 'REC_REWORK_RESUME', status: 'completed', completedAt: NOW.toISOString(), reason: ORIGINAL_REASON },
+      {
+        id: 'm1',
+        templateKey: 'REC_REWORK_RESUME',
+        status: 'completed',
+        completedAt: NOW.toISOString(),
+        reason: ORIGINAL_REASON,
+        ruleId: 'R1',
+      },
     ];
     expect(refreshReasons(stats, existing, NOW)).toEqual([]);
+  });
+
+  describe('missing rule_id (missions saved before that column existed)', () => {
+    it('derives the rule from template_key and backfills it, alongside a live reason update', () => {
+      const stats = baseStats(R1_STATS); // R1 fires
+      const existing: ExistingMission[] = [
+        // Stale reason -> both a live update and a rule_id backfill.
+        {
+          id: 'm1',
+          templateKey: 'REC_REWORK_RESUME',
+          status: 'available',
+          completedAt: null,
+          reason: 'Response rate 20% from 10 applications – below 10%.',
+          ruleId: null,
+        },
+        // Reason already matches the live one -> rule_id backfill only.
+        {
+          id: 'm2',
+          templateKey: 'REC_GET_REFERRALS',
+          status: 'available',
+          completedAt: null,
+          reason: ORIGINAL_REASON,
+          ruleId: null,
+        },
+      ];
+      expect(refreshReasons(stats, existing, NOW)).toEqual([
+        { missionId: 'm1', reason: ORIGINAL_REASON, ruleId: 'R1' },
+        { missionId: 'm2', ruleId: 'R1' },
+      ]);
+    });
+
+    it('backfills rule_id for an already-frozen mission without touching its frozen reason', () => {
+      const stats = baseStats(R1_ON_TRACK_STATS); // R1 no longer fires
+      const existing: ExistingMission[] = [
+        {
+          id: 'm1',
+          templateKey: 'REC_REWORK_RESUME',
+          status: 'available',
+          completedAt: null,
+          reason: FROZEN_REASON,
+          ruleId: null,
+        },
+      ];
+      expect(refreshReasons(stats, existing, NOW)).toEqual([{ missionId: 'm1', ruleId: 'R1' }]);
+    });
+
+    it('is a no-op for a completed mission even with a missing rule_id', () => {
+      const stats = baseStats({ totalApplications: 0, coffeeChats: 0, currentStage: 1 });
+      const existing: ExistingMission[] = [
+        {
+          id: 'm1',
+          templateKey: 'REC_REWORK_RESUME',
+          status: 'completed',
+          completedAt: NOW.toISOString(),
+          reason: ORIGINAL_REASON,
+          ruleId: null,
+        },
+      ];
+      expect(refreshReasons(stats, existing, NOW)).toEqual([]);
+    });
   });
 });

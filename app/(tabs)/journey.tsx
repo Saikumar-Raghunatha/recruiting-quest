@@ -16,14 +16,19 @@ import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function JourneyScreen() {
   const router = useRouter();
-  const { missions, isLoading, error, refreshMissions } = useGame();
+  const { missions, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
 
   // Refetch every time this tab gains focus — Mission detail completes missions and can
   // unlock a stage, and this is the simplest way to see that without duplicating state.
+  // Also re-runs the mission engine directly (not just a plain refetch): a fire-and-forget
+  // engine call from the Log tab (app/log-entry.tsx) can still be in flight when Expo
+  // Router navigates back here, so this is the guaranteed "catch up" pass docs/04 §5's
+  // "any log entry added, edited or deleted" trigger needs.
   useFocusEffect(
     useCallback(() => {
       refreshMissions();
-    }, [refreshMissions]),
+      runRecommendationEngine();
+    }, [refreshMissions, runRecommendationEngine]),
   );
 
   // Shown only when the engine has suggestions (docs/03 #6) — any non-completed
