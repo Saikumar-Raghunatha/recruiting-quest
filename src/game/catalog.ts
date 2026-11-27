@@ -283,13 +283,13 @@ export function getMissionTemplate(templateKey: string): MissionTemplate | undef
 export const APPROVAL_CHECKLISTS: Partial<Record<string, string[]>> = {
   S1_RESUME_FEEDBACK: [
     'I opened the résumé link',
-    'My comment has at least 3 specific edits',
+    'My comment is specific: what works well, and what to change (or why no changes are needed)',
     'The résumé targets the stated role',
   ],
   S4_MOCK_INTERVIEW: [
     'We did a live mock of 20+ minutes',
     'I asked at least 3 questions',
-    'My comment names 1 strength and 1 improvement',
+    'My comment names specific strengths and what to improve',
   ],
   S4_REAL_INTERVIEW: [
     'I saw the interview invite or calendar email',

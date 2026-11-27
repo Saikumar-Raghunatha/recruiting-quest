@@ -215,10 +215,13 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     padding: spacing.xl,
   },
+  // Normal text, not a big heading — the native "Review request" header (app/_layout.tsx)
+  // already titles this screen; an xxl/bold title here used to render oversized and
+  // blurred right behind it, overlapping the header.
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
-    fontWeight: fontWeights.bold,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.semibold,
   },
   subtitle: {
     color: colors.textMuted,

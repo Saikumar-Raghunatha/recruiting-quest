@@ -127,8 +127,8 @@ Each approval mission has a checklist in the catalog. **Approve** is enabled onl
 
 | Mission | Checklist items |
 |---|---|
-| S1_RESUME_FEEDBACK | I opened the résumé link · My comment has at least 3 specific edits · The résumé targets the stated role |
-| S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names 1 strength and 1 improvement |
+| S1_RESUME_FEEDBACK | I opened the résumé link · My comment is specific: what works well, and what to change (or why no changes are needed) · The résumé targets the stated role |
+| S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names specific strengths and what to improve |
 | S4_REAL_INTERVIEW | I saw the interview invite or calendar email · The company and date match what was logged |
 | S5_LOG_OUTCOME | I saw the offer or final decision email · The company matches what was logged |
 | REC_REWORK_RESUME | I opened the new résumé link · The top bullets now show measurable results |

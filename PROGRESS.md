@@ -123,6 +123,20 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Fix – review checklist wording + modal title overlap (2026-11-27)
+**Status:** ✅
+**What was built:**
+- `src/game/catalog.ts` / `docs/05-gamification.md` §6.2: reworded two `APPROVAL_CHECKLISTS` items — `S1_RESUME_FEEDBACK`'s "My comment has at least 3 specific edits" → "My comment is specific: what works well, and what to change (or why no changes are needed)"; `S4_MOCK_INTERVIEW`'s "My comment names 1 strength and 1 improvement" → "My comment names specific strengths and what to improve". The Approve rule itself (every box ticked + comment ≥10 characters) is unchanged.
+- `app/review/[requestId].tsx`: the mission title was `fontSizes.xxl`/bold, rendering oversized and blurred right behind the screen's native "Review request" header (set in `app/_layout.tsx`) and overlapping it. Dropped it to normal text (`fontSizes.md`/semibold) below the header.
+**Files added/changed:** `src/game/catalog.ts`, `docs/05-gamification.md`, `app/review/[requestId].tsx`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** none.
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` ✅ 54/54 passed · `npx expo-doctor` ✅ 20/20 checks passed.
+**How the user verifies on the phone:**
+1. Open a résumé-feedback or mock-interview review request → the checklist shows the new wording.
+2. The mission title now sits as plain text under the "Review request" header, no overlap/blur.
+**Next step:** Step 8 – Mission engine + recommendations
+
 ### Step 7 – Approvals + Realtime + feed (2026-11-27)
 **Status:** ✅
 **What was built:**
