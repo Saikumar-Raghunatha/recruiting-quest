@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 
 import { config } from '@/config';
 import { supabase } from '@/lib/supabase';
+import { logSupabaseError } from '@/utils/devLog';
 
 /** null = success. A non-null string is a short sentence the screen can show inline. */
 type AuthResult = { error: string | null };
@@ -69,8 +70,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!config.supabase.isConfigured) return { error: NOT_CONFIGURED_MESSAGE };
     try {
       const { error } = await supabase.auth.signUp({ email, password });
+      if (error) logSupabaseError('AuthContext.signUp', error);
       return { error: error ? friendlyAuthError(error) : null };
     } catch (error) {
+      logSupabaseError('AuthContext.signUp', error);
       return { error: friendlyAuthError(error) };
     }
   };
@@ -79,8 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!config.supabase.isConfigured) return { error: NOT_CONFIGURED_MESSAGE };
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) logSupabaseError('AuthContext.signIn', error);
       return { error: error ? friendlyAuthError(error) : null };
     } catch (error) {
+      logSupabaseError('AuthContext.signIn', error);
       return { error: friendlyAuthError(error) };
     }
   };

@@ -58,9 +58,11 @@ function LaunchGate({ children }: { children: ReactNode }) {
       .then((result) => {
         if (isCurrent) setProfile(result);
       })
-      .catch(() => {
+      .catch((error) => {
         // A failed lookup shouldn't crash the app — treat it like "no profile yet"
-        // and let the user try again from Onboarding.
+        // and let the user try again from Onboarding. getMyProfile already logs the
+        // raw Supabase error in dev; this just avoids bouncing to Onboarding silently.
+        if (__DEV__) console.error('[LaunchGate] profile lookup failed:', error);
         if (isCurrent) setProfile(null);
       })
       .finally(() => {

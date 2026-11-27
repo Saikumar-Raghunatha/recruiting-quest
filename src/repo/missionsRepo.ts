@@ -2,6 +2,7 @@
 
 import { BASE_MISSIONS, type EvidenceType, type LogKind } from '@/game/catalog';
 import { supabase } from '@/lib/supabase';
+import { logSupabaseError } from '@/utils/devLog';
 
 export type MissionStatus = 'locked' | 'available' | 'pending_approval' | 'completed';
 export type MissionSource = 'base' | 'recommended';
@@ -76,9 +77,23 @@ function toUserMission(row: UserMissionRow): UserMission {
 /**
  * Creates the starting journey for a brand-new user: every base mission template
  * (src/game/catalog.ts), Stage 1 `available`, Stages 2–5 `locked` (docs/04 §2).
- * Called once, right after Onboarding creates the profile row.
+ * Called once, right after Onboarding creates the profile row. Safe to call again for the
+ * same user (e.g. retrying "Start my quest" after a transient failure): it only inserts
+ * when the user has no missions yet, instead of creating duplicates every retry.
  */
 export async function createBaseMissions(userId: string): Promise<void> {
+  const { count, error: countError } = await supabase
+    .from('user_missions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId);
+
+  if (countError) {
+    logSupabaseError('missionsRepo.createBaseMissions (count)', countError);
+    throw new Error('Could not set up your missions. Check your connection and try again.');
+  }
+
+  if (count && count > 0) return;
+
   const rows = BASE_MISSIONS.map((template) => ({
     user_id: userId,
     template_key: template.key,
@@ -96,6 +111,7 @@ export async function createBaseMissions(userId: string): Promise<void> {
   const { error } = await supabase.from('user_missions').insert(rows);
 
   if (error) {
+    logSupabaseError('missionsRepo.createBaseMissions (insert)', error);
     throw new Error('Could not set up your missions. Check your connection and try again.');
   }
 }
@@ -110,6 +126,7 @@ export async function listMyMissions(userId: string): Promise<UserMission[]> {
     .order('created_at', { ascending: true });
 
   if (error) {
+    logSupabaseError('missionsRepo.listMyMissions', error);
     throw new Error('Could not load your missions. Check your connection and try again.');
   }
 

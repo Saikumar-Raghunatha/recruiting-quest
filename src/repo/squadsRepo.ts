@@ -3,6 +3,7 @@
 
 import { getMyProfile } from '@/repo/profilesRepo';
 import { supabase } from '@/lib/supabase';
+import { logSupabaseError } from '@/utils/devLog';
 
 /** One row from `squads` (docs/02 §4.1), converted to camelCase. */
 export type Squad = {
@@ -70,6 +71,7 @@ async function postJoinedSquadActivity(squadId: string, actorId: string, verb: '
   });
 
   if (error) {
+    logSupabaseError('squadsRepo.postJoinedSquadActivity', error);
     console.warn('Could not post to the activity feed:', error.message);
   }
 }
@@ -97,6 +99,7 @@ export async function createSquad(name: string, creatorId: string): Promise<Squa
         .eq('id', creatorId);
 
       if (profileError) {
+        logSupabaseError('squadsRepo.createSquad (profile update)', profileError);
         throw new Error('Could not join your new squad. Check your connection and try again.');
       }
 
@@ -109,7 +112,7 @@ export async function createSquad(name: string, creatorId: string): Promise<Squa
     if (error.code !== POSTGRES_UNIQUE_VIOLATION) break;
   }
 
-  console.warn('Could not create squad:', lastError?.message);
+  logSupabaseError('squadsRepo.createSquad (insert)', lastError);
   throw new Error('Could not create your squad. Check your connection and try again.');
 }
 
@@ -130,6 +133,7 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
       const maxSize = error.message.split(':')[1] ?? '?';
       throw new Error(`Squad is full (${maxSize}/${maxSize}).`);
     }
+    logSupabaseError('squadsRepo.joinSquad', error);
     throw new Error('Could not join that squad. Check your connection and try again.');
   }
 

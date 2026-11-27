@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 3 – Onboarding + squad create/join
+- **Last completed step:** Step 3 – Onboarding + squad create/join (plus a post-Step-3 fix, see Step log)
 - **Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools
-- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must (re-)run `supabase/schema.sql` in the Supabase SQL editor** before Onboarding/Squad setup will work (Step 3 changed one function; see the Step 3 log entry below for the exact SQL to re-run)
+- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must (re-)run `supabase/schema.sql` in the Supabase SQL editor** before Onboarding/Squad setup will work. This is almost certainly also the cause of the "Could not save your profile" bug fixed below: every column/type/CHECK value/RLS policy in `schema.sql` matches what Onboarding sends, so the insert being rejected on a project where `profiles`/`user_missions` stay empty points at the live database not having the current policies — i.e. `schema.sql` not (re-)run — rather than a code bug. **Confirm with the user it's been (re-)run**, then watch the Metro/Expo logs on the next attempt: every repo/context function now logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`, which will show the exact Postgres error if it happens again.
 
 ## Environment
 | Item | Value |
@@ -47,6 +47,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 3] `src/game/catalog.ts`'s `description` text for each base mission (e.g. "Share a link to your résumé so your squad and the app can see it.") is **not** given verbatim anywhere in the docs — `docs/04` §2's base-missions table only has Title and Built-in tip columns, no Description column, even though `docs/02` §4.3/§7 requires `user_missions.description`/`MissionTemplate.description` to exist. I wrote one short, factual sentence per mission in the same style as the one example description `docs/04` §6.4 does give (for a *recommended* mission: "Revise your résumé and get a squadmate to approve it."). If these should read differently, they're only in one file to edit.
 - [Step 3] `createSquad`/`joinSquad` post to `activity_feed` as a **best-effort** step after the real work (creating the squad row, or the `join_squad` RPC) already succeeded — a feed-post failure is logged with `console.warn` and swallowed, not thrown, so it can't undo a squad you already created or joined. This means it's possible (though unlikely) to end up in a squad with no "joined_squad" feed item for that join. Acceptable for now since the feed itself isn't rendered until Step 7/10.
 - [Step 3] Onboarding's target date picker requires a date **strictly after today** (`minimumDate` = tomorrow) — not stated explicitly in the docs, but a "days to target" of 0 or negative didn't seem like a sensible thing to let someone pick. Relax this in Onboarding if the user wants today allowed.
+- [Fix, resolved] Onboarding's "Start my quest" showed "Could not save your profile. Check your connection and try again." and left `profiles`/`user_missions` empty. Investigated by comparing every field Onboarding sends (display name, target role, target date, hours/week) against `supabase/schema.sql`'s columns, types, CHECK constraints (`target_role`'s allowed strings, `weekly_hours` 1–40) and the `profiles_insert`/`user_missions_insert` RLS policies (`id = auth.uid()` / `user_id = auth.uid()`) — **no mismatch found**; the code and schema agree exactly. Given that, and that `PROGRESS.md` already flagged `schema.sql` as possibly not (re-)run on the live project, the most likely cause is the live database missing/out-of-date RLS policies, not a code bug — see "Overall state" above. Fixed what's fixable from the code side: (1) every repo function and `AuthContext`'s `signUp`/`signIn` now log the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` in dev, so the next failure shows the real Postgres error instead of only the friendly message; (2) `profilesRepo.createProfile` now `upsert`s instead of `insert`s, and `missionsRepo.createBaseMissions` now checks for existing rows first — so retrying "Start my quest" after a failed attempt (or a 2nd tap) can't fail on a duplicate-key error for a row that already saved. **Still needs from the user:** confirm `supabase/schema.sql` has been run on the live project; if the bug recurs, the new dev logs will show the exact error to act on.
 
 ## Decisions made during the build
 - [Step 1] Added `app/index.tsx` (a one-line `<Redirect href="/journey" />`), which is **not** in the `docs/07` §2 tree — why: every route in `docs/03` §6 lives inside a group (`(auth)`, `(setup)`, `(tabs)`), so the address `/` that Expo Go opens had nothing to match. Step 2 can put the launch gate either here or in `app/_layout.tsx`.
@@ -74,6 +75,29 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Fix – onboarding profile save (2026-11-27)
+**Status:** ✅ (code fix complete and typechecks; root cause is most likely a live-database/schema issue, not code — see Known issues and Current status above)
+**What was built:**
+- `src/utils/devLog.ts` (new): `logSupabaseError(label, error)` — in `__DEV__` only, logs the raw error's `message`, `code`, `details`, `hint` to the console, instead of only the one-sentence friendly message the user sees.
+- Wired `logSupabaseError` into every place that currently turns a raw Supabase error into a friendly message: `profilesRepo.getMyProfile`/`createProfile`, `missionsRepo.createBaseMissions`/`listMyMissions`, `squadsRepo.createSquad`/`joinSquad`/`postJoinedSquadActivity`, `AuthContext.signUp`/`signIn`, and the launch gate's profile-lookup catch in `app/_layout.tsx`.
+- `profilesRepo.createProfile` changed from `.insert(...)` to `.upsert(...)` — retrying "Start my quest" (after a transient failure, or a double tap) now re-saves the same row instead of failing on a duplicate primary key. Works under the existing RLS: an upsert's conflict path is an UPDATE, and `profiles_update`'s policy (`id = auth.uid()`) already allows it.
+- `missionsRepo.createBaseMissions` now does a `select(..., { count: 'exact', head: true })` for the user's existing `user_missions` rows first, and only inserts the 8 base missions if there are none yet — so a retry can't create duplicate mission rows.
+- Compared every value Onboarding/`createBaseMissions` send against `supabase/schema.sql`: table/column names, types (`target_date` as `"YYYY-MM-DD"` via `toLocalDateString`, matching Postgres `date`), every CHECK constraint's allowed values (`target_role`, `weekly_hours` 1–40, `evidence_type`, `log_kind`, `difficulty`, `status`, `source`), and the `profiles_insert`/`user_missions_insert` RLS policies. **Found no mismatch** — see Known issues for what this means for root cause.
+**Files added/changed:** `src/utils/devLog.ts` (new), `src/repo/profilesRepo.ts`, `src/repo/missionsRepo.ts`, `src/repo/squadsRepo.ts`, `src/context/AuthContext.tsx`, `app/_layout.tsx`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** none — no mismatch was found between the onboarding code and `supabase/schema.sql`; see Known issues for the likely actual cause (the live project needs `schema.sql` (re-)run).
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` — no tests yet (Step 4) · `npx expo-doctor` ✅ 20/20 checks passed.
+**How the user verifies:**
+1. Confirm (or re-run) `supabase/schema.sql` in the Supabase SQL editor — Table Editor should show `profiles` and `user_missions` with RLS enabled and the policies from section 4 of the file.
+2. Repeat the original repro: sign up → Onboarding → fill in display name, a role chip, a future target date, hours/week → **Start my quest**.
+3. If it still fails, open the Metro/Expo terminal (or the in-app dev log if you have one) right after tapping — you'll now see a `[profilesRepo.createProfile]` (or similar) line with the real `message`/`code`/`details`/`hint` from Postgres. Share that if it's still unclear.
+4. If it succeeds, check Supabase Table Editor: one `profiles` row for the new user, and 8 `user_missions` rows (3 `available` in Stage 1, the rest `locked`).
+5. Tap **Start my quest** a second time on the same account (simulating a retry) — it should succeed again without creating duplicate missions or erroring on the profile row.
+**Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools (unchanged)
+**Notes for the next agent:**
+- The root cause of the original bug was not found in the application code or `supabase/schema.sql` — every field, type, CHECK value and RLS policy Onboarding relies on matches the schema exactly. If this bug is reported again after confirming `schema.sql` has been run, read the new dev-log output first; don't re-guess at schema/code mismatches without it.
+- `profilesRepo.createProfile` and `missionsRepo.createBaseMissions` are now idempotent for a given user — safe to call again from anywhere, not just Onboarding's retry path.
 
 ### Step 3 – Onboarding + squad create/join (2026-11-27)
 **Status:** ⚠️ (code complete and typechecks; **the user must re-run `supabase/schema.sql`** — see below)

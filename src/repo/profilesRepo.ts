@@ -2,6 +2,7 @@
 // import this directly — they go through a context hook instead.
 
 import { supabase } from '@/lib/supabase';
+import { logSupabaseError } from '@/utils/devLog';
 
 /** One row from `profiles` (docs/02 §4.2), converted to camelCase. */
 export type Profile = {
@@ -76,6 +77,7 @@ export async function getMyProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
 
   if (error) {
+    logSupabaseError('profilesRepo.getMyProfile', error);
     throw new Error('Could not load your profile. Check your connection and try again.');
   }
 
@@ -94,13 +96,15 @@ export type NewProfileInput = {
 };
 
 /**
- * Creates the profile row right after onboarding. Every other column (squad_id, XP,
- * level, streaks...) keeps its schema default until later steps fill it in.
+ * Creates (or re-saves) the profile row right after onboarding. An upsert, not a plain
+ * insert, so retrying "Start my quest" after a transient failure never fails on a
+ * duplicate-key error for a row that was in fact already created. Every other column
+ * (squad_id, XP, level, streaks...) keeps its schema default until later steps fill it in.
  */
 export async function createProfile(input: NewProfileInput): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')
-    .insert({
+    .upsert({
       id: input.id,
       display_name: input.displayName,
       target_role: input.targetRole,
@@ -111,6 +115,7 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
     .single();
 
   if (error) {
+    logSupabaseError('profilesRepo.createProfile', error);
     throw new Error('Could not save your profile. Check your connection and try again.');
   }
 
