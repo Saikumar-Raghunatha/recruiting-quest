@@ -1,6 +1,7 @@
 // Every Supabase call for the `user_missions` table lives here (docs/07 §3).
 
-import { BASE_MISSIONS, type EvidenceType, type LogKind } from '@/game/catalog';
+import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
+import type { Recommendation } from '@/game/engine';
 import { countQualifyingEntries } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
 import {
@@ -176,6 +177,47 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
   }
 
   return toUserMission(data as UserMissionRow);
+}
+
+/**
+ * Saves new recommended missions from the mission engine (game/engine.ts, docs/04 §4–§5)
+ * as `user_missions` rows: `source: 'recommended'`, `status: 'available'`, `reason` filled
+ * in, title/description/evidence shape copied from the catalog template. A no-op for an
+ * empty list, so callers don't need to check first.
+ */
+export async function createRecommendedMissions(
+  userId: string,
+  recommendations: Recommendation[],
+): Promise<UserMission[]> {
+  if (recommendations.length === 0) return [];
+
+  const rows = recommendations.map((recommendation) => {
+    const template = getMissionTemplate(recommendation.templateKey);
+    if (!template) throw new Error(`Unknown mission template: ${recommendation.templateKey}`);
+    return {
+      user_id: userId,
+      template_key: template.key,
+      stage: template.stage,
+      title: template.title,
+      description: template.description,
+      evidence_type: template.evidenceType,
+      log_kind: template.logKind ?? null,
+      target_count: template.targetCount,
+      difficulty: template.difficulty,
+      status: 'available' satisfies MissionStatus,
+      source: 'recommended' satisfies MissionSource,
+      reason: recommendation.reason,
+    };
+  });
+
+  const { data, error } = await supabase.from('user_missions').insert(rows).select('*');
+
+  if (error) {
+    logSupabaseError('missionsRepo.createRecommendedMissions', error);
+    throw new Error('Could not save your recommendations. Check your connection and try again.');
+  }
+
+  return (data as UserMissionRow[]).map(toUserMission);
 }
 
 /** Any mission visible via RLS (yours or a squadmate's) — the approval flow needs to look

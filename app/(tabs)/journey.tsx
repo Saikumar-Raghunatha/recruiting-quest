@@ -1,12 +1,13 @@
-// Journey tab (home): the header bar, then the 5-stage journey map — stage islands with
-// mission nodes, tap to open Mission detail (docs/03 #6). The "Recommended for you"
-// section comes later (Step 8).
+// Journey tab (home): the header bar, the "Recommended for you" section (docs/03 #6, Step
+// 8), then the 5-stage journey map — stage islands with mission nodes, tap to open Mission
+// detail.
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { HeaderBar } from '@/components/HeaderBar';
 import { StageIsland } from '@/components/StageIsland';
 import { useGame } from '@/context/GameContext';
@@ -25,6 +26,12 @@ export default function JourneyScreen() {
     }, [refreshMissions]),
   );
 
+  // Shown only when the engine has suggestions (docs/03 #6) — any non-completed
+  // recommended mission, including one already pending_approval.
+  const recommendedMissions = missions.filter(
+    (mission) => mission.source === 'recommended' && mission.status !== 'completed',
+  );
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <HeaderBar />
@@ -33,6 +40,20 @@ export default function JourneyScreen() {
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+
+        {!isLoading && recommendedMissions.length > 0 ? (
+          <View style={styles.recommendedSection}>
+            <Text style={styles.sectionTitle}>Recommended for you</Text>
+            {recommendedMissions.map((mission) => (
+              <Pressable key={mission.id} onPress={() => router.push(`/mission/${mission.id}`)}>
+                <Card style={styles.recommendedCard}>
+                  <Text style={styles.recommendedTitle}>{mission.aiTitle ?? mission.title}</Text>
+                  {mission.reason ? <Text style={styles.recommendedReason}>{mission.reason}</Text> : null}
+                </Card>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         {!isLoading
           ? STAGES.map((stage) => (
@@ -65,6 +86,27 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
+    fontSize: fontSizes.sm,
+  },
+  recommendedSection: {
+    gap: spacing.sm,
+  },
+  sectionTitle: {
+    color: colors.text,
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.bold,
+  },
+  recommendedCard: {
+    gap: spacing.xs,
+    borderColor: colors.accent,
+  },
+  recommendedTitle: {
+    color: colors.text,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.semibold,
+  },
+  recommendedReason: {
+    color: colors.accentSoft,
     fontSize: fontSizes.sm,
   },
 });

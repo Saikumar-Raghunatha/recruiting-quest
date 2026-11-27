@@ -4,6 +4,7 @@
 
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
+import { toLocalDateString } from '@/utils/dates';
 
 /** The three kinds the Log tab and the log-entry modal work with (docs/03 #7, #12). */
 export type LogEntryKind = 'application' | 'coffee_chat' | 'interview';
@@ -135,6 +136,31 @@ export async function deleteApplication(id: string): Promise<void> {
   if (error) {
     logSupabaseError('logsRepo.deleteApplication', error);
     throw new Error('Could not delete that application. Check your connection and try again.');
+  }
+}
+
+/**
+ * Dev tools "Add 15 test applications" (docs/08 Step 8, Me tab): inserts `count` `applied`
+ * applications dated today, in one batch — the quickest way to get R1's "≥ 15 applications"
+ * threshold without typing each one by hand. Only shown when EXPO_PUBLIC_DEV_TOOLS is true
+ * (AGENTS.md §7).
+ */
+export async function createTestApplications(userId: string, count: number): Promise<void> {
+  const today = toLocalDateString(new Date());
+  const rows = Array.from({ length: count }, (_, index) => ({
+    user_id: userId,
+    company: `Test Co ${index + 1}`,
+    role: 'Test Role',
+    job_url: null,
+    applied_on: today,
+    status: 'applied' satisfies ApplicationStatus,
+  }));
+
+  const { error } = await supabase.from('applications').insert(rows);
+
+  if (error) {
+    logSupabaseError('logsRepo.createTestApplications', error);
+    throw new Error('Could not add test applications. Check your connection and try again.');
   }
 }
 

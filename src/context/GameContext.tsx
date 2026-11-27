@@ -8,11 +8,14 @@
 // reads and shows.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
+import { recommend } from '@/game/engine';
 import { newBadges } from '@/game/badges';
 import { hasAlreadyPaidRaid, raidProgress, raidReason, RAID_PAYOUT_XP } from '@/game/raid';
+import { buildUserStats } from '@/game/stats';
 import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
 import {
   levelFor,
@@ -30,10 +33,11 @@ import {
   createRequest as createApprovalRequestRepo,
   type ConfirmationRequest,
 } from '@/repo/approvalsRepo';
-import { listMyApplications, listMyCoffeeChats } from '@/repo/logsRepo';
+import { listMyApplications, listMyCoffeeChats, listMyInterviews } from '@/repo/logsRepo';
 import {
   completeApprovalMission as completeApprovalMissionRepo,
   completeLinkMission as completeLinkMissionRepo,
+  createRecommendedMissions,
   devUnlockAllStages as devUnlockAllStagesRepo,
   getLogCountProgress as getLogCountProgressRepo,
   getMissionById as getMissionByIdRepo,
@@ -91,6 +95,11 @@ type GameContextValue = {
   unlockAllStages: () => Promise<void>;
   /** Runs docs/05 §8 steps 1–7 for everything in `sources` as one combined event. */
   processEvent: (sources: XpSource[]) => Promise<void>;
+  /** The mission engine trigger (docs/04 §5): builds fresh stats, runs `recommend()`
+   * (docs/04 §4), and saves any new recommended missions. Safe to call anytime; a no-op
+   * if nothing new qualifies. Called automatically inside `processEvent`, after any log
+   * edit/delete, and on app foreground — exposed here for those call sites. */
+  runRecommendationEngine: () => Promise<void>;
   /** Any mission visible via RLS, yours or a squadmate's (docs/08 Step 7's approval flow —
    * e.g. the ApprovalBanner looking up a requester's mission title on the reviewer's phone). */
   getMissionById: (missionId: string) => Promise<UserMission | null>;
@@ -172,6 +181,60 @@ export function GameProvider({ children }: { children: ReactNode }) {
       isCurrent = false;
     };
   }, [userId]);
+
+  /**
+   * The mission engine trigger (docs/04 §5): fetches fresh profile, missions and log rows
+   * itself (never trusts this component's own possibly-stale state), builds `UserStats`
+   * (game/stats.ts), runs `recommend()` (game/engine.ts), and saves any results. Best-effort
+   * — a failure here must never surface as an error for whatever the user just did.
+   */
+  const runRecommendationEngine = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const [freshProfile, freshMissions, applications, coffeeChats, interviews] = await Promise.all([
+        getMyProfile(userId),
+        listMyMissions(userId),
+        listMyApplications(userId),
+        listMyCoffeeChats(userId),
+        listMyInterviews(userId),
+      ]);
+      if (!freshProfile) return;
+
+      const stats = buildUserStats(
+        {
+          applications: applications.map((application) => ({
+            status: application.status,
+            appliedOn: application.appliedOn,
+          })),
+          coffeeChats,
+          interviews,
+        },
+        {
+          currentStage: freshProfile.currentStage as 1 | 2 | 3 | 4 | 5,
+          weeklyHours: freshProfile.weeklyHours ?? 0,
+          targetRole: freshProfile.targetRole ?? '',
+          targetDate: freshProfile.targetDate,
+        },
+      );
+
+      const recommendations = recommend(stats, freshMissions, new Date());
+      if (recommendations.length === 0) return;
+
+      await createRecommendedMissions(userId, recommendations);
+      await refreshMissions();
+    } catch (err) {
+      if (__DEV__) console.error('[GameContext] runRecommendationEngine failed:', err);
+    }
+  }, [userId, refreshMissions]);
+
+  // Foreground re-run (docs/04 §5's "the app comes to the foreground" trigger) — cheap,
+  // catches anything missed while the app was backgrounded.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') runRecommendationEngine();
+    });
+    return () => subscription.remove();
+  }, [runRecommendationEngine]);
 
   /**
    * docs/05 §8's order of operations, steps 1–7. Called once per user action with every
@@ -333,14 +396,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         badges: earnedBadgeDefs,
       });
 
-      // Step 8 hook (Step 8 — the recommendation engine, topic 4 §5): once src/game/engine.ts
-      // exists, call it here with the user's latest UserStats and save any new
-      // `source: 'recommended'` missions it returns.
+      // Step 8: the recommendation engine (docs/04 §5) — re-run after every mission
+      // completion or log entry, now that this event's XP/streaks/badges are all saved.
+      await runRecommendationEngine();
 
       await refreshProfile();
       await refreshMissions();
     },
-    [userId, profile, missions, refreshProfile, refreshMissions],
+    [userId, profile, missions, refreshProfile, refreshMissions, runRecommendationEngine],
   );
 
   const dismissReward = useCallback(() => setRewardPayload(null), []);
@@ -430,6 +493,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getLogCountProgress,
       unlockAllStages,
       processEvent,
+      runRecommendationEngine,
       getMissionById,
       requestApproval,
       completeApprovalMission,
@@ -450,6 +514,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getLogCountProgress,
       unlockAllStages,
       processEvent,
+      runRecommendationEngine,
       getMissionById,
       requestApproval,
       completeApprovalMission,

@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
 import { BADGES } from '@/game/catalog';
 import { listMyBadgeKeys } from '@/repo/badgesRepo';
+import { createTestApplications } from '@/repo/logsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { daysUntil, parseLocalDateString } from '@/utils/dates';
 
@@ -28,10 +29,20 @@ function formatTargetDate(dateString: string): string {
 
 export default function MeScreen() {
   const { session } = useAuth();
-  const { profile, isLoading, error, refreshProfile, unlockAllStages } = useGame();
+  const {
+    profile,
+    isLoading,
+    error,
+    refreshProfile,
+    unlockAllStages,
+    recomputeLogCountMissions,
+    processEvent,
+    runRecommendationEngine,
+  } = useGame();
 
   const [earnedBadgeKeys, setEarnedBadgeKeys] = useState<string[]>([]);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isAddingTestApps, setIsAddingTestApps] = useState(false);
   const [devToolsMessage, setDevToolsMessage] = useState<string | null>(null);
 
   useFocusEffect(
@@ -51,6 +62,32 @@ export default function MeScreen() {
       setDevToolsMessage(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
       setIsUnlocking(false);
+    }
+  }
+
+  /**
+   * Dev tools "Add 15 test applications" (docs/08 Step 8): 15 `applied` applications dated
+   * today, then the same "log entry added" follow-up log-entry.tsx does — recompute
+   * log_count missions, award XP for any that just completed, and either way run the
+   * recommendation engine so R1 ("≥ 15 applications, < 10% response rate") fires right away.
+   */
+  async function handleAddTestApplications() {
+    if (!session) return;
+    setDevToolsMessage(null);
+    setIsAddingTestApps(true);
+    try {
+      await createTestApplications(session.user.id, 15);
+      const completedMissions = await recomputeLogCountMissions();
+      if (completedMissions.length > 0) {
+        await processEvent(completedMissions.map((mission) => ({ kind: 'mission' as const, mission })));
+      } else {
+        await runRecommendationEngine();
+      }
+      setDevToolsMessage('Added 15 test applications.');
+    } catch (err) {
+      setDevToolsMessage(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setIsAddingTestApps(false);
     }
   }
 
@@ -108,6 +145,12 @@ export default function MeScreen() {
               past Stage 1 without playing through it.
             </Text>
             <Button label="Unlock all stages" variant="secondary" onPress={handleUnlockAllStages} loading={isUnlocking} />
+            <Button
+              label="Add 15 test applications"
+              variant="secondary"
+              onPress={handleAddTestApplications}
+              loading={isAddingTestApps}
+            />
             {devToolsMessage ? <Text style={styles.devToolsMessage}>{devToolsMessage}</Text> : null}
           </Card>
         ) : null}

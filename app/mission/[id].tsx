@@ -187,6 +187,10 @@ export default function MissionDetailScreen() {
 
         <Text style={styles.description}>{mission.description}</Text>
 
+        {mission.source === 'recommended' && mission.reason ? (
+          <Text style={styles.reason}>💡 {mission.reason}</Text>
+        ) : null}
+
         {displayTip ? (
           <View style={styles.tipBox}>
             <Text style={styles.tipLabel}>Tip</Text>
@@ -310,6 +314,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSizes.md,
     lineHeight: 22,
+  },
+  reason: {
+    color: colors.accentSoft,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
   },
   tipBox: {
     backgroundColor: colors.accentWash,

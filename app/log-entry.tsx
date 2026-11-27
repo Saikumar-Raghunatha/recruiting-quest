@@ -59,7 +59,7 @@ export default function LogEntryScreen() {
   const { kind, id } = useLocalSearchParams<{ kind: LogEntryKind; id?: string }>();
   const router = useRouter();
   const { session } = useAuth();
-  const { recomputeLogCountMissions, processEvent } = useGame();
+  const { recomputeLogCountMissions, processEvent, runRecommendationEngine } = useGame();
 
   const isEditing = Boolean(id);
 
@@ -187,7 +187,10 @@ export default function LogEntryScreen() {
         if (missionSources.length > 0) {
           return processEvent(missionSources);
         }
-        return undefined;
+        // An edit or delete with no mission auto-completed: processEvent never runs, so
+        // the recommendation engine (docs/04 §5's "any log entry added, edited or
+        // deleted" trigger) needs its own direct call here.
+        return runRecommendationEngine();
       })
       .catch((err) => {
         if (__DEV__) console.error('[log-entry] recompute/processEvent failed after save:', err);

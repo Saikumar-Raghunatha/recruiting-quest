@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 7 – Approvals + Realtime + feed
-- **Next step:** Step 8 – Mission engine + recommendations
-- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (54 tests), `npx expo-doctor` 20/20. **You must still have (re-)run `supabase/schema.sql`** (from the "Fix: create squad via RPC" step) for Onboarding/Squad setup/Journey to work at all — Step 7 made no schema changes (confirmation_requests/activity_feed Realtime was already turned on in Step 2's schema.sql). Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
+- **Last completed step:** Step 8 – Mission engine + recommendations
+- **Next step:** Step 9 – AI provider + settings toggle + fallback
+- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (63 tests), `npx expo-doctor` 20/20. **You must still have (re-)run `supabase/schema.sql`** (from the "Fix: create squad via RPC" step) for Onboarding/Squad setup/Journey to work at all — Step 8 made no schema changes. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
 
 ## Environment
 | Item | Value |
@@ -30,7 +30,7 @@
 | 5 | Log tab, entries, log_count missions | ✅ | `94fda17` |
 | 6 | XP, levels, streaks, badges, reward overlay | ✅ | `aa5c771` |
 | 7 | Approvals + Realtime + feed | ✅ | `a9f6b51` |
-| 8 | Mission engine + recommendations | ⬜ | |
+| 8 | Mission engine + recommendations | ✅ | `PENDING` |
 | 9 | AI provider + toggle + fallback | ⬜ | |
 | 10 | Squad tab + Stats tab | ⬜ | |
 | 11 | Sample history + reset | ⬜ | |
@@ -119,9 +119,37 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 7] The reviewer's "+15 XP, max 3/day" cap (docs/05 §2) reuses a new generic `xpRepo.countTodayXpEventsWithReason(userId, reason, today)` rather than a dedicated review-specific query — it's the same "how many of today's xp_events match X" shape `sumTodayPerEntryXp` already has, just counting rows instead of summing `amount`, so one small generic helper covers both the per-entry XP cap and this one.
 - [Step 7] Mission detail always renders the optional link field for `evidenceType: 'approval'`, even for templates with no `ALLOWED_LINK_SITES` entry (e.g. `S4_MOCK_INTERVIEW`) — `game/links.ts`'s `validateLink` already treats "no entry" as "only check https://", so leaving a link blank or pasting any `https://` link both work with no special-casing in the screen.
 - [Step 7] `missionsRepo.getMissionById(id)` — removed in Step 5 as dead code once `GameContext` stopped needing a by-id lookup — is back, because the approval flow is the first place a user's phone needs a *squadmate's* mission (the reviewer looking up the requester's mission title). RLS already allows this (same squad); it just hadn't been needed since Step 4.
+- [Step 8] `src/game/engine.ts`'s `ExistingMission` type is a small local shape (`templateKey`, `status`, `completedAt`) instead of importing `UserMission` from `missionsRepo.ts` — same reasoning Step 5 used for `game/stats.ts`'s own local `StatsProfile`/`StatsApplicationRow` types (`docs/07` §3 keeps `game/` from depending on `repo/`). A real `UserMission` has strictly more fields than this, so `GameContext` passes its `UserMission[]` straight into `recommend()` with no conversion — TypeScript's structural typing accepts it.
+- [Step 8] `GameContext.runRecommendationEngine()` re-fetches the profile, missions and all three log tables itself on every call, rather than trusting the context's own `profile`/`missions` state — it's called from inside `processEvent` (whose own `profile`/`missions` closures can be one event stale) and from a fire-and-forget path in `app/log-entry.tsx`, so trusting component state risked recommending off of numbers that don't reflect what was just saved. The extra round trip is cheap next to a Postgres call, and this mirrors `SquadContext`'s precedent (Step 7) of not trusting another context's state either.
+- [Step 8] A second, independent `AppState` "app came to the foreground" listener was added inside `GameContext`, alongside `SquadContext`'s existing one (Step 7) — not merged into one shared listener, since the two contexts are deliberately independent of each other (Step 7's decision) and each only needs to re-run its own trigger (`SquadContext` refetches squad data; `GameContext` re-runs the recommendation engine).
+- [Step 8] The "Recommended for you" section (Journey) and Mission detail's reason line show a recommended mission whenever its status isn't `completed` — including `pending_approval` (e.g. `REC_GET_REFERRALS` waiting on a squadmate's review) — not only `available`. `docs/03` #6 just says "shown only when the engine has suggestions"; hiding an awaiting-approval recommendation would make it disappear from the user's view entirely until approved or rejected, which seemed like the wrong read of "suggestions" the user is actively working on.
+- [Step 8] Dev tools' **Add 15 test applications** does the same follow-up a real logged application does (`recomputeLogCountMissions` → `processEvent` if something completed, else `runRecommendationEngine()` directly) rather than only inserting rows — the Step 8 acceptance criteria expects tapping it to make `REC_REWORK_RESUME`/`REC_GET_REFERRALS` show up immediately, which needs the engine to actually run, not just the rows to exist.
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 8 – Mission engine + recommendations (2026-11-27)
+**Status:** ✅
+**What was built:**
+- `src/game/engine.ts` (new): `recommend(stats, existing, now)` — docs/04 §4's R1–R5 rules in priority order, `weeklyPace(weeklyHours)` (`max(3, round(hours/2))`), reason strings copied verbatim from docs/04 §4 with the numbers filled in, and all three guard rails (no duplicate uncompleted template; 7-day cooldown after completion; cap of 3 uncompleted recommended missions at once, higher-priority rules filling the cap first). Pure — no Supabase, no React, and no import of `missionsRepo`'s `UserMission` (see Decisions for why).
+- `__tests__/engine.test.ts` (new): docs/04 §8's T1–T9, 9 new tests (T10/T11 are AI-reply parsing cases — Step 9's `ai/parse.ts`, not this file).
+- `src/repo/missionsRepo.ts`: added `createRecommendedMissions(userId, recommendations)` — saves the engine's output as `user_missions` rows (`source: 'recommended'`, `status: 'available'`, `reason` filled in, title/description/evidence shape copied from the catalog template).
+- `src/repo/logsRepo.ts`: added `createTestApplications(userId, count)` for the new Dev tools button — one batched insert of `count` `applied` applications dated today.
+- `src/context/GameContext.tsx`: added `runRecommendationEngine()` — the mission-engine trigger (docs/04 §5): fetches a fresh profile/missions/applications/coffee chats/interviews, builds `UserStats` (`game/stats.ts`), calls `recommend()`, and saves any results. Wired to all four trigger points docs/04 §5 asks for this step: the Step 6 hook inside `processEvent` (covers "any mission completed" and "any log entry added" via its existing XP sources), a direct call from `app/log-entry.tsx` for edits/deletes that don't go through `processEvent`, a new `AppState` "foreground" listener (alongside `SquadContext`'s own, independent one), and the new Dev tools button. (Onboarding and "Load sample history" are the other two docs/04 §5 triggers — out of scope: onboarding already existed before this step and wasn't touched, and sample history is Step 11's job.)
+- `app/log-entry.tsx`: `recomputeAndProcessXp`'s no-XP-source branch (a plain edit or delete) now calls `runRecommendationEngine()` directly, since `processEvent` never runs for it.
+- `app/(tabs)/journey.tsx`: new "Recommended for you" section above the stage islands — a `Card` per non-completed recommended mission with its title and reason line, tap → Mission detail.
+- `app/mission/[id].tsx`: shows a recommended mission's reason line (💡) under the description.
+- `app/(tabs)/me.tsx`: Dev tools gained **Add 15 test applications** — inserts the rows, then the same completion/engine follow-up a real log entry gets (see Decisions).
+**Files added/changed:** `src/game/engine.ts` (new), `__tests__/engine.test.ts` (new), `src/repo/missionsRepo.ts`, `src/repo/logsRepo.ts`, `src/context/GameContext.tsx`, `app/log-entry.tsx`, `app/(tabs)/journey.tsx`, `app/mission/[id].tsx`, `app/(tabs)/me.tsx`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** none — `user_missions.reason`/`source`/`status` already existed (docs/02 §4.3, Step 2's schema.sql).
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` ✅ 63/63 passed (54 + 9 new engine tests) · `npx expo-doctor` ✅ 20/20 checks passed.
+**How the user verifies on the phone:**
+1. Me tab → Dev tools → **Add 15 test applications** → go to Journey → a new "Recommended for you" section appears above Stage 1, showing "Rework your résumé" and "Get 2 referrals" (R1: 15 applications, 0% response rate), each with a reason line like "Response rate 0% from 15 applications – below 10%." (Depending on existing coffee-chat count, "Networking sprint: 2 more coffee chats" may also appear — R3 fires independently and the cap is 3.)
+2. Tap one of those cards → Mission detail opens and shows the same reason line (💡) under the description.
+3. Edit or delete a logged application's status (e.g. mark it `responded`) → background the app and reopen it (or just revisit Journey) → the recommendations update to match the new numbers within one engine run.
+4. `npm test` passes (63 tests, including the new T1–T9 engine cases).
+**Next step:** Step 9 – AI provider + settings toggle + fallback
 
 ### Fix – review checklist wording + modal title overlap (2026-11-27)
 **Status:** ✅
