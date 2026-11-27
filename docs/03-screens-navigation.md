@@ -1,0 +1,237 @@
+# 03 – Screens and Navigation: Recruiting Quest
+
+Status: DRAFT for review (Round 1, topic 3 of 8)
+
+---
+
+## 1. Terms used in this document
+
+- **Screen:** one full page of the app.
+- **Tab bar:** the row of icons at the bottom of the phone. Tapping one switches to that main area, like Instagram's bottom bar.
+- **Stack navigation:** a screen slides in on top of the current one, with a back arrow (‹) to return.
+- **Modal:** a screen that slides up from the bottom for a short task (like "Add application") and is closed with ✕ or Save.
+- **Overlay / toast:** a small pop-up drawn on top of whatever screen you're on, such as a "+50 XP" celebration or an approval banner. It isn't a separate screen.
+- **Route:** the internal address of a screen. With Expo Router, each route is a file in the `app/` folder.
+- **Empty state:** what a screen shows when there's no data yet, for example "No applications yet. Tap + to log your first one."
+
+---
+
+## 2. Screen map (14 screens + 2 overlays)
+
+| # | Screen | Type | Group |
+|---|---|---|---|
+| 1 | Welcome | screen | Auth |
+| 2 | Sign up | screen | Auth |
+| 3 | Log in | screen | Auth |
+| 4 | Onboarding | screen | Setup |
+| 5 | Squad setup (create / join) | screen | Setup |
+| 6 | Journey | **tab** | Main |
+| 7 | Log | **tab** | Main |
+| 8 | Squad | **tab** | Main |
+| 9 | Stats | **tab** | Main |
+| 10 | Me | **tab** | Main |
+| 11 | Mission detail | stack | Main |
+| 12 | Add / edit log entry (application, coffee chat, interview) | modal | Main |
+| 13 | Review approval request | modal | Main |
+| 14 | Settings | stack (from Me) | Main |
+| O1 | Reward overlay (XP, level-up, badge) | overlay | Global |
+| O2 | Approval banner ("Sai asks you to confirm…") | overlay | Global |
+
+---
+
+## 3. Navigation diagram
+
+```mermaid
+flowchart TD
+  Start([App opens]) --> Q1{Logged in?}
+  Q1 -- No --> Welcome --> SignUp & LogIn
+  SignUp --> Onboarding
+  LogIn --> Q2
+  Q1 -- Yes --> Q2{Profile filled in?}
+  Q2 -- No --> Onboarding
+  Q2 -- Yes --> Q3{In a squad?}
+  Onboarding --> Q3
+  Q3 -- No --> SquadSetup[Squad setup]
+  Q3 -- Yes --> Tabs
+  SquadSetup --> Tabs
+
+  subgraph Tabs["Bottom tab bar"]
+    Journey
+    Log
+    Squad
+    Stats
+    Me
+  end
+
+  Journey --> MissionDetail[Mission detail]
+  MissionDetail --> AddLog[Add log entry modal]
+  Log --> AddLog
+  Squad --> Review[Review approval modal]
+  Banner([Approval banner — any screen]) --> Review
+  Me --> Settings
+```
+
+**Launch rule (the "gate"):** every time the app opens, it checks three questions in order: logged in? → profile filled in? → in a squad? It sends the user to the first step that isn't done. That way a half-finished sign-up never gets stuck.
+
+---
+
+## 4. Screens in detail
+
+### Auth group (not logged in)
+
+**1. Welcome**
+- Contents: app logo and name, tagline ("Recruiting, but it's a quest"), and two buttons: **Create account** and **Log in**.
+- Goes to: Sign up, Log in.
+
+**2. Sign up**
+- Contents: email, password (min 6 characters), **Create account** button, and a link: "Have an account? Log in".
+- Errors shown inline: email already used, password too short, no internet.
+- On success, goes to Onboarding.
+
+**3. Log in**
+- Contents: email, password, **Log in** button.
+- On success, the launch gate decides where to go.
+
+### Setup group
+
+**4. Onboarding** (one scrollable screen, so the demo stays fast)
+- Fields:
+  - Display name
+  - Target role (chips: Data Analyst · Data Scientist · Product Analyst · Other)
+  - Target date (date picker)
+  - Hours per week (stepper, 1–40, default 8)
+- Button: **Start my quest**. This saves the profile and creates the starting missions (Stage 1 available, Stages 2–5 locked).
+- Goes to: Squad setup.
+
+**5. Squad setup**
+- Two cards:
+  - **Create a squad:** squad name, then **Create**. The screen then shows the big invite code (e.g. `K7QX2M`) with a **Copy** button and a "Continue" button.
+  - **Join a squad:** a 6-character code box, then **Join**. Errors: "Code not found", "Squad is full (4/4)".
+- Goes to: Journey tab.
+
+### Main tabs
+
+**6. Journey** (home tab)
+- **Header** (also shown on every tab): avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
+- **"Recommended for you"** section, shown only when the engine has suggestions:
+  - Cards with the mission title, a ✨ tag if the wording came from AI, and the reason line (e.g. "Your response rate is 6%, below 10%").
+- **Journey path:** 5 stage "islands" stacked vertically (Foundation → Network → Apply → Interview → Offer).
+  - Each stage shows its missions as nodes: 🔒 locked (grey), ● available (burnt orange, pulsing), ⏳ waiting for approval (amber), ✅ completed (filled).
+  - A stage unlocks when all base missions of the previous stage are done.
+- Tap a mission to open Mission detail.
+
+**7. Log** (quick-add tab)
+- Segmented control at the top: **Applications | Coffee chats | Interviews**.
+- A list of entries, newest first. Each application row shows company, role, date and a status chip.
+- Tapping an application opens the edit modal. That's where you change its status (applied → responded → interviewing → offer/rejected). **This matters:** response rate and the recommendation rules depend on statuses being updated.
+- Floating **+** button opens the Add log entry modal for the current segment.
+- Empty state: "No applications yet. Tap + to log your first one."
+
+**8. Squad**
+- **Squad card:** name, invite code (tap to copy), members count (e.g. 2/4).
+- **Weekly raid:** "Squad goal: 40 applications this week", a progress bar (e.g. 23/40), and days left.
+- **Members list:** avatar, name, level, applications this week, 🔥 streak.
+- **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.
+- **Activity feed:** live list, newest first, e.g. "Priya approved Sai's résumé feedback ✅ · 2m ago". New items slide in automatically through Realtime.
+
+**9. Stats** (dashboard)
+- Stat tiles (2×3 grid): Applications sent · Response rate % · Interviews · Coffee chats · Missions completed · Total XP.
+- "This week" row: applications this week vs last week (↑ or ↓ arrow).
+- Should item: a simple XP-over-time line chart (last 4 weeks).
+- These are also the "metrics we can show" for the course deliverable.
+
+**10. Me** (profile)
+- Avatar, name, target role, target date, and a countdown ("47 days to target").
+- Level and XP and best streaks.
+- **Badges grid:** earned badges in color, unearned in grey with "?" names hidden.
+- **Settings** button (gear icon).
+
+### Main stack / modal screens
+
+**11. Mission detail** (stack, opened from Journey)
+- Title (AI version if available and AI is on), stage, difficulty stars, XP reward (e.g. "+100 XP").
+- Description, plus an AI tip box (✨) or a built-in tip when AI is off.
+- If recommended, it shows the reason line.
+- **Evidence section, which changes by type:**
+  - **link:** a URL text box and a **Submit** button. The link must start with `https://` **and match the mission's allowed sites** (topic 5, section 6.4). A LinkedIn mission only accepts linkedin.com, and a résumé only accepts Google Drive/Docs, OneDrive or Dropbox.
+  - **log_count:** a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
+  - **approval:** an optional link box (e.g. the résumé link) and an **Ask squad to confirm** button. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". If no human squadmate exists yet, the button is disabled with "Invite a squadmate first".
+- When a mission completes, the Reward overlay appears.
+
+**12. Add / edit log entry** (modal)
+- **Application:** company, role, job link (optional), date (default today), status (default "applied").
+- **Coffee chat:** person name, company, date, notes (optional).
+- **Interview:** company, linked application (optional dropdown), date, round, outcome.
+- Buttons: **Save** and ✕ to close. Edit mode also has **Delete**.
+- After saving: the app re-checks log_count missions, badges and recommendations, and the Reward overlay appears if anything was earned.
+
+**13. Review approval request** (modal, opened from the banner or the Squad tab)
+- Shows "Sai asks you to confirm", the mission name and when it was asked.
+- **Open link** button if a link was attached.
+- **Checklist** for this mission (from the catalog), e.g. "☐ I opened the résumé link ☐ I gave at least 3 specific edits".
+- **Comment box (required, ≥ 10 characters).**
+- Two big buttons: **Approve ✅**, enabled only when every checklist item is ticked and a comment is written, and **Reject ✕**, which needs only the comment.
+- Only the **assigned reviewer** can open this. Other squadmates see the request read-only ("Waiting for Priya").
+- Should item: on an approved request, other squadmates see **Challenge ⚠**, which takes a comment and marks the approval as challenged in the feed.
+
+**14. Settings** (stack, from Me)
+- **AI personalization:** an on/off toggle (the live demo switch), plus a status line: "Provider: Gemini · ✓ key found" or "No key – using built-in missions".
+- **Load sample history:** fills your account with about 4 weeks of past applications, chats and XP (spec in topic 6). It asks for confirmation first.
+- **Reset my progress:** deletes your missions, logs, XP and badges, and keeps your account and squad. It asks for confirmation first.
+- **Leave squad**
+- **Log out**
+- App version.
+
+### Global overlays
+
+**O1. Reward overlay**
+- A short celebration (about 2 seconds, tap to dismiss): "+100 XP", then "LEVEL UP! Lv 4" if it applies, then the badge card if one was earned.
+- Burnt orange glow and a simple scale/fade animation using React Native's built-in animation tools, so no extra library is needed.
+
+**O2. Approval banner**
+- Slides down from the top on **any** screen when a squadmate's request arrives through Realtime: "Sai asks you to confirm: Résumé feedback · Review".
+- Tap it to open Review approval. It disappears after 6 seconds, and the request still waits on the Squad tab.
+- The requester gets a similar banner when the answer arrives: "Priya approved your résumé feedback ✅".
+
+---
+
+## 5. Two-phone demo path (how the screens connect live)
+
+| Time | Phone A (Sai) | Phone B (teammate) |
+|---|---|---|
+| 0:00 | Welcome → Sign up → Onboarding → Create squad → shows code | — |
+| 1:00 | Journey (Stage 1 available) | Sign up → Onboarding → Join squad with code |
+| 1:45 | Squad tab: sees teammate joined (feed item appears live) | Journey |
+| 2:15 | Mission "Get résumé feedback" → paste link → Ask squad to confirm | **Banner appears** → Review → comment → Approve |
+| 2:45 | **Banner + Reward overlay**: +XP, badge | Squad feed shows the approval |
+| 3:15 | Settings → Load sample history → Journey shows "Recommended: Rework your résumé" with the reason | — |
+| 3:45 | Settings → AI off → recommendation text switches to the built-in version (shows the fallback) | — |
+| 4:15 | Stats tab: response rate, applications per week, streaks | — |
+
+---
+
+## 6. Route list (for Expo Router)
+
+The folder layout is covered fully in topic 7. This is just the screen addresses.
+
+```
+app/
+  _layout.tsx               ← root: providers + launch gate + global overlays
+  (auth)/welcome.tsx
+  (auth)/sign-up.tsx
+  (auth)/log-in.tsx
+  (setup)/onboarding.tsx
+  (setup)/squad-setup.tsx
+  (tabs)/_layout.tsx        ← bottom tab bar
+  (tabs)/journey.tsx
+  (tabs)/log.tsx
+  (tabs)/squad.tsx
+  (tabs)/stats.tsx
+  (tabs)/me.tsx
+  mission/[id].tsx          ← stack
+  log-entry.tsx             ← modal (params: kind, id?)
+  review/[requestId].tsx    ← modal
+  settings.tsx              ← stack
+```
+
+Folder names in parentheses, like `(tabs)`, are **groups**: they organize files without changing the address. `[id]` means the screen receives an ID, so `mission/abc123` opens mission abc123.

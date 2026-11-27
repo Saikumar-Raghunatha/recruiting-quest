@@ -1,0 +1,152 @@
+# 08 – Phased Build Plan: Recruiting Quest
+
+Status: DRAFT for review (Round 1, topic 8 of 8)
+
+---
+
+## 1. How to use this plan
+
+- Build **one step at a time**. Each step ends with **acceptance criteria**: checks *you* do on the iPhone (and the second phone where noted). Don't start the next step until every check passes.
+- After each step the coding agent must:
+  1. run `npx tsc --noEmit` and `npm test` (once tests exist) with **zero errors**
+  2. update `PROGRESS.md`
+  3. make a Git commit, e.g. `git commit -m "Step 4: journey map + link missions"`
+- **Time:** about 9 hours in total if every step works first time, which is over the 8-hour target. The **cut line** (section 4) tells you what to drop if you fall behind.
+- Step 0 is done **by you**, not the agent, because it needs accounts and passwords.
+
+---
+
+## 2. The steps
+
+### Step 0 – Accounts and setup (you, ~25 min)
+1. Create an empty **GitHub repo** `recruiting-quest`, then clone it to your Mac.
+2. **Supabase:** create a free project and note the **Project URL** and **publishable key** (Settings → API). Turn **off** "Confirm email" (Authentication → Sign In / Providers → Email).
+3. **Gemini key:** sign in at Google AI Studio → Get API key → create a key.
+4. Install **Expo Go** on both phones from the App Store / Play Store. Open it and note the **SDK version** it supports.
+5. Put the three values into `.env` (after Step 1 creates `.env.example`).
+
+✅ Accept: you have the repo URL, Supabase URL + key, Gemini key, and the Expo Go SDK number written down.
+
+### Step 1 – Project scaffold, theme, navigation shell (~30 min)
+The agent creates the Expo TypeScript app with Expo Router at **the SDK version Expo Go supports on your iPhone**. It also sets up the folder structure (topic 7), theme, all route files as placeholder screens, the bottom tab bar (5 tabs with icons), `.env.example`, `.gitignore`, AGENTS.md/CLAUDE.md/PROGRESS.md, and the docs folder.
+
+✅ Accept:
+- `npx expo start` → scan QR → app opens on the iPhone with **no red error screen**.
+- You can tap through all 5 tabs. The burnt orange accent shows on the active tab.
+- `npx expo-doctor` reports no version problems.
+- `.env` is **not** in the Git commit.
+
+### Step 2 – Database, Supabase client, sign-up/login, launch gate (~45 min)
+The agent writes `supabase/schema.sql` (all tables from topic 2, RLS, `join_squad()`, realtime on `confirmation_requests`, `activity_feed`, `applications`, `profiles`, and the comment check). **You** paste it into the Supabase SQL editor and run it. The agent then builds `lib/supabase.ts`, AuthContext, and the Welcome, Sign up and Log in screens, plus the launch gate (logged in? → profile? → squad?).
+
+✅ Accept:
+- The SQL runs with no errors, and the tables appear in the Supabase Table Editor.
+- Sign up on the iPhone → the new user appears under Supabase → Authentication.
+- Close and reopen the app → you're still logged in, and it lands on Onboarding (a placeholder is fine).
+- Log out → back to Welcome. A wrong password shows a friendly error.
+
+### Step 3 – Onboarding + squad create/join (~40 min)
+Build the Onboarding form (topic 3, #4), saving the profile, creating base missions, and the Squad setup screen (create with invite code + copy; join by code with errors).
+
+✅ Accept (**two phones**):
+- Phone A: onboarding → create squad → a 6-character code shows → tap Copy works.
+- Phone B: new account → onboarding → join with that code → lands on Journey.
+- A wrong code shows "Code not found". Supabase shows both profiles with the same `squad_id`.
+
+### Step 4 – Catalog, Journey map, Mission detail with link evidence (~50 min)
+Build `game/catalog.ts` (all templates, checklists, allowed sites, badges, levels), `game/links.ts` + tests, the Journey screen (stage islands, mission nodes, status colors), and the Mission detail screen with **link** evidence and stage unlocking. Also add a **Dev tools** section on the Me tab, shown only when `EXPO_PUBLIC_DEV_TOOLS=true`, with an **Unlock all stages** button. Approval missions can't be completed until Step 7, so this is how later steps get tested. Set it to `false` before the demo.
+
+✅ Accept:
+- Stage 1 shows 3 missions available; Stages 2–5 show locked.
+- "Update your LinkedIn": `https://google.com` → error; `https://www.linkedin.com/in/test` → mission turns ✅.
+- `npm test` passes (link tests).
+
+### Step 5 – Log tab, add/edit entries, log_count missions (~45 min)
+Build the Log tab (3 segments, lists, empty states, + button), the Add/edit modal (application, coffee chat, interview, including status changes and delete), `game/stats.ts`, and auto-completion of log_count missions.
+
+✅ Accept:
+- Tap Dev tools → Unlock all stages, then add 3 coffee chats → "Log 3 coffee chats" completes on its own.
+- Edit an application's status to "responded" → it shows in the list.
+- Delete works. Empty states show on a fresh account.
+
+### Step 6 – Gamification: XP, levels, streaks, badges, reward overlay (~50 min)
+Build `game/xp.ts`, `streaks.ts`, `badges.ts`, `raid.ts` + their unit tests, `processEvent()` (topic 5, section 8), HeaderBar (level, XP bar, streaks), RewardOverlay with haptics, and the Me tab (badges grid).
+
+✅ Accept:
+- Completing a mission → "+30 XP" overlay → the header XP bar moves.
+- The first application → 📨 badge appears in the overlay and on the Me tab.
+- The daily streak shows 🔥 1 after the first activity today.
+- `npm test` passes (XP, level, streak, badge, raid tests).
+
+### Step 7 – Approvals + Realtime + feed (the two-phone moment) (~60 min)
+Build `game/reviewer.ts` + tests, `approvalsRepo`, SquadContext with Realtime subscriptions, the ApprovalBanner, the Review modal (checklist + required comment), the approval states on Mission detail, the activity feed on the Squad tab, and review XP.
+
+✅ Accept (**two phones**):
+- Phone A: "Get résumé feedback" → paste a Drive link → Ask squad → shows "Waiting for <B's name>".
+- Phone B: **the banner appears within ~2 seconds** → Review → Approve is disabled until all boxes are ticked and a comment is written → Approve.
+- Phone A: the banner + reward overlay appear, and the mission shows "Approved by <B> · comment". Both feeds show the item.
+- Reject path: a new request → Reject with comment → Phone A shows the comment, and the mission is available again.
+- Phone A can't open the review screen for its own request.
+
+### Step 8 – Mission engine + recommendations UI (~40 min)
+Build `game/engine.ts` (R1–R5, guard rails) + all 11 test cases from topic 4, the engine trigger points (topic 4, section 5), and the "Recommended for you" section with reason lines.
+
+✅ Accept:
+- `npm test` passes T1–T9.
+- Add a Dev tools button **Add 15 test applications** (status `applied`). Tap it → "Rework your résumé" + "Get 2 referrals" appear with the reason line.
+
+### Step 9 – AI provider + settings toggle + fallback (~40 min)
+Build `ai/types.ts`, `openaiCompatible.ts`, `noAI.ts`, `parse.ts` + tests (T10, T11), `index.ts`, the personalization call after the engine creates missions, the ✨ tag, and the Settings screen (AI toggle, provider status, log out).
+
+✅ Accept:
+- With the Gemini key → new recommendations switch to ✨ AI wording within a few seconds.
+- AI toggle off → the text instantly switches to the built-in version; back on → AI text returns.
+- Remove the key from `.env` and restart → Settings says "No key – using built-in missions", and nothing breaks.
+- `npm test` passes.
+
+### Step 10 – Squad tab (raid, members) + Stats tab (~40 min)
+Build the squad card with the invite code, the weekly raid progress bar, the members list with this week's applications and streaks, the pending reviews list, and the Stats tab tiles + "this week vs last week".
+
+✅ Accept (**two phones**):
+- Log an application on Phone B → Phone A's raid bar goes up without refreshing.
+- The Stats numbers match what you logged (check response rate by hand once).
+
+### Step 11 – Sample history + reset (~40 min)
+Build `game/sampleData.ts` (variants A/B, relative dates, XP replay), `recomputeProfile()`, and the Load sample history and Reset buttons in Settings.
+
+✅ Accept (**two phones**):
+- Phone A (creator) loads → Stage 4, Lv ~4, 🔥 3, 📅 4, 4 badges, recommendations: Rework résumé, Get referrals, Application push.
+- Phone B (joiner) loads → recommendations: Practice behavioral, Case mock, (Application push).
+- Reset on Phone A → back to Stage 1, 0 XP, and still in the squad.
+
+### Step 12 – Polish + demo rehearsal (~30 min)
+Loading spinners, friendly error toasts, app name and icon color in `app.json`, and a README with run instructions. Then run the full demo script (topic 3, section 5) twice on both phones and fix anything that breaks.
+
+✅ Accept: the full 4-minute two-phone demo runs twice in a row with no crash and no red screen. `EXPO_PUBLIC_DEV_TOOLS=false`, and the Dev tools section is gone.
+
+---
+
+## 3. Time summary
+
+| Steps | What | Time |
+|---|---|---|
+| 0 | Accounts (you) | 0:25 |
+| 1–3 | Shell, auth, squads | 1:55 |
+| 4–6 | Journey, logs, gamification | 2:25 |
+| 7 | Approvals + Realtime | 1:00 |
+| 8–9 | Engine + AI | 1:20 |
+| 10–11 | Squad/Stats + sample data | 1:20 |
+| 12 | Polish + rehearsal | 0:30 |
+| **Total** | | **≈ 8:55** |
+
+---
+
+## 4. Cut line (if you're behind)
+
+Check the clock after Step 7. If more than 5h30m have passed:
+1. **Step 10:** build Stats tiles only (skip "this week vs last week") and the members list without streaks. Saves ~15 min.
+2. **Step 9:** skip the provider status line in Settings; just the toggle. Saves ~10 min.
+3. **Step 11:** build **Variant A only**, and Phone B shows its own live data. Saves ~15 min.
+4. **Never cut:** Steps 2, 3, 7 and 12. The two-phone approval and a rehearsed demo are what get graded.
+
+Should items (photo evidence, challenge, XP chart, bots) start only after Step 12 passes.

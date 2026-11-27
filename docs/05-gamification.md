@@ -1,0 +1,202 @@
+# 05 – Gamification Rules and Review Integrity: Recruiting Quest
+
+Status: DRAFT for review (Round 1, topic 5 of 8)
+
+---
+
+## 1. Terms used in this document
+
+- **XP (experience points):** points earned for doing things. They add up to your **level**.
+- **Streak:** how many days (or weeks) in a row you've been active. Missing one resets it.
+- **Badge:** a one-time achievement, e.g. "10 Apps Club".
+- **Raid:** the squad's shared weekly goal, e.g. 40 applications together.
+- **Verification strength:** how hard it is to fake a mission. The harder to fake, the more XP it's worth.
+- **Rubric / checklist:** the specific things a reviewer must confirm before approving.
+
+---
+
+## 2. XP values, weighted by verification strength
+
+The guiding rule: **XP follows proof, not effort claims.** A mission that anyone could fake by pasting a link earns little. A mission proven by an outside party (a company's interview invite or offer, which a squadmate has seen) earns the most.
+
+| Tier | Verification | Missions | XP |
+|---|---|---|---|
+| **T1 Self + format check** | App checks the link format and site | S1_UPLOAD_RESUME, S1_UPDATE_LINKEDIN | **30** each |
+| **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
+| **T3 Peer-verified effort** | Squadmate approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
+| **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S4_REAL_INTERVIEW **250** · S5_LOG_OUTCOME **500** | as listed |
+
+T3 (peer-verified) earns less than T2 count missions on purpose. A friend approving your effort is the easiest thing to inflate, while T4 needs something from outside the squad.
+
+**Honest limitation (say this in the presentation):** T4 is still checked by a squadmate looking at an email on your phone. It's stronger than a checkbox, but it isn't real external verification. The Future items (AI screenshot check, cross-squad review) are how a real product would close that gap.
+
+### Small per-action XP
+
+| Action | XP | Limit |
+|---|---|---|
+| Log an application | 5 | per-entry XP capped at **60 per day** in total (stops spam-logging) |
+| Log a coffee chat | 10 | same cap |
+| Log an interview | 10 | same cap |
+| Review a request (approve **or** reject) | 15 | max 3 rewarded reviews per day. The same XP either way, so approving isn't rewarded over rejecting. |
+| Squad raid completed (each member) | 100 | once per squad per week |
+| Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
+| Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
+
+Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum.
+
+---
+
+## 3. Levels
+
+| Level | Title | Total XP needed |
+|---|---|---|
+| 1 | Rookie | 0 |
+| 2 | Explorer | 100 |
+| 3 | Connector | 250 |
+| 4 | Applicant | 450 |
+| 5 | Contender | 700 |
+| 6 | Interviewer | 1,000 |
+| 7 | Finalist | 1,400 |
+| 8 | Closer | 1,900 |
+| 9 | Offer Hunter | 2,500 |
+| 10 | Legend | 3,200 |
+
+- The header bar shows progress inside the current level, e.g. "Lv 3 Connector · 120 / 200 XP to Lv 4".
+- Levelling up shows the "LEVEL UP!" reward overlay and writes a `level_up` item to the squad feed.
+- Sizing check: finishing Stages 1–3 with normal logging earns about 450–550 XP (Level 4). Sample history puts the demo user at about Level 4–5, with room to level up live.
+
+---
+
+## 4. Streaks
+
+**Definitions** (all dates use the phone's local calendar day):
+- An **active day** is a day with at least one `xp_events` row for the user.
+- An **active week** is a Monday–Sunday week with at least one active day.
+
+**Update rule** (runs every time an XP event is saved). It uses `profiles.last_active_date`:
+
+| last_active_date is… | daily_streak | weekly_streak |
+|---|---|---|
+| today | no change | no change |
+| yesterday | +1 | no change if same week; +1 if yesterday was last week (i.e. today is Monday) |
+| earlier this week | reset to 1 | no change |
+| in last week (not yesterday) | reset to 1 | +1 |
+| older than last week, or empty | reset to 1 | reset to 1 |
+
+After updating, set `last_active_date = today`, update `best_*` if beaten, and award milestone XP (section 2) if a milestone was just reached.
+
+**Display rule:** if `last_active_date` is before yesterday, show the daily streak as **0** (it's broken, even though the database won't update until the next activity). Apply the same rule to the weekly streak when `last_active_date` is before last week.
+
+**Recompute function:** `recomputeProfile(userId)` rebuilds `xp_total`, `level` and both streaks from scratch using all `xp_events`. It's used after "Load sample history" and "Reset", so those never leave numbers out of sync.
+
+---
+
+## 5. Badges
+
+Checked after every XP event by a pure function: `newBadges(stats, profile, alreadyEarned) → badgeKey[]`.
+
+| Key | Name | Icon | Earned when |
+|---|---|---|---|
+| FIRST_APPLICATION | First Application | 📨 | ≥ 1 application logged |
+| NETWORKER | Networker | ☕ | ≥ 3 coffee chats logged |
+| TEN_APPS_CLUB | 10 Apps Club | 🔟 | ≥ 10 applications logged |
+| FIRST_INTERVIEW | Foot in the Door | 🎤 | S4_REAL_INTERVIEW approved |
+| SQUAD_HELPER | Squad Helper | 🤝 | reviewed ≥ 3 requests (approve or reject) |
+| ON_FIRE | On Fire | 🔥 | daily streak ≥ 7 |
+| STEADY | Steady Climber | 📅 | weekly streak ≥ 4 |
+| OFFER_UNLOCKED | Offer Unlocked | 🏆 | S5_LOG_OUTCOME approved |
+
+Earning a badge writes a `user_badges` row and a `badge_earned` feed item, and it shows the badge card in the reward overlay. Badges don't give XP, which keeps the XP table simple.
+
+---
+
+## 6. Review integrity (anti-favoritism)
+
+### 6.1 Reviewer assignment (Must)
+The **app picks the reviewer**, not the person asking. When a request is created:
+1. **Eligible** = squad members who aren't the requester and aren't bots.
+2. If 0 are eligible: the request can't be created ("Invite a squadmate first").
+3. If 1 is eligible: assign them. With 2 phones in the demo, this is always the case. Say so in the presentation: rotation only kicks in with 3+ people.
+4. If more than 1 is eligible:
+   - Remove whoever reviewed this requester's **previous** request (no back-to-back reviews of the same person).
+   - From the rest, pick whoever has the **fewest pending reviews** right now.
+   - Break ties by who has reviewed this requester the **fewest times in total**, then pick at random.
+
+### 6.2 Checklist + required comment (Must)
+Each approval mission has a checklist in the catalog. **Approve** is enabled only when every item is ticked **and** a comment of 10+ characters is written. **Reject** needs only the comment.
+
+| Mission | Checklist items |
+|---|---|
+| S1_RESUME_FEEDBACK | I opened the résumé link · My comment has at least 3 specific edits · The résumé targets the stated role |
+| S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names 1 strength and 1 improvement |
+| S4_REAL_INTERVIEW | I saw the interview invite or calendar email · The company and date match what was logged |
+| S5_LOG_OUTCOME | I saw the offer or final decision email · The company matches what was logged |
+| REC_REWORK_RESUME | I opened the new résumé link · The top bullets now show measurable results |
+| REC_GET_REFERRALS | I saw 2 messages where someone agreed to refer · They are from 2 different people |
+| REC_PRACTICE_BEHAVIORAL | We practiced 3+ behavioral questions · I gave feedback using STAR |
+| REC_PRACTICE_CASE | We ran a full case or product-sense question · I gave feedback on structure |
+
+### 6.3 Transparency (Must)
+- The reviewer's name and comment show on the mission ("Approved by Priya · 'Add metrics to bullet 2'") and in the squad feed.
+
+### 6.4 Link checks (Must, the cheap replacement for an AI pre-check)
+Before a link is accepted, the app checks it starts with `https://` and is on an allowed site:
+
+| Mission | Allowed sites |
+|---|---|
+| S1_UPDATE_LINKEDIN | linkedin.com |
+| Résumé links (S1_UPLOAD_RESUME, S1_RESUME_FEEDBACK, REC_REWORK_RESUME) | drive.google.com, docs.google.com, onedrive.live.com, 1drv.ms, dropbox.com |
+| Job link on an application (optional field) | any `https://` |
+
+If the check fails: "This doesn't look like a LinkedIn link."
+
+### 6.5 Challenge an approval (Should item #2)
+Any squad member other than the requester and the reviewer can tap **Challenge ⚠** on an approved request and must add a comment. The feed shows "⚠ Jordan challenged Sai's mock interview: 'We never did this'". In the MVP, a challenge doesn't remove XP; it only makes the challenge visible.
+
+### 6.6 Future (documented only, not built)
+- **AI pre-check of uploaded evidence:** needs photo upload first. A vision-capable model would answer "Is this a résumé?" or "Does this screenshot show an interview invite?" before a human reviews it. It isn't possible with links, because private Drive or OneDrive files can't be read by the AI.
+- **Mutual-approval pattern detection:** flag pairs who approve each other far more than they reject.
+- **Reviewer reputation score:** reviewers whose approvals are often challenged count for less.
+- **Cross-squad review** for T4 missions (offers, referrals).
+
+---
+
+## 7. Squad raid
+
+- **Target:** `squads.weekly_raid_target`. The default is 10 × `max_size`, which gives 40 for a squad of 4.
+- **Progress:** total applications logged this week by all **human** squad members. Bots count only if the bot Should item is built.
+- When progress first reaches the target in a week, every squad member gets **+100 XP** (reason `RAID_<year>-W<week>`), plus a feed item "🏁 Raid complete!". The app checks whether an `xp_events` row with that reason already exists, so it's never paid twice.
+- The raid resets every Monday automatically, because it only counts this week's applications.
+
+---
+
+## 8. Order of operations (one function: `processEvent`)
+
+Whenever something XP-worthy happens:
+
+1. Write the `xp_events` row(s).
+2. Update `xp_total` and `level`.
+3. Update streaks and award milestone XP if a milestone was reached. Milestone XP goes back through steps 1–2, but streaks aren't re-run.
+4. Check badges.
+5. Check the squad raid.
+6. Write feed items (mission completed, level up, badges, raid).
+7. Show the reward overlay with everything earned at once, e.g. "+60 XP · LEVEL UP Lv 4 · 🎤 badge".
+8. Run the mission engine (topic 4, section 5).
+
+Where it runs: on the phone of the person **receiving** the XP. When an approval arrives through Realtime, the requester's phone runs `processEvent`, and the reviewer's phone runs it separately for the +15 review XP.
+
+---
+
+## 9. Unit tests (the coding agent writes these)
+
+| Area | Test |
+|---|---|
+| Levels | 0 → Lv 1; 99 → Lv 1; 100 → Lv 2; 3,200 → Lv 10; 9,999 → Lv 10 |
+| Daily streak | consecutive days 1→2→3; a skipped day resets to 1; same day twice doesn't change |
+| Weekly streak | Monday after an active Sunday → +1; skipping a whole week → reset to 1 |
+| Display | last active 2 days ago → shows 0 |
+| Cap | 15 applications in one day → per-entry XP = 60, not 75 |
+| Badges | 10th application → TEN_APPS_CLUB once; 11th → no duplicate |
+| Reviewer pick | 1 eligible → them; 3 eligible → excludes the last reviewer of this requester; bots never picked |
+| Link check | `https://www.linkedin.com/in/x` OK for LinkedIn; `https://google.com` rejected; `http://linkedin.com` rejected |
+| Raid | reaching 40 pays +100 once; logging a 41st doesn't pay again |
