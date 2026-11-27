@@ -1,53 +1,79 @@
 // Mission detail (docs/03 #11): title, stage, difficulty stars, XP reward, description,
-// tip, and the evidence section. Only 'link' evidence works this step — 'log_count' and
-// 'approval' show a placeholder until Step 5 and Step 7. No XP is awarded yet (Step 6).
+// tip, and the evidence section. 'link' and 'log_count' work this step — 'approval' shows a
+// placeholder until Step 7. No XP is awarded yet (Step 6).
 
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
+import { useGame } from '@/context/GameContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
-import { completeLinkMission, getMission, type UserMission } from '@/repo/missionsRepo';
+import { type UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
 function difficultyStars(difficulty: number): string {
   return '★'.repeat(difficulty) + '☆'.repeat(3 - difficulty);
 }
 
+const LOG_KIND_LABEL: Record<string, string> = {
+  application: 'application',
+  coffee_chat: 'coffee chat',
+  interview: 'interview',
+  offer: 'offer',
+};
+
 export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const {
+    missions,
+    isLoading: isMissionsLoading,
+    error: missionsError,
+    refreshMissions,
+    completeLinkMission,
+    getLogCountProgress,
+  } = useGame();
 
-  const [mission, setMission] = useState<UserMission | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
 
   const [url, setUrl] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!id) return;
-    let isCurrent = true;
+  const [progress, setProgress] = useState<number | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
-    getMission(id)
-      .then((result) => {
-        if (isCurrent) setMission(result);
+  // Refetch missions every time this screen gains focus — returning from the log-entry
+  // modal (which can auto-complete this mission) is the main reason to.
+  useFocusEffect(
+    useCallback(() => {
+      refreshMissions();
+    }, [refreshMissions]),
+  );
+
+  useEffect(() => {
+    if (!mission || mission.evidenceType !== 'log_count') {
+      setProgress(null);
+      return;
+    }
+
+    let isCurrent = true;
+    getLogCountProgress(mission)
+      .then((count) => {
+        if (isCurrent) setProgress(count);
       })
       .catch((err) => {
-        if (isCurrent) setLoadError(err instanceof Error ? err.message : 'Something went wrong.');
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoading(false);
+        if (isCurrent) setProgressError(err instanceof Error ? err.message : 'Something went wrong.');
       });
 
     return () => {
       isCurrent = false;
     };
-  }, [id]);
+  }, [mission, getLogCountProgress]);
 
   async function handleSubmitLink() {
     if (!mission) return;
@@ -61,8 +87,7 @@ export default function MissionDetailScreen() {
 
     setIsSubmitting(true);
     try {
-      const updated = await completeLinkMission(mission, url.trim());
-      setMission(updated);
+      await completeLinkMission(mission, url.trim());
     } catch (err) {
       setLinkError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -70,7 +95,12 @@ export default function MissionDetailScreen() {
     }
   }
 
-  if (isLoading) {
+  function handleAddLogEntry() {
+    if (!mission?.logKind) return;
+    router.push({ pathname: '/log-entry', params: { kind: mission.logKind } });
+  }
+
+  if (isMissionsLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <ActivityIndicator color={colors.accent} style={styles.spinner} />
@@ -78,10 +108,10 @@ export default function MissionDetailScreen() {
     );
   }
 
-  if (loadError || !mission) {
+  if (missionsError || !mission) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <Text style={styles.error}>{loadError ?? 'Mission not found.'}</Text>
+        <Text style={styles.error}>{missionsError ?? 'Mission not found.'}</Text>
       </SafeAreaView>
     );
   }
@@ -92,6 +122,7 @@ export default function MissionDetailScreen() {
   // ai_title/ai_tip (docs/04 §7); they're always null before then, so this is equivalent.
   const displayTitle = mission.aiTitle ?? mission.title;
   const displayTip = mission.aiTip ?? template?.builtInTip ?? '';
+  const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -138,6 +169,19 @@ export default function MissionDetailScreen() {
                   error={linkError}
                 />
                 <Button label="Submit" onPress={handleSubmitLink} loading={isSubmitting} />
+              </>
+            )
+          ) : mission.evidenceType === 'log_count' ? (
+            mission.status === 'completed' ? (
+              <Text style={styles.completed}>✅ Completed</Text>
+            ) : mission.status === 'locked' ? (
+              <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            ) : (
+              <>
+                <Text style={styles.progress}>
+                  {progressError ? progressError : `${progress ?? '…'} / ${mission.targetCount}`}
+                </Text>
+                <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
               </>
             )
           ) : (
@@ -219,6 +263,11 @@ const styles = StyleSheet.create({
   locked: {
     color: colors.textFaint,
     fontSize: fontSizes.sm,
+  },
+  progress: {
+    color: colors.text,
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.semibold,
   },
   placeholder: {
     color: colors.textMuted,

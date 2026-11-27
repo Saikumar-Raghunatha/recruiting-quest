@@ -1,7 +1,286 @@
-// Log tab: applications, coffee chats and interviews, with a + button.
+// Log tab (docs/03 #7): a segmented control (Applications | Coffee chats | Interviews),
+// newest-first lists with a status chip on applications, empty states, and a floating +
+// button that opens the Add log entry modal for whichever segment is showing.
 
-import { PlaceholderScreen } from '@/components/PlaceholderScreen';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useAuth } from '@/context/AuthContext';
+import {
+  listMyApplications,
+  listMyCoffeeChats,
+  listMyInterviews,
+  type Application,
+  type ApplicationStatus,
+  type CoffeeChat,
+  type Interview,
+  type InterviewOutcome,
+  type LogEntryKind,
+} from '@/repo/logsRepo';
+import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { parseLocalDateString } from '@/utils/dates';
+
+const SEGMENTS: { key: LogEntryKind; label: string }[] = [
+  { key: 'application', label: 'Applications' },
+  { key: 'coffee_chat', label: 'Coffee chats' },
+  { key: 'interview', label: 'Interviews' },
+];
+
+const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
+  applied: colors.locked,
+  responded: colors.accent,
+  interviewing: colors.warning,
+  offer: colors.success,
+  rejected: colors.danger,
+};
+
+const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
+  applied: 'Applied',
+  responded: 'Responded',
+  interviewing: 'Interviewing',
+  offer: 'Offer',
+  rejected: 'Rejected',
+};
+
+const INTERVIEW_OUTCOME_COLOR: Record<InterviewOutcome, string> = {
+  pending: colors.locked,
+  passed: colors.success,
+  failed: colors.danger,
+};
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function formatDate(dateString: string): string {
+  return parseLocalDateString(dateString).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
 export default function LogScreen() {
-  return <PlaceholderScreen name="Log" route="app/(tabs)/log.tsx" comingIn="Step 5" />;
+  const { session } = useAuth();
+  const router = useRouter();
+
+  const [segment, setSegment] = useState<LogEntryKind>('application');
+  const [applications, setApplications] = useState<Application[] | null>(null);
+  const [coffeeChats, setCoffeeChats] = useState<CoffeeChat[] | null>(null);
+  const [interviews, setInterviews] = useState<Interview[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!session) return;
+    setError(null);
+    Promise.all([
+      listMyApplications(session.user.id),
+      listMyCoffeeChats(session.user.id),
+      listMyInterviews(session.user.id),
+    ])
+      .then(([apps, chats, interviewRows]) => {
+        setApplications(apps);
+        setCoffeeChats(chats);
+        setInterviews(interviewRows);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Something went wrong.'));
+  }, [session]);
+
+  // Refetch on focus — editing or deleting an entry in the modal, then coming back, should
+  // always show the current list.
+  useFocusEffect(useCallback(() => load(), [load]));
+
+  function openEntry(kind: LogEntryKind, id?: string) {
+    router.push({ pathname: '/log-entry', params: id ? { kind, id } : { kind } });
+  }
+
+  const isLoading = applications === null || coffeeChats === null || interviews === null;
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.segmentedControl}>
+        {SEGMENTS.map((item) => (
+          <Pressable
+            key={item.key}
+            onPress={() => setSegment(item.key)}
+            style={[styles.segment, segment === item.key && styles.segmentActive]}>
+            <Text style={[styles.segmentLabel, segment === item.key && styles.segmentLabelActive]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <ScrollView contentContainerStyle={styles.list}>
+        {isLoading && !error ? <ActivityIndicator color={colors.accent} /> : null}
+
+        {segment === 'application' && applications ? (
+          applications.length === 0 ? (
+            <Text style={styles.empty}>No applications yet. Tap + to log your first one.</Text>
+          ) : (
+            applications.map((application) => (
+              <Pressable
+                key={application.id}
+                style={styles.row}
+                onPress={() => openEntry('application', application.id)}>
+                <View style={styles.rowMain}>
+                  <Text style={styles.rowTitle}>{application.company}</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {application.role} · {formatDate(application.appliedOn)}
+                  </Text>
+                </View>
+                <View style={[styles.chip, { backgroundColor: APPLICATION_STATUS_COLOR[application.status] }]}>
+                  <Text style={styles.chipLabel}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
+                </View>
+              </Pressable>
+            ))
+          )
+        ) : null}
+
+        {segment === 'coffee_chat' && coffeeChats ? (
+          coffeeChats.length === 0 ? (
+            <Text style={styles.empty}>No coffee chats yet. Tap + to log your first one.</Text>
+          ) : (
+            coffeeChats.map((chat) => (
+              <Pressable key={chat.id} style={styles.row} onPress={() => openEntry('coffee_chat', chat.id)}>
+                <View style={styles.rowMain}>
+                  <Text style={styles.rowTitle}>{chat.personName}</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {chat.company} · {formatDate(chat.chatDate)}
+                  </Text>
+                </View>
+              </Pressable>
+            ))
+          )
+        ) : null}
+
+        {segment === 'interview' && interviews ? (
+          interviews.length === 0 ? (
+            <Text style={styles.empty}>No interviews yet. Tap + to log your first one.</Text>
+          ) : (
+            interviews.map((interview) => (
+              <Pressable key={interview.id} style={styles.row} onPress={() => openEntry('interview', interview.id)}>
+                <View style={styles.rowMain}>
+                  <Text style={styles.rowTitle}>{interview.company}</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {capitalize(interview.round)} · {formatDate(interview.interviewDate)}
+                  </Text>
+                </View>
+                <View style={[styles.chip, { backgroundColor: INTERVIEW_OUTCOME_COLOR[interview.outcome] }]}>
+                  <Text style={styles.chipLabel}>{capitalize(interview.outcome)}</Text>
+                </View>
+              </Pressable>
+            ))
+          )
+        ) : null}
+      </ScrollView>
+
+      <Pressable
+        style={styles.fab}
+        onPress={() => openEntry(segment)}
+        accessibilityRole="button"
+        accessibilityLabel="Add entry">
+        <Ionicons name="add" size={28} color={colors.textOnAccent} />
+      </Pressable>
+    </SafeAreaView>
+  );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  segmentedControl: {
+    flexDirection: 'row',
+    margin: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    padding: spacing.xs,
+    gap: spacing.xs,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+  },
+  segmentActive: {
+    backgroundColor: colors.accent,
+  },
+  segmentLabel: {
+    color: colors.textMuted,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+  },
+  segmentLabelActive: {
+    color: colors.textOnAccent,
+  },
+  list: {
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xxxl * 2,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  rowMain: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  rowTitle: {
+    color: colors.text,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.semibold,
+  },
+  rowSubtitle: {
+    color: colors.textMuted,
+    fontSize: fontSizes.sm,
+  },
+  chip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+  },
+  chipLabel: {
+    color: colors.textOnAccent,
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.semibold,
+  },
+  empty: {
+    color: colors.textMuted,
+    fontSize: fontSizes.sm,
+    textAlign: 'center',
+    marginTop: spacing.xxl,
+  },
+  error: {
+    color: colors.danger,
+    fontSize: fontSizes.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  fab: {
+    position: 'absolute',
+    right: spacing.xl,
+    bottom: spacing.xl,
+    width: 56,
+    height: 56,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+});

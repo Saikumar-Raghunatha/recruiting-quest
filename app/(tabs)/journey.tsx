@@ -3,44 +3,25 @@
 // later (Step 6, Step 8).
 
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StageIsland } from '@/components/StageIsland';
-import { useAuth } from '@/context/AuthContext';
+import { useGame } from '@/context/GameContext';
 import { STAGES } from '@/game/catalog';
-import { listMyMissions, type UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function JourneyScreen() {
-  const { session } = useAuth();
   const router = useRouter();
-  const [missions, setMissions] = useState<UserMission[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { missions, isLoading, error, refreshMissions } = useGame();
 
   // Refetch every time this tab gains focus — Mission detail completes missions and can
-  // unlock a stage, and this is the simplest way to see that without a shared context yet.
+  // unlock a stage, and this is the simplest way to see that without duplicating state.
   useFocusEffect(
     useCallback(() => {
-      if (!session) return;
-      let isCurrent = true;
-
-      listMyMissions(session.user.id)
-        .then((result) => {
-          if (isCurrent) {
-            setMissions(result);
-            setError(null);
-          }
-        })
-        .catch((err) => {
-          if (isCurrent) setError(err instanceof Error ? err.message : 'Something went wrong.');
-        });
-
-      return () => {
-        isCurrent = false;
-      };
-    }, [session]),
+      refreshMissions();
+    }, [refreshMissions]),
   );
 
   return (
@@ -49,9 +30,9 @@ export default function JourneyScreen() {
         <Text style={styles.title}>Your journey</Text>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {!missions && !error ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
 
-        {missions
+        {!isLoading
           ? STAGES.map((stage) => (
               <StageIsland
                 key={stage.id}

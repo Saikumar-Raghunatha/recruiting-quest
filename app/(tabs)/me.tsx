@@ -10,15 +10,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { config } from '@/config';
-import { useAuth } from '@/context/AuthContext';
-import { devUnlockAllStages } from '@/repo/missionsRepo';
-import { getMyProfile, type Profile } from '@/repo/profilesRepo';
+import { useGame } from '@/context/GameContext';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
-import { daysUntil } from '@/utils/dates';
+import { daysUntil, parseLocalDateString } from '@/utils/dates';
 
 function formatTargetDate(dateString: string): string {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+  return parseLocalDateString(dateString).toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -26,41 +23,22 @@ function formatTargetDate(dateString: string): string {
 }
 
 export default function MeScreen() {
-  const { session } = useAuth();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { profile, isLoading, error, refreshProfile, unlockAllStages } = useGame();
 
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [devToolsMessage, setDevToolsMessage] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      if (!session) return;
-      let isCurrent = true;
-
-      getMyProfile(session.user.id)
-        .then((result) => {
-          if (isCurrent) {
-            setProfile(result);
-            setError(null);
-          }
-        })
-        .catch((err) => {
-          if (isCurrent) setError(err instanceof Error ? err.message : 'Something went wrong.');
-        });
-
-      return () => {
-        isCurrent = false;
-      };
-    }, [session]),
+      refreshProfile();
+    }, [refreshProfile]),
   );
 
   async function handleUnlockAllStages() {
-    if (!session) return;
     setDevToolsMessage(null);
     setIsUnlocking(true);
     try {
-      await devUnlockAllStages(session.user.id);
+      await unlockAllStages();
       setDevToolsMessage('All stages unlocked.');
     } catch (err) {
       setDevToolsMessage(err instanceof Error ? err.message : 'Something went wrong.');
@@ -75,7 +53,7 @@ export default function MeScreen() {
         <Text style={styles.title}>Me</Text>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {!profile && !error ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
 
         {profile ? (
           <Card>

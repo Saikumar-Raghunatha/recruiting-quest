@@ -1,7 +1,13 @@
 // Every Supabase call for the `user_missions` table lives here (docs/07 §3).
 
 import { BASE_MISSIONS, type EvidenceType, type LogKind } from '@/game/catalog';
+import { countQualifyingEntries } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
+import {
+  listMyApplications,
+  listMyCoffeeChats,
+  listMyInterviews,
+} from '@/repo/logsRepo';
 import { setCurrentStage } from '@/repo/profilesRepo';
 import { logSupabaseError } from '@/utils/devLog';
 
@@ -134,18 +140,6 @@ export async function listMyMissions(userId: string): Promise<UserMission[]> {
   return (data as UserMissionRow[]).map(toUserMission);
 }
 
-/** One mission by id, for Mission detail (docs/03 #11). Null if it doesn't exist. */
-export async function getMission(id: string): Promise<UserMission | null> {
-  const { data, error } = await supabase.from('user_missions').select('*').eq('id', id).maybeSingle();
-
-  if (error) {
-    logSupabaseError('missionsRepo.getMission', error);
-    throw new Error('Could not load this mission. Check your connection and try again.');
-  }
-
-  return data ? toUserMission(data as UserMissionRow) : null;
-}
-
 /**
  * Submits a validated link as evidence and marks the mission completed (Mission detail,
  * docs/03 #11 "link" evidence). The caller validates the link with game/links.ts first —
@@ -243,4 +237,91 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
   }
 
   await setCurrentStage(userId, 5);
+}
+
+/**
+ * The `created_at` timestamps that count toward `mission`'s log_count target (docs/04 §2):
+ * base missions count every entry of that kind; recommended missions only entries from
+ * after the mission was created. `offer` counts applications whose status is `offer`.
+ */
+async function entryCreatedAtsForMission(mission: UserMission): Promise<string[]> {
+  switch (mission.logKind) {
+    case 'application':
+      return (await listMyApplications(mission.userId)).map((row) => row.createdAt);
+    case 'coffee_chat':
+      return (await listMyCoffeeChats(mission.userId)).map((row) => row.createdAt);
+    case 'interview':
+      return (await listMyInterviews(mission.userId)).map((row) => row.createdAt);
+    case 'offer':
+      return (await listMyApplications(mission.userId))
+        .filter((row) => row.status === 'offer')
+        .map((row) => row.createdAt);
+    case null:
+    case undefined:
+      return [];
+  }
+}
+
+/**
+ * How many qualifying entries a log_count mission has right now (docs/03 #11's "7 / 10").
+ * Read-only — use `recomputeLogCountMissions` to also auto-complete it once it's reached.
+ */
+export async function getLogCountProgress(mission: UserMission): Promise<number> {
+  const createdAts = await entryCreatedAtsForMission(mission);
+  return countQualifyingEntries(mission, createdAts);
+}
+
+/**
+ * Re-checks every `log_count` mission the user has **available** and completes any that
+ * reached their target: saves an evidence row ("Count reached N"), marks it `completed`,
+ * and — for a base mission — checks whether its stage just unlocked the next one. Called
+ * after any log entry is added, edited or deleted (docs/04 §5). Does **not** award XP yet
+ * (Step 6).
+ */
+export async function recomputeLogCountMissions(userId: string): Promise<void> {
+  const { data: logCountRows, error: fetchError } = await supabase
+    .from('user_missions')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('evidence_type', 'log_count')
+    .eq('status', 'available');
+
+  if (fetchError) {
+    logSupabaseError('missionsRepo.recomputeLogCountMissions (fetch)', fetchError);
+    throw new Error('Could not check your mission progress. Check your connection and try again.');
+  }
+
+  const missions = (logCountRows as UserMissionRow[]).map(toUserMission);
+
+  for (const mission of missions) {
+    const createdAts = await entryCreatedAtsForMission(mission);
+    const count = countQualifyingEntries(mission, createdAts);
+    if (count < mission.targetCount) continue;
+
+    const { error: evidenceError } = await supabase.from('evidence').insert({
+      user_mission_id: mission.id,
+      user_id: userId,
+      type: 'log_count',
+      note: `Count reached ${mission.targetCount}`,
+    });
+
+    if (evidenceError) {
+      logSupabaseError('missionsRepo.recomputeLogCountMissions (evidence)', evidenceError);
+      throw new Error('Could not save your progress. Check your connection and try again.');
+    }
+
+    const { error: completeError } = await supabase
+      .from('user_missions')
+      .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
+      .eq('id', mission.id);
+
+    if (completeError) {
+      logSupabaseError('missionsRepo.recomputeLogCountMissions (complete)', completeError);
+      throw new Error('Could not mark this mission complete. Check your connection and try again.');
+    }
+
+    if (mission.source === 'base') {
+      await unlockNextStageIfComplete(userId, mission.stage);
+    }
+  }
 }

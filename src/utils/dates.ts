@@ -1,6 +1,5 @@
 // Local calendar-day date helpers. Dates always use the phone's LOCAL day, never UTC
 // (AGENTS.md §7) — important near midnight, where converting through UTC can shift the day.
-// Monday-of-week and "N days ago" helpers (Log/Stats) come later, once something needs them.
 
 /** Formats a Date as the phone's local calendar day, "YYYY-MM-DD" (for Postgres `date` columns). */
 export function toLocalDateString(date: Date): string {
@@ -15,7 +14,7 @@ export function toLocalDateString(date: Date): string {
  * `new Date("YYYY-MM-DD")` for this — that parses as UTC midnight, which can land on the
  * wrong local day depending on the phone's time zone (AGENTS.md §7).
  */
-function parseLocalDateString(dateString: string): Date {
+export function parseLocalDateString(dateString: string): Date {
   const [year, month, day] = dateString.split('-').map(Number);
   return new Date(year, month - 1, day);
 }
@@ -30,4 +29,36 @@ export function daysUntil(targetDate: string, today: Date = new Date()): number 
   const target = parseLocalDateString(targetDate);
   const msPerDay = 24 * 60 * 60 * 1000;
   return Math.round((target.getTime() - startOfToday.getTime()) / msPerDay);
+}
+
+/** Strips the time-of-day, keeping only `date`'s local calendar day — for date-only math. */
+export function localDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/**
+ * The Monday that starts `date`'s week (docs/02 §5: "A week starts on Monday, using the
+ * phone's local date"). A Sunday belongs to the week that started the Monday 6 days before
+ * it, not the Monday 1 day after.
+ */
+export function mondayOf(date: Date): Date {
+  const day = localDay(date);
+  const offsetFromMonday = (day.getDay() + 6) % 7; // Mon=0, Tue=1, ..., Sun=6
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - offsetFromMonday);
+}
+
+/**
+ * True if `dateString` ("YYYY-MM-DD") falls in the Monday–Sunday week containing `today`
+ * (docs/02 §5 "Applications this week", docs/04 §3 `applicationsThisWeek`).
+ */
+export function isThisWeek(dateString: string, today: Date = new Date()): boolean {
+  const monday = mondayOf(today);
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  const date = parseLocalDateString(dateString);
+  return date >= monday && date < nextMonday;
+}
+
+/** Whole calendar days from `pastDate` ("YYYY-MM-DD") to today, e.g. for "3 days ago" labels. */
+export function daysAgo(pastDate: string, today: Date = new Date()): number {
+  return -daysUntil(pastDate, today);
 }

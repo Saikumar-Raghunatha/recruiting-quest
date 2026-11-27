@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { GameProvider } from '@/context/GameContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { colors } from '@/theme';
 
@@ -137,12 +138,14 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <ThemeProvider value={navigationTheme}>
-        <StatusBar style="light" />
-        <LaunchGate>
-          <RootNavigator />
-        </LaunchGate>
-      </ThemeProvider>
+      <GameProvider>
+        <ThemeProvider value={navigationTheme}>
+          <StatusBar style="light" />
+          <LaunchGate>
+            <RootNavigator />
+          </LaunchGate>
+        </ThemeProvider>
+      </GameProvider>
     </AuthProvider>
   );
 }
