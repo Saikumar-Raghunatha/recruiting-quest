@@ -40,12 +40,18 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
 
-  const { profile, processEvent, refreshProfile } = useGame();
+  const { profile, processEvent, refreshProfile, isLoading: profileLoading, error: profileError } = useGame();
   const squadId = profile?.id === userId ? profile.squadId : null;
   const loadVersion = useRef(0);
   const [squad, setSquad] = useState<Squad | null>(null);
   const [members, setMembers] = useState<Profile[]>([]);
-  const [stats, setStats] = useState<ReturnType<typeof buildSquadStats> | null>(null);
+  const [applications, setApplications] = useState<{
+    squadId: string;
+    dates: Awaited<ReturnType<typeof listSquadWeekApplications>>;
+  } | null>(null);
+  const stats = useMemo(() => squad?.id === squadId
+    ? buildSquadStats(members, applications?.squadId === squadId ? applications.dates : null, squad.weeklyRaidTarget)
+    : null, [squad, squadId, members, applications]);
   const [raidError, setRaidError] = useState<string | null>(null);
   const [feed, setFeed] = useState<ActivityFeedItem[]>([]);
   const [requests, setRequests] = useState<ConfirmationRequest[]>([]);
@@ -81,39 +87,49 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     if (!squadId) return;
     const version = ++loadVersion.current;
     const today = new Date();
-    try {
-      const [squadResult, membersResult, feedResult, requestsResult] = await Promise.all([
-        getSquad(squadId),
-        listSquadMembers(squadId),
-        listActivityFeed(squadId),
-        listForSquad(squadId),
-      ]);
+
+    // Publish the roster as soon as it loads, even if reviews or weekly applications fail.
+    const loadRoster = async () => {
+      const [details, roster] = await Promise.all([getSquad(squadId), listSquadMembers(squadId)]);
       if (version !== loadVersion.current) return;
-      const applications = squadResult
-        ? await listSquadWeekApplications(membersResult.map(({ id }) => id), today)
-        : [];
-      if (version !== loadVersion.current) return;
-      setSquad(squadResult);
-      setMembers(membersResult);
-      setStats(squadResult ? buildSquadStats(membersResult, applications, squadResult.weeklyRaidTarget, today) : null);
-      setFeed(feedResult);
-      setRequests(requestsResult);
-      setError(null);
-    } catch (err) {
-      if (version === loadVersion.current) {
-        setError(err instanceof Error ? err.message : 'Something went wrong.');
+      if (!details) throw new Error('Could not load your squad. Pull down to try again.');
+      setSquad(details);
+      setMembers(roster);
+
+      try {
+        const dates = await listSquadWeekApplications(roster.map(({ id }) => id), today);
+        if (version === loadVersion.current) setApplications({ squadId, dates });
+      } catch (err) {
+        if (version === loadVersion.current) setApplications(null);
+        throw err;
       }
-    }
+    };
+
+    const results = await Promise.allSettled([
+      loadRoster(),
+      listActivityFeed(squadId).then((items) => {
+        if (version === loadVersion.current) setFeed(items);
+      }),
+      listForSquad(squadId).then((items) => {
+        if (version === loadVersion.current) setRequests(items);
+      }),
+    ]);
+    if (version !== loadVersion.current) return;
+    const failure = results.find((result) => result.status === 'rejected');
+    setError(failure ? (failure.reason instanceof Error ? failure.reason.message : 'Could not load all squad data.') : null);
+    setIsLoading(false);
   }, [squadId]);
 
-  const refresh = useCallback(() => loadAll(), [loadAll]);
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshProfile(), loadAll()]);
+  }, [refreshProfile, loadAll]);
 
   // Initial load whenever squadId changes; clears everything on sign-out or "no squad yet".
   useEffect(() => {
     if (!squadId) {
       setSquad(null);
       setMembers([]);
-      setStats(null);
+      setApplications(null);
       setRaidError(null);
       setError(null);
       setFeed([]);
@@ -122,13 +138,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let isCurrent = true;
+    setFeed([]);
+    setRequests([]);
     setIsLoading(true);
-    loadAll().finally(() => {
-      if (isCurrent) setIsLoading(false);
-    });
+    void loadAll();
     return () => {
-      isCurrent = false;
       loadVersion.current += 1;
     };
   }, [squadId, loadAll]);
@@ -163,7 +177,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     };
   }, [squadId, loadAll]);
 
-  const memberIds = members.map(({ id }) => id).sort().join(',');
+  const memberIds = squad?.id === squadId ? members.map(({ id }) => id).sort().join(',') : '';
   useEffect(() => {
     if (!squadId || !memberIds) return undefined;
 
@@ -185,7 +199,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
 
   const checkRaid = useEffectEvent((id: string) => processEvent([], id));
   useEffect(() => {
-    if (!squadId || squad?.id !== squadId || !stats?.raid.reached) {
+    if (!squadId || squad?.id !== squadId || !stats?.raid?.reached) {
       setRaidError(null);
       return undefined;
     }
@@ -244,9 +258,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       stats: squad?.id === squadId ? stats : null,
       feed: squad?.id === squadId ? feed : [],
       requests: squad?.id === squadId ? requests : [],
-      isLoading, error: error ?? raidError, refresh, respondToRequest,
+      isLoading: isLoading || profileLoading,
+      error: error ?? raidError ?? (squadId ? null : profileError),
+      refresh, respondToRequest,
     }),
-    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, refresh, respondToRequest],
+    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest],
   );
 
   return <SquadContext.Provider value={value}>{children}</SquadContext.Provider>;

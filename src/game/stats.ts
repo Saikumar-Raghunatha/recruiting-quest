@@ -94,21 +94,23 @@ export function buildDashboardStats(
 
 export function buildSquadStats(
   members: readonly (DisplayStreakState & { id: string; isBot: boolean })[],
-  applications: readonly { userId: string; appliedOn: string }[],
+  applications: readonly { userId: string; appliedOn: string }[] | null,
   target: number,
   today: Date = new Date(),
 ) {
-  const memberStats: Record<string, { applicationsThisWeek: number; dailyStreak: number }> =
-    Object.fromEntries(members.map((member) => [member.id, {
-      applicationsThisWeek: 0, dailyStreak: displayStreaks(member, today).dailyStreak,
-    }]));
-  for (const { userId, appliedOn } of applications) {
-    if (Object.hasOwn(memberStats, userId) && isThisWeek(appliedOn, today)) {
-      memberStats[userId].applicationsThisWeek += 1;
+  const weeklyCounts = new Map<string, number>();
+  for (const { userId, appliedOn } of applications ?? []) {
+    if (isThisWeek(appliedOn, today)) {
+      weeklyCounts.set(userId, (weeklyCounts.get(userId) ?? 0) + 1);
     }
   }
+  const memberStats: Record<string, { applicationsThisWeek: number | null; dailyStreak: number }> =
+    Object.fromEntries(members.map((member) => [member.id, {
+      applicationsThisWeek: applications === null ? null : weeklyCounts.get(member.id) ?? 0,
+      dailyStreak: displayStreaks(member, today).dailyStreak,
+    }]));
   const current = members.reduce(
-    (count, member) => count + (member.isBot ? 0 : memberStats[member.id].applicationsThisWeek),
+    (count, member) => count + (member.isBot ? 0 : weeklyCounts.get(member.id) ?? 0),
     0,
   );
   const monday = mondayOf(today);
@@ -116,7 +118,7 @@ export function buildSquadStats(
   return {
     membersCount: members.length,
     memberStats,
-    raid: raidProgress(current, target),
+    raid: applications === null ? null : raidProgress(current, target),
     progressPercent: target > 0 ? Math.min(100, (current / target) * 100) : 0,
     daysLeft: daysUntil(toLocalDateString(nextMonday), today),
   };

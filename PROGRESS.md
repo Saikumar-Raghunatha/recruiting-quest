@@ -6,7 +6,7 @@
 ## Current status
 - **Last completed step:** Step 10 – Squad tab, Stats tab, and atomic weekly raid rewards. Automated checks passed. The Supabase migration and two-phone checks are pending.
 - **Next step:** Step 11 – Sample history + reset. See `docs/08` Step 11.
-- **Overall state:** TypeScript is clean, all 80 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 phone checks are also pending.
+- **Overall state:** TypeScript is clean, all 81 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 phone checks are also pending.
 - **Supabase SQL:** `supabase/schema.sql` reproduces the full schema for a new project. For an existing Step 9 database, run [the Step 10 incremental migration](supabase/migrations/20261127_weekly_raid.sql) in the Supabase SQL Editor. It is transactional and re-runnable and preserves existing data.
 
 ## Environment
@@ -127,6 +127,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 10 follow-up – Members visibility (2026-11-27)
+
+**What changed:** Squad displays the member roster and goal as soon as the roster loads. Weekly applications, activity, and reviews can fail independently. The screen identifies unavailable counts and lets the user pull down to retry.
+
+**Checks:** TypeScript passed, all 81 Jest tests passed, Expo Doctor passed 20/20, and the running Expo server served the updated iOS bundle. The Expo Go device check is pending.
+
+**Phone check:** Reload in Expo Go and open Squad. Verify that Members appears below Weekly raid and that each squadmate has a weekly application count. For a failed counts request, verify that the goal and roster remain visible.
 
 ### Step 10 – Squad, Stats, and atomic weekly raid rewards (2026-11-27)
 

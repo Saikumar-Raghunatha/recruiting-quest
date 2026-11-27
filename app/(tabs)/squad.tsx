@@ -99,7 +99,10 @@ export default function SquadScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
         }>
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {!squad && !isLoading && !error ? (
+          <Text style={styles.empty}>Could not load your squad. Pull down to try again.</Text>
+        ) : null}
 
         {squad && stats ? (
           <>
@@ -124,18 +127,24 @@ export default function SquadScreen() {
 
             <Card>
               <Text accessibilityRole="header" style={styles.cardTitle}>Weekly raid</Text>
-              <Text style={styles.cardSubtitle}>Squad goal: {stats.raid.target} applications this week</Text>
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel="Weekly raid progress"
-                accessibilityValue={{ text: `${stats.raid.current} of ${stats.raid.target} applications` }}
-                style={styles.track}>
-                <View style={[styles.fill, stats.raid.reached && styles.fillComplete, { width: `${stats.progressPercent}%` }]} />
-              </View>
-              <View style={styles.cardHeader}>
-                <Text style={styles.cardSubtitle}>{stats.raid.current}/{stats.raid.target} applications</Text>
-                <Text style={styles.cardSubtitle}>{stats.daysLeft} {stats.daysLeft === 1 ? 'day' : 'days'} left</Text>
-              </View>
+              <Text style={styles.cardSubtitle}>Squad goal: {squad.weeklyRaidTarget} applications this week</Text>
+              {stats.raid ? (
+                <>
+                  <View
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Weekly raid progress"
+                    accessibilityValue={{ text: `${stats.raid.current} of ${stats.raid.target} applications` }}
+                    style={styles.track}>
+                    <View style={[styles.fill, stats.raid.reached && styles.fillComplete, { width: `${stats.progressPercent}%` }]} />
+                  </View>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardSubtitle}>{stats.raid.current}/{stats.raid.target} applications</Text>
+                    <Text style={styles.cardSubtitle}>{stats.daysLeft} {stats.daysLeft === 1 ? 'day' : 'days'} left</Text>
+                  </View>
+                </>
+              ) : (
+                <Text style={styles.cardSubtitle}>{isLoading ? 'Loading weekly progress…' : 'Weekly progress unavailable. Pull down to retry.'}</Text>
+              )}
             </Card>
 
             <Text accessibilityRole="header" style={styles.sectionLabel}>Members</Text>
@@ -150,7 +159,9 @@ export default function SquadScreen() {
                   <View style={styles.memberDetails}>
                     <Text style={styles.rowTitle}>{name}</Text>
                     <Text style={styles.cardSubtitle}>
-                      Lv {member.level} · {applicationsThisWeek} applications this week
+                      Lv {member.level} · {applicationsThisWeek === null
+                        ? isLoading ? 'Loading weekly count…' : 'Weekly count unavailable'
+                        : `${applicationsThisWeek} applications this week`}
                     </Text>
                   </View>
                   <Text

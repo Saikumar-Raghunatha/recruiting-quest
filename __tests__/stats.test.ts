@@ -144,3 +144,13 @@ it('computes raid and member progress from weekly dates while excluding bots fro
   expect(buildSquadStats(members, [{ userId: 'human', appliedOn: '2026-11-23' }], 2, new Date(2026, 10, 30)))
     .toMatchObject({ raid: { current: 0 }, progressPercent: 0, daysLeft: 7 });
 });
+
+it('keeps the squad roster and streaks available when weekly applications fail to load', () => {
+  const members = [{ id: 'alex', isBot: false, dailyStreak: 2, weeklyStreak: 1, lastActiveDate: '2026-11-24' }];
+  expect(buildSquadStats(members, null, 40, today)).toMatchObject({
+    membersCount: 1,
+    memberStats: { alex: { applicationsThisWeek: null, dailyStreak: 2 } },
+    raid: null,
+    daysLeft: 5,
+  });
+});
