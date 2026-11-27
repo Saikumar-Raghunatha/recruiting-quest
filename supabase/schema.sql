@@ -275,7 +275,10 @@ begin
   select count(*) into member_count from profiles where squad_id = target_squad.id;
 
   if member_count >= target_squad.max_size then
-    raise exception 'SQUAD_FULL';
+    -- The client can't SELECT squads it isn't a member of (same reason this whole
+    -- function exists), so it has no way to know max_size on its own. Carry it in the
+    -- message (docs/03 #5 wants "Squad is full (4/4)") rather than adding another RPC.
+    raise exception 'SQUAD_FULL:%', target_squad.max_size;
   end if;
 
   update profiles set squad_id = target_squad.id where id = auth.uid();

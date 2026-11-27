@@ -38,7 +38,12 @@ function LaunchGate({ children }: { children: ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
 
-  // Load (or clear) the profile whenever who's logged in changes.
+  // Load (or clear) the profile whenever who's logged in changes, and also whenever we
+  // move between screens inside (setup) — Onboarding and Squad setup each write to the
+  // profile row and then navigate forward, so the cached copy from before that write
+  // would otherwise be stale and bounce the user straight back where they came from.
+  const setupScreen = segments[0] === '(setup)' ? (segments[1] as string | undefined) : null;
+
   useEffect(() => {
     if (!session) {
       setProfile(null);
@@ -65,7 +70,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
     return () => {
       isCurrent = false;
     };
-  }, [session?.user.id]);
+  }, [session?.user.id, setupScreen]);
 
   // Decide where the user belongs and redirect there if they aren't already.
   useEffect(() => {

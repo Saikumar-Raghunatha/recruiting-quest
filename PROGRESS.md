@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 2 – Database, Supabase client, sign-up/login, launch gate
-- **Next step:** Step 3 – Onboarding + squad create/join
-- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must run `supabase/schema.sql` in the Supabase SQL editor** before sign-up will work (see the Step 2 log entry below for the exact steps)
+- **Last completed step:** Step 3 – Onboarding + squad create/join
+- **Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools
+- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must (re-)run `supabase/schema.sql` in the Supabase SQL editor** before Onboarding/Squad setup will work (Step 3 changed one function; see the Step 3 log entry below for the exact SQL to re-run)
 
 ## Environment
 | Item | Value |
@@ -17,7 +17,7 @@
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is) |
 | AI provider in .env | **gemini** (a key is present; not used until Step 9) |
 | DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
-| schema.sql last run in Supabase | **not yet** — you must run `supabase/schema.sql` once (see Step 2 log entry) before sign-up/login will work |
+| schema.sql last run in Supabase | **not yet (or out of date)** — you must run the current `supabase/schema.sql` before Onboarding/Squad setup will work; Step 3 changed `join_squad()`'s error message (see Step 3 log entry) |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -25,7 +25,7 @@
 | 0 | Accounts and setup (user) | ⬜ | – |
 | 1 | Scaffold, theme, navigation shell | ✅ | `a75005b` |
 | 2 | Database, Supabase client, auth, launch gate | ✅ | `d3b9ba7` |
-| 3 | Onboarding + squad create/join | ⬜ | |
+| 3 | Onboarding + squad create/join | ✅ | *(filled in after commit)* |
 | 4 | Catalog, Journey map, link missions, Dev tools | ⬜ | |
 | 5 | Log tab, entries, log_count missions | ⬜ | |
 | 6 | XP, levels, streaks, badges, reward overlay | ⬜ | |
@@ -39,13 +39,14 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
-- [Step 1] The remaining route files (`(setup)/*`, `(tabs)/*` except the ones listed below, `mission/[id]`, `log-entry`, `settings`, `review/[requestId]`) are still placeholders that only print their own name. Each one is replaced by the step noted on screen (and in `docs/08`).
-- [Step 1] `src/components/PlaceholderScreen.tsx` is temporary scaffolding, not one of the components in `docs/07` §2. Delete it once every route has a real screen.
-- [Step 2] **The database is empty until you run `supabase/schema.sql`.** Sign-up will succeed (it only touches Supabase Auth), but the launch gate's profile lookup will fail with a friendly error, since the `profiles` table doesn't exist yet. See the exact steps in the Step 2 log entry below.
+- [Step 1] The remaining route files (`(tabs)/*` except Journey's tab bar itself, `mission/[id]`, `log-entry`, `settings`, `review/[requestId]`) are still placeholders that only print their own name. Each one is replaced by the step noted on screen (and in `docs/08`).
+- [Step 1] `src/components/PlaceholderScreen.tsx` is temporary scaffolding, not one of the components in `docs/07` §2. Delete it once every route has a real screen (Journey is the last one left, Step 4).
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.
 - [Step 2] The Should item in `docs/02` §6 ("any squad member except the requester and reviewer can flag/challenge an approval") has no RLS policy yet — only the base approve/reject flow is implemented. Add it when the Challenge feature (docs/03 #13 Should item) is built.
-- [Step 2] `npx expo start` followed by opening the dev server's web URL in a browser fails to bundle (`expo-sqlite`'s web implementation can't resolve its `.wasm` file under Metro's web SSR output). This does **not** affect the iPhone: the real native bundle Expo Go loads (verified via `npx expo export --platform ios` and by fetching the dev server's actual iOS bundle URL) compiles cleanly. Web was never in scope for this project (docs/01 §1, §7) — leaving this unfixed unless the user asks for web support.
-- [Step 2] The Onboarding placeholder has a temporary **Log out** button that doesn't belong to the final Onboarding screen (docs/03 #4) — it exists only so `docs/08` Step 2's "Log out → Welcome" phone check is testable before Settings (Step 9) exists. Remove it when Step 3 builds the real Onboarding form.
+- [Step 2] `npx expo start` followed by opening the dev server's web URL in a browser fails to bundle (`expo-sqlite`'s web implementation can't resolve its `.wasm` file under Metro's web SSR output). This does **not** affect the iPhone: the real native bundle Expo Go loads (verified via `npx expo export --platform ios`) compiles cleanly. Web was never in scope for this project (docs/01 §1, §7) — leaving this unfixed unless the user asks for web support.
+- [Step 3] `src/game/catalog.ts`'s `description` text for each base mission (e.g. "Share a link to your résumé so your squad and the app can see it.") is **not** given verbatim anywhere in the docs — `docs/04` §2's base-missions table only has Title and Built-in tip columns, no Description column, even though `docs/02` §4.3/§7 requires `user_missions.description`/`MissionTemplate.description` to exist. I wrote one short, factual sentence per mission in the same style as the one example description `docs/04` §6.4 does give (for a *recommended* mission: "Revise your résumé and get a squadmate to approve it."). If these should read differently, they're only in one file to edit.
+- [Step 3] `createSquad`/`joinSquad` post to `activity_feed` as a **best-effort** step after the real work (creating the squad row, or the `join_squad` RPC) already succeeded — a feed-post failure is logged with `console.warn` and swallowed, not thrown, so it can't undo a squad you already created or joined. This means it's possible (though unlikely) to end up in a squad with no "joined_squad" feed item for that join. Acceptable for now since the feed itself isn't rendered until Step 7/10.
+- [Step 3] Onboarding's target date picker requires a date **strictly after today** (`minimumDate` = tomorrow) — not stated explicitly in the docs, but a "days to target" of 0 or negative didn't seem like a sensible thing to let someone pick. Relax this in Onboarding if the user wants today allowed.
 
 ## Decisions made during the build
 - [Step 1] Added `app/index.tsx` (a one-line `<Redirect href="/journey" />`), which is **not** in the `docs/07` §2 tree — why: every route in `docs/03` §6 lives inside a group (`(auth)`, `(setup)`, `(tabs)`), so the address `/` that Expo Go opens had nothing to match. Step 2 can put the launch gate either here or in `app/_layout.tsx`.
@@ -63,10 +64,73 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 2] `profilesRepo.getMyProfile(userId)` takes the id explicitly rather than calling `supabase.auth.getUser()` itself — why: every caller (the launch gate) already has the session from `AuthContext`, so this avoids a redundant auth round-trip and keeps the repo function a pure "look up this id" call.
 - [Step 2] The launch gate's logic lives in `app/_layout.tsx` as asked, but the very first route Expo Router opens (`app/index.tsx`) is a plain loading spinner rather than a full screen — why: the gate needs *some* mounted route to redirect away from; a spinner avoids flashing Welcome (or any other screen) for a frame before the redirect fires.
 - [Step 2] Welcome's buttons call `router.push(...)` directly instead of wrapping them in `<Link asChild>` — why: `asChild` clones the child via `@radix-ui/react-slot`, which forwards a `ref` that our plain (non-`forwardRef`) `Button` component can't accept without a React warning. Calling the router directly is simpler and avoids that.
-- [Step 2] Added a temporary **Log out** button to the Onboarding placeholder (not asked for explicitly) — why: `docs/08` Step 2's own acceptance criteria requires testing "Log out → back to Welcome" on the phone, and there's no Settings screen (where the real log-out lives, Step 9) yet. Remove this button once Step 9 builds Settings.
+- [Step 2] Added a temporary **Log out** button to the Onboarding placeholder (not asked for explicitly) — why: `docs/08` Step 2's own acceptance criteria requires testing "Log out → back to Welcome" on the phone, and there's no Settings screen (where the real log-out lives, Step 9) yet. **Removed in Step 3** now that Onboarding is a real screen (see Step 3 below).
+- [Step 3] **Changed `join_squad()`'s `SQUAD_FULL` exception to `'SQUAD_FULL:%'` (embedding `max_size`)** — a genuine, intentional schema change, per AGENTS.md rule 9. Why: the client can't `SELECT` a squad it isn't a member of (that's the whole reason this RPC exists), so there's no way for it to learn `max_size` to show `docs/03` #5's exact "Squad is full (4/4)" wording without the RPC supplying the number itself. **The user must re-run `supabase/schema.sql`** (just the `join_squad` function changed; re-running the whole file is safe, see Step 3 log entry for a trimmed snippet).
+- [Step 3] The launch gate in `app/_layout.tsx` now also refetches the profile whenever the screen **inside** `(setup)` changes (`segments[1]`, e.g. `onboarding` → `squad-setup`), not only when the signed-in user changes — why: Onboarding and Squad setup each write to the profile row and then call `router.replace(...)` themselves to move forward (matching `docs/03`'s "Goes to: ..." wording for each screen); without this, the gate's cached profile would still be the pre-write version for one render, and could bounce the user straight back to the screen they just left. The refetch key collapses to `null` outside `(setup)`, so it does **not** refetch on every tab switch.
+- [Step 3] `src/game/catalog.ts`'s `MissionTemplate` type omits `isRecommendation` from `docs/02` §7's full shape — why: the task's own field list for this step ("key, stage, title, description, evidence type, log kind, target, difficulty, built-in tip") leaves it out, and nothing yet needs to tell base and recommended templates apart. Add it in Step 8 when the mission engine introduces recommended templates.
+- [Step 3] `createSquad`/`joinSquad` in `squadsRepo.ts` fetch the acting user's `display_name` via `profilesRepo.getMyProfile()` to build the feed message — why: a repo file calling another repo file isn't restricted by `docs/07` §3's layering rules (those only constrain `screens`, `game/`, and `ai/`), and it keeps the public signature simple (`createSquad(name, creatorId)` / `joinSquad(code, userId)`) instead of making every caller pass a display name it would otherwise have to fetch separately.
+- [Step 3] Squad setup's "Create a squad" card **replaces the whole screen** with the invite-code view once a squad is created, rather than showing the code alongside the still-visible "Join a squad" card — why: `docs/03` #5 says "the screen **then** shows the big invite code", and once you've created a squad there's nothing left to join.
+- [Step 3] The invite-code alphabet (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) drops the digit `0`, the letter `O`, the digit `1` and the letter `I` as asked, leaving 33 characters; `createSquad` retries up to 5 times on a rare invite-code collision (Postgres unique-violation `23505`) before giving up with a friendly error.
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 3 – Onboarding + squad create/join (2026-11-27)
+**Status:** ⚠️ (code complete and typechecks; **the user must re-run `supabase/schema.sql`** — see below)
+**What was built:**
+- `npx expo install @react-native-community/datetimepicker expo-clipboard`.
+- `src/game/catalog.ts`: the `MissionTemplate` type and `BASE_MISSIONS`, all 8 base missions from `docs/04` §2 (key, stage, title, description, evidence type, log kind, target, difficulty, built-in tip) — titles and tips copied verbatim from the doc; descriptions authored (see Known issues).
+- `src/utils/dates.ts`: `toLocalDateString(date)`, the phone's local calendar day as `"YYYY-MM-DD"` (AGENTS.md §7) — just enough for Onboarding's target date; Monday-of-week etc. come when Log/Stats need them.
+- `src/components/Chip.tsx` and `src/components/Card.tsx`: two more reusable components from `docs/07` §2, needed by Onboarding's role chips and Squad setup's two cards.
+- `src/repo/profilesRepo.ts`: added `createProfile(input)` — inserts the profile row (`id = auth.uid()`, per the RLS insert policy).
+- `src/repo/missionsRepo.ts` (new): `createBaseMissions(userId)` (inserts all 8 `BASE_MISSIONS` as `user_missions` rows — Stage 1 `available`, Stages 2–5 `locked`) and `listMyMissions(userId)`.
+- `src/repo/squadsRepo.ts` (new): `createSquad(name, creatorId)` (generates a unique 6-char invite code — alphabet excludes `0`/`O`/`1`/`I` — inserts the squad, sets the creator's `profiles.squad_id`, posts a `joined_squad` activity-feed item, retries on a rare code collision) and `joinSquad(code, userId)` (calls the `join_squad` RPC, translates its two named errors into "Code not found." / "Squad is full (n/n).", posts the feed item).
+- `app/(setup)/onboarding.tsx`: the real form — display name, target role chips, a date picker (`@react-native-community/datetimepicker`, future dates only), an hours/week +/− stepper (1–40, default 8) — validates all four fields, and on **Start my quest** creates the profile, creates the base missions, and goes to Squad setup. The Step 2 temporary **Log out** button is gone.
+- `app/(setup)/squad-setup.tsx`: the real screen — a "Create a squad" card and a "Join a squad" card (`src/components/Card.tsx`), each with inline validation and errors. Create shows the invite code with **Copy** (`expo-clipboard`, with a "Copied!" confirmation) and **Continue**; Join shows "Code not found." or "Squad is full (n/n)." inline. Both go to the Journey tab on success.
+- `app/_layout.tsx`: the launch gate now refetches the profile when the screen inside `(setup)` changes (see Known issues/Decisions), so it routes correctly through Onboarding → Squad setup → Journey without bouncing back.
+- `supabase/schema.sql`: `join_squad()`'s `SQUAD_FULL` exception now carries `max_size` (`'SQUAD_FULL:%'`) — a real schema change, see Decisions and the SQL to re-run below.
+**Files added/changed:** `supabase/schema.sql`, `src/game/catalog.ts` (new), `src/utils/dates.ts` (new), `src/components/Chip.tsx` (new), `src/components/Card.tsx` (new), `src/repo/profilesRepo.ts`, `src/repo/missionsRepo.ts` (new), `src/repo/squadsRepo.ts` (new), `app/(setup)/onboarding.tsx`, `app/(setup)/squad-setup.tsx`, `app/_layout.tsx`, `package.json`, `package-lock.json`, `app.json` (datetimepicker config plugin added automatically by `npx expo install`).
+**Packages installed:** `@react-native-community/datetimepicker`, `expo-clipboard` — both via `npx expo install` (on the allowed list, `docs/07` §4).
+**Schema changes:** yes — `join_squad()`'s `SQUAD_FULL` exception changed from `raise exception 'SQUAD_FULL';` to `raise exception 'SQUAD_FULL:%', target_squad.max_size;` (see Decisions for why). **Re-run the whole `supabase/schema.sql` file** in the Supabase SQL editor (safe to re-run; every table/policy statement is a no-op if unchanged) — or, if you'd rather apply just the one changed statement, run:
+  ```sql
+  create or replace function join_squad(code text)
+  returns squads
+  language plpgsql
+  security definer
+  set search_path = public
+  as $$
+  declare
+    target_squad squads;
+    member_count int;
+  begin
+    select * into target_squad from squads where invite_code = upper(code);
+    if target_squad.id is null then
+      raise exception 'CODE_NOT_FOUND';
+    end if;
+    select count(*) into member_count from profiles where squad_id = target_squad.id;
+    if member_count >= target_squad.max_size then
+      raise exception 'SQUAD_FULL:%', target_squad.max_size;
+    end if;
+    update profiles set squad_id = target_squad.id where id = auth.uid();
+    return target_squad;
+  end;
+  $$;
+  ```
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` — no tests yet (Step 4) · `npx expo-doctor` ✅ 20/20 checks passed · `npx expo export --platform ios` ✅ bundles clean.
+**How the user verifies — TWO PHONES (docs/08 Step 3 acceptance criteria):**
+1. In the Supabase SQL editor, re-run `supabase/schema.sql` (whole file, or just the snippet above) — do this before testing, or Squad setup's "full" error will show the old, numberless message.
+2. **Phone A:** sign up → Onboarding (name, pick a role chip, pick a future date, leave hours at 8 or adjust) → **Start my quest** → lands on Squad setup → **Create a squad** → enter a name → **Create**. A 6-character code shows. Tap **Copy code** — it should briefly say "Copied!".
+3. **Phone B:** sign up (a different email) → Onboarding (fill it in) → **Start my quest** → Squad setup → **Join a squad** → type Phone A's code → **Join**. Phone B lands on the **Journey** tab placeholder.
+4. On Phone A, tap **Continue** on the code screen — it also lands on **Journey**.
+5. Try joining with a made-up 6-character code — should show "Code not found." inline, no crash.
+6. In the Supabase dashboard → **Table Editor → profiles**, both accounts should show the **same `squad_id`**, and **Table Editor → squads** should show one row with that squad's invite code.
+**Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools
+**Notes for the next agent:**
+- `supabase/schema.sql` was changed this step (`join_squad`'s error message) — **confirm with the user that they've re-run it** before relying on "Squad is full (n/n)" showing real numbers.
+- `src/game/catalog.ts` only has `BASE_MISSIONS` so far. Step 4's Journey map will need `Stage` data (names/icons, `docs/02` §7's `Stage` type) — add it to this same file rather than a new one.
+- `missionsRepo.listMyMissions(userId)` exists but nothing calls it yet — Step 4's Journey screen is its first real caller.
+- The launch gate's `setupScreen` refetch key (`app/_layout.tsx`) only watches `(setup)`. If a later step adds another screen that mutates the profile/squad from outside `(setup)` or `(auth)` (unlikely, but e.g. a hypothetical "leave squad" in Settings), that screen should either navigate through a route-group change the gate already watches, or the gate's dependency will need widening again.
+- Two still-untouched repo files mentioned in `docs/07` §2 that later steps will need: nothing from Step 3 blocks them, but `missionsRepo.ts` currently only has the two functions this step asked for (`createBaseMissions`, `listMyMissions`) — updating a mission's `status` (e.g. unlocking Stage 2) is Step 4/5's job.
 
 ### Step 2 – Database, Supabase client, sign-up/login, launch gate (2026-11-27)
 **Status:** ⚠️ (code complete and typechecks; **the user still needs to run the SQL once** — see below)

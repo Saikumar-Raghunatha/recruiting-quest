@@ -81,3 +81,38 @@ export async function getMyProfile(userId: string): Promise<Profile | null> {
 
   return data ? toProfile(data as ProfileRow) : null;
 }
+
+/** What Onboarding (docs/03 #4) collects before the "Start my quest" button can submit. */
+export type NewProfileInput = {
+  /** Must equal the signed-in user's auth id — the RLS insert policy requires it. */
+  id: string;
+  displayName: string;
+  targetRole: NonNullable<Profile['targetRole']>;
+  /** "YYYY-MM-DD", the phone's local day (src/utils/dates.ts), not a UTC timestamp. */
+  targetDate: string;
+  weeklyHours: number;
+};
+
+/**
+ * Creates the profile row right after onboarding. Every other column (squad_id, XP,
+ * level, streaks...) keeps its schema default until later steps fill it in.
+ */
+export async function createProfile(input: NewProfileInput): Promise<Profile> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .insert({
+      id: input.id,
+      display_name: input.displayName,
+      target_role: input.targetRole,
+      target_date: input.targetDate,
+      weekly_hours: input.weeklyHours,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error('Could not save your profile. Check your connection and try again.');
+  }
+
+  return toProfile(data as ProfileRow);
+}

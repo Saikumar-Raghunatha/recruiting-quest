@@ -1,23 +1,210 @@
-// Onboarding: display name, target role, target date, hours per week. Still a placeholder
-// (the real form is Step 3) but with a working sign-out button, since docs/08 Step 2's phone
-// checks require testing "Log out -> back to Welcome" and there's no Settings screen yet.
+// Onboarding (docs/03 #4): display name, target role, target date, hours/week. On
+// "Start my quest" this creates the profile row and the starting missions, then goes to
+// Squad setup.
 
-import { View } from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
-import { PlaceholderScreen } from '@/components/PlaceholderScreen';
+import { Chip } from '@/components/Chip';
+import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
-import { spacing } from '@/theme';
+import { createBaseMissions } from '@/repo/missionsRepo';
+import { createProfile, type NewProfileInput } from '@/repo/profilesRepo';
+import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { toLocalDateString } from '@/utils/dates';
+
+const TARGET_ROLES: NewProfileInput['targetRole'][] = [
+  'Data Analyst',
+  'Data Scientist',
+  'Product Analyst',
+  'Other',
+];
+
+const MIN_WEEKLY_HOURS = 1;
+const MAX_WEEKLY_HOURS = 40;
+const DEFAULT_WEEKLY_HOURS = 8;
+
+function tomorrow(): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return date;
+}
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export default function OnboardingScreen() {
-  const { signOut } = useAuth();
+  const router = useRouter();
+  const { session } = useAuth();
+
+  const [displayName, setDisplayName] = useState('');
+  const [targetRole, setTargetRole] = useState<NewProfileInput['targetRole'] | null>(null);
+  const [targetDate, setTargetDate] = useState<Date | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [weeklyHours, setWeeklyHours] = useState(DEFAULT_WEEKLY_HOURS);
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function handleDateChange(event: DateTimePickerEvent, selectedDate?: Date) {
+    setShowDatePicker(false);
+    if (event.type !== 'dismissed' && selectedDate) setTargetDate(selectedDate);
+  }
+
+  async function handleStartQuest() {
+    setError(null);
+
+    const trimmedName = displayName.trim();
+    if (!trimmedName) {
+      setError('Enter your name.');
+      return;
+    }
+    if (!targetRole) {
+      setError('Pick a target role.');
+      return;
+    }
+    if (!targetDate) {
+      setError('Pick a target date.');
+      return;
+    }
+    if (!session) {
+      setError('Something went wrong. Please try again.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await createProfile({
+        id: session.user.id,
+        displayName: trimmedName,
+        targetRole,
+        targetDate: toLocalDateString(targetDate),
+        weeklyHours,
+      });
+      await createBaseMissions(session.user.id);
+      router.replace('/(setup)/squad-setup');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
-    <View style={{ flex: 1 }}>
-      <PlaceholderScreen name="Onboarding" route="app/(setup)/onboarding.tsx" comingIn="Step 3" />
-      <View style={{ padding: spacing.xl }}>
-        <Button label="Log out" variant="secondary" onPress={signOut} />
-      </View>
-    </View>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Start your quest</Text>
+
+        <TextField
+          label="Display name"
+          value={displayName}
+          onChangeText={setDisplayName}
+          placeholder="How your squad will see you"
+          autoCapitalize="words"
+        />
+
+        <View style={styles.field}>
+          <Text style={styles.label}>Target role</Text>
+          <View style={styles.chipRow}>
+            {TARGET_ROLES.map((role) => (
+              <Chip key={role} label={role} selected={targetRole === role} onPress={() => setTargetRole(role)} />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>Target date</Text>
+          <Button
+            label={targetDate ? formatDate(targetDate) : 'Select a date'}
+            variant="secondary"
+            onPress={() => setShowDatePicker(true)}
+          />
+          {showDatePicker && (
+            <DateTimePicker
+              value={targetDate ?? tomorrow()}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              minimumDate={tomorrow()}
+              onChange={handleDateChange}
+            />
+          )}
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>Hours per week</Text>
+          <View style={styles.stepperRow}>
+            <Button
+              label="−"
+              variant="secondary"
+              onPress={() => setWeeklyHours((hours) => Math.max(MIN_WEEKLY_HOURS, hours - 1))}
+              disabled={weeklyHours <= MIN_WEEKLY_HOURS}
+            />
+            <Text style={styles.stepperValue}>{weeklyHours} hrs/week</Text>
+            <Button
+              label="+"
+              variant="secondary"
+              onPress={() => setWeeklyHours((hours) => Math.min(MAX_WEEKLY_HOURS, hours + 1))}
+              disabled={weeklyHours >= MAX_WEEKLY_HOURS}
+            />
+          </View>
+        </View>
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <Button label="Start my quest" onPress={handleStartQuest} loading={isSubmitting} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    gap: spacing.lg,
+    padding: spacing.xl,
+  },
+  title: {
+    color: colors.text,
+    fontSize: fontSizes.xxl,
+    fontWeight: fontWeights.bold,
+  },
+  field: {
+    gap: spacing.sm,
+  },
+  label: {
+    color: colors.textMuted,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  stepperValue: {
+    flex: 1,
+    textAlign: 'center',
+    color: colors.text,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.semibold,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    paddingVertical: spacing.sm,
+  },
+  error: {
+    color: colors.danger,
+    fontSize: fontSizes.sm,
+  },
+});
