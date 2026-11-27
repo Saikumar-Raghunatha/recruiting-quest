@@ -25,7 +25,7 @@
 | 0 | Accounts and setup (user) | ⬜ | – |
 | 1 | Scaffold, theme, navigation shell | ✅ | `a75005b` |
 | 2 | Database, Supabase client, auth, launch gate | ✅ | `d3b9ba7` |
-| 3 | Onboarding + squad create/join | ✅ | *(filled in after commit)* |
+| 3 | Onboarding + squad create/join | ✅ | `0a8cda8` |
 | 4 | Catalog, Journey map, link missions, Dev tools | ⬜ | |
 | 5 | Log tab, entries, log_count missions | ⬜ | |
 | 6 | XP, levels, streaks, badges, reward overlay | ⬜ | |
