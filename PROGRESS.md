@@ -6,7 +6,7 @@
 ## Current status
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
-- **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. The Step 9–11 device checks and Step 12 rehearsal are pending.
+- **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. The live API recognizes the Step 10 raid table and the Step 11 load/reset function signatures. Authenticated live execution is still pending. If the SQL Editor shows a missing migration, apply [the weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) before [the sample history migration](supabase/migrations/20261128_sample_history.sql).
 
 ## Environment
@@ -40,9 +40,9 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
-- [Step 12] The user confirmed that the iPhone header issue is fixed. Two consecutive device runs and the full small-iPhone keyboard checks are pending. This Mac has no iOS Simulator tooling.
-- [Step 11] The live sample load and reset functions are visible to the API. Authenticated load and reset on the two phones remain pending.
-- [Step 10] The live API recognizes the weekly raid table. Realtime delivery, raid progress, and clipboard still need the two-phone checks below.
+- [Step 12] The user confirmed the header fix on iPhone. Xcode 27.2 and its iOS 27.2 runtime are installed. One core run passed in two simulators. Full small-iPhone checks and two consecutive runs on physical phones are pending.
+- [Step 11] Authenticated sample load and reset passed in the simulators using the live Supabase project. The physical-phone checks remain pending.
+- [Step 10] Invite copying and live raid progress passed in the simulators. The physical-phone checks remain pending.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.
 - [Step 2] The Should item in `docs/02` §6 ("any squad member except the requester and reviewer can flag/challenge an approval") has no RLS policy yet — only the base approve/reject flow is implemented. Add it when the Challenge feature (docs/03 #13 Should item) is built.
@@ -129,6 +129,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Two-simulator interaction testing (2026-11-27)
+
+**Environment:** Xcode 27.2 with its iOS 27.2 iPhone Duo runtime. Both disposable QA simulators used Expo Go 58.0.7, a localhost Metro server, and independent synthetic Supabase accounts and one test squad. The app still targets Expo SDK 58.
+
+**Passed in the UI:** Sign-up and onboarding on both simulators. Squad creation and invite-copy feedback. Friendly error for an invalid code and successful join with the real code. The other simulator received the roster, join feed item, approval request banner, approval result, and weekly application count without refreshing. The pending review link opened the modal, and a swipe brought Approve above the keyboard. An application earned the First Application badge. Both sample-history loads succeeded and disabled duplicate loading. Journey showed Gemini wording, then built-in wording after switching AI off. Stats showed 19 applications and a 5% response rate for the creator. Reset returned the creator to 0 XP while keeping the squad and the teammate's 625 XP. Mission, log entry, review, and Settings headers appeared above the content.
+
+**Still pending:** A direct tap on the approval banner and rejection submission with the keyboard open. The simulator controller flagged the banner as covered by an Expo toolbar, and the rejection form actions did not come into view in the two attempted swipes. Opening Review from the Squad pending list works. Expo dev logs also report two unmatched root Stack declarations for `(auth)` and `(setup)`, although signup and onboarding navigated successfully. Restarted login persistence, the additional log forms, a second fresh simulator run, and both required physical-phone rehearsals remain pending.
 
 ### Step 12 follow-up – Integration testing (2026-11-27)
 
