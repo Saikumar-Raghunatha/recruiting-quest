@@ -326,6 +326,11 @@ export const BADGES: BadgeDef[] = [
   { key: 'OFFER_UNLOCKED', name: 'Offer Unlocked', icon: '🏆', description: 'S5_LOG_OUTCOME approved' },
 ];
 
+/** Looks up a badge definition by its `user_badges.badge_key`. */
+export function getBadgeDef(badgeKey: string): BadgeDef | undefined {
+  return BADGES.find((badge) => badge.key === badgeKey);
+}
+
 /** Level table (docs/05 §3): total xp_total needed to reach each level. */
 export const LEVELS: LevelDef[] = [
   { level: 1, title: 'Rookie', xpNeeded: 0 },

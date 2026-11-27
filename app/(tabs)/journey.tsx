@@ -1,12 +1,13 @@
-// Journey tab (home): the 5-stage journey map — stage islands with mission nodes, tap to
-// open Mission detail (docs/03 #6). The header bar and "Recommended for you" section come
-// later (Step 6, Step 8).
+// Journey tab (home): the header bar, then the 5-stage journey map — stage islands with
+// mission nodes, tap to open Mission detail (docs/03 #6). The "Recommended for you"
+// section comes later (Step 8).
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HeaderBar } from '@/components/HeaderBar';
 import { StageIsland } from '@/components/StageIsland';
 import { useGame } from '@/context/GameContext';
 import { STAGES } from '@/game/catalog';
@@ -26,6 +27,7 @@ export default function JourneyScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Your journey</Text>
 

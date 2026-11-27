@@ -275,10 +275,11 @@ export async function getLogCountProgress(mission: UserMission): Promise<number>
  * Re-checks every `log_count` mission the user has **available** and completes any that
  * reached their target: saves an evidence row ("Count reached N"), marks it `completed`,
  * and — for a base mission — checks whether its stage just unlocked the next one. Called
- * after any log entry is added, edited or deleted (docs/04 §5). Does **not** award XP yet
- * (Step 6).
+ * after any log entry is added, edited or deleted (docs/04 §5). Returns the missions that
+ * were just completed (now carrying their final `status`/`completedAt`), so the caller
+ * (GameContext's `processEvent`, Step 6) knows to award their XP. Does not award XP itself.
  */
-export async function recomputeLogCountMissions(userId: string): Promise<void> {
+export async function recomputeLogCountMissions(userId: string): Promise<UserMission[]> {
   const { data: logCountRows, error: fetchError } = await supabase
     .from('user_missions')
     .select('*')
@@ -292,6 +293,7 @@ export async function recomputeLogCountMissions(userId: string): Promise<void> {
   }
 
   const missions = (logCountRows as UserMissionRow[]).map(toUserMission);
+  const completedMissions: UserMission[] = [];
 
   for (const mission of missions) {
     const createdAts = await entryCreatedAtsForMission(mission);
@@ -310,9 +312,10 @@ export async function recomputeLogCountMissions(userId: string): Promise<void> {
       throw new Error('Could not save your progress. Check your connection and try again.');
     }
 
+    const completedAt = new Date().toISOString();
     const { error: completeError } = await supabase
       .from('user_missions')
-      .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
+      .update({ status: 'completed' satisfies MissionStatus, completed_at: completedAt })
       .eq('id', mission.id);
 
     if (completeError) {
@@ -320,8 +323,12 @@ export async function recomputeLogCountMissions(userId: string): Promise<void> {
       throw new Error('Could not mark this mission complete. Check your connection and try again.');
     }
 
+    completedMissions.push({ ...mission, status: 'completed', completedAt });
+
     if (mission.source === 'base') {
       await unlockNextStageIfComplete(userId, mission.stage);
     }
   }
+
+  return completedMissions;
 }

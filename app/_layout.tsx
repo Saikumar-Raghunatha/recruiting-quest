@@ -8,6 +8,7 @@ import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } f
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { GameProvider } from '@/context/GameContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
@@ -144,6 +145,7 @@ export default function RootLayout() {
           <LaunchGate>
             <RootNavigator />
           </LaunchGate>
+          <RewardOverlay />
         </ThemeProvider>
       </GameProvider>
     </AuthProvider>

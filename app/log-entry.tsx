@@ -59,7 +59,7 @@ export default function LogEntryScreen() {
   const { kind, id } = useLocalSearchParams<{ kind: LogEntryKind; id?: string }>();
   const router = useRouter();
   const { session } = useAuth();
-  const { recomputeLogCountMissions } = useGame();
+  const { recomputeLogCountMissions, processEvent } = useGame();
 
   const isEditing = Boolean(id);
 
@@ -171,6 +171,29 @@ export default function LogEntryScreen() {
     return Object.keys(errors).length === 0;
   }
 
+  /**
+   * Re-checks log_count missions and runs processEvent for anything XP-worthy, now that
+   * the entry itself is safely saved. Best-effort and fire-and-forget on purpose: the
+   * entry already saved by the time this runs, so a failure here must not show an error
+   * (the user would retry a "failed" save that actually succeeded, creating a duplicate).
+   */
+  function recomputeAndProcessXp(justLoggedKind?: LogEntryKind) {
+    recomputeLogCountMissions()
+      .then((completedMissions) => {
+        const missionSources = completedMissions.map((mission) => ({ kind: 'mission' as const, mission }));
+        if (justLoggedKind) {
+          return processEvent([{ kind: 'log_entry', entryKind: justLoggedKind }, ...missionSources]);
+        }
+        if (missionSources.length > 0) {
+          return processEvent(missionSources);
+        }
+        return undefined;
+      })
+      .catch((err) => {
+        if (__DEV__) console.error('[log-entry] recompute/processEvent failed after save:', err);
+      });
+  }
+
   async function handleSave() {
     if (!session) return;
     setFormError(null);
@@ -208,14 +231,16 @@ export default function LogEntryScreen() {
         if (isEditing && id) await updateInterview(id, input);
         else await createInterview(session.user.id, input);
       }
-
-      await recomputeLogCountMissions();
-      router.back();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
-    } finally {
       setIsSaving(false);
+      return;
     }
+
+    // The entry is saved — leave the modal, then handle XP (docs/05 §2's per-entry
+    // amount is only for *logging* a new entry, not editing one) as best-effort.
+    router.back();
+    recomputeAndProcessXp(isEditing ? undefined : kind);
   }
 
   function handleDeletePress() {
@@ -233,14 +258,16 @@ export default function LogEntryScreen() {
       if (kind === 'application') await deleteApplication(id);
       else if (kind === 'coffee_chat') await deleteCoffeeChat(id);
       else if (kind === 'interview') await deleteInterview(id);
-
-      await recomputeLogCountMissions();
-      router.back();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
-    } finally {
       setIsDeleting(false);
+      return;
     }
+
+    // Deleted — leave the modal, then re-check mission progress as best-effort (a delete
+    // never awards XP, but it can change a log_count mission's count).
+    router.back();
+    recomputeAndProcessXp();
   }
 
   if (isLoading) {

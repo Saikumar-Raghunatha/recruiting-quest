@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import {
   listMyApplications,
@@ -97,6 +98,7 @@ export default function LogScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <HeaderBar />
       <View style={styles.segmentedControl}>
         {SEGMENTS.map((item) => (
           <Pressable

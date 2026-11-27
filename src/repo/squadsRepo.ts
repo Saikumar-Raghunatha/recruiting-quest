@@ -4,6 +4,7 @@
 import { getMyProfile } from '@/repo/profilesRepo';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
+import { mondayOf, toLocalDateString } from '@/utils/dates';
 
 /** One row from `squads` (docs/02 §4.1), converted to camelCase. */
 export type Squad = {
@@ -108,4 +109,51 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
   const squad = toSquad(data as SquadRow);
   await postJoinedSquadActivity(squad.id, userId);
   return squad;
+}
+
+/** The signed-in user's own squad row (docs/02 §4.1) — null only if they're not in one yet. */
+export async function getSquad(squadId: string): Promise<Squad | null> {
+  const { data, error } = await supabase.from('squads').select('*').eq('id', squadId).maybeSingle();
+
+  if (error) {
+    logSupabaseError('squadsRepo.getSquad', error);
+    throw new Error('Could not load your squad. Check your connection and try again.');
+  }
+
+  return data ? toSquad(data as SquadRow) : null;
+}
+
+/**
+ * Total applications logged this week by every human member of `squadId` (docs/05 §7's
+ * raid progress) — RLS already lets any squad member read every squadmate's applications
+ * (`applications_select`), so this is a plain read, no RPC needed.
+ */
+export async function getSquadWeeklyApplicationCount(squadId: string, today: Date = new Date()): Promise<number> {
+  const { data: members, error: membersError } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('squad_id', squadId)
+    .eq('is_bot', false);
+
+  if (membersError) {
+    logSupabaseError('squadsRepo.getSquadWeeklyApplicationCount (members)', membersError);
+    throw new Error('Could not check the squad raid. Check your connection and try again.');
+  }
+
+  const memberIds = (members as { id: string }[]).map((member) => member.id);
+  if (memberIds.length === 0) return 0;
+
+  const monday = toLocalDateString(mondayOf(today));
+  const { count, error } = await supabase
+    .from('applications')
+    .select('id', { count: 'exact', head: true })
+    .in('user_id', memberIds)
+    .gte('applied_on', monday);
+
+  if (error) {
+    logSupabaseError('squadsRepo.getSquadWeeklyApplicationCount (applications)', error);
+    throw new Error('Could not check the squad raid. Check your connection and try again.');
+  }
+
+  return count ?? 0;
 }
