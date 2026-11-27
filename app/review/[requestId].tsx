@@ -13,6 +13,7 @@ import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { APPROVAL_CHECKLISTS } from '@/game/catalog';
+import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
@@ -21,7 +22,7 @@ const MIN_COMMENT_LENGTH = 10;
 export default function ReviewRequestScreen() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
-  const { profile, getMissionById, processEvent } = useGame();
+  const { profile, aiEnabled, getMissionById, processEvent } = useGame();
   const { members, requests, respondToRequest } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
@@ -114,13 +115,15 @@ export default function ReviewRequestScreen() {
   }
 
   const isReviewer = profile?.id === request.reviewerId;
+  const showAi = aiEnabled && (mission.userId === profile?.id
+    || members.some((member) => member.id === mission.userId && member.aiEnabled));
   const requesterName = nameFor(request.requesterId);
   const reviewerName = nameFor(request.reviewerId);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{mission.title}</Text>
+        <Text style={styles.title}>{getMissionTitle(mission, showAi)}</Text>
         <Text style={styles.subtitle}>
           {requesterName} asks {isReviewer ? 'you' : reviewerName} to confirm
         </Text>

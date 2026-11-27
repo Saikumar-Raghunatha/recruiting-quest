@@ -250,6 +250,23 @@ export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<voi
   }
 }
 
+/** Saves validated copy without changing the mission or replacing previously saved AI copy. */
+export async function saveMissionAiCopy(userId: string, entries: { id: string; title: string; tip: string }[]): Promise<void> {
+  for (const { id, title, tip } of entries) {
+    const { error } = await supabase.from('user_missions')
+      .update({ ai_title: title, ai_tip: tip })
+      .eq('user_id', userId)
+      .eq('id', id)
+      .is('ai_title', null)
+      .is('ai_tip', null);
+
+    if (error) {
+      logSupabaseError('missionsRepo.saveMissionAiCopy', error);
+      throw new Error('Could not save personalized mission copy.');
+    }
+  }
+}
+
 /** Any mission visible via RLS (yours or a squadmate's) — the approval flow needs to look
  * up the *requester's* mission on the reviewer's phone, which isn't in that phone's own
  * `listMyMissions` result (docs/08 Step 7). */

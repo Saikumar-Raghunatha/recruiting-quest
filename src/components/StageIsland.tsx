@@ -5,16 +5,18 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { MissionNode } from '@/components/MissionNode';
 import type { Stage } from '@/game/catalog';
+import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
 type Props = {
   stage: Stage;
   missions: UserMission[];
+  aiEnabled: boolean;
   onPressMission: (missionId: string) => void;
 };
 
-export function StageIsland({ stage, missions, onPressMission }: Props) {
+export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Props) {
   const isStageLocked = missions.length > 0 && missions.every((mission) => mission.status === 'locked');
 
   return (
@@ -30,7 +32,7 @@ export function StageIsland({ stage, missions, onPressMission }: Props) {
         {missions.map((mission) => (
           <MissionNode
             key={mission.id}
-            title={mission.title}
+            title={getMissionTitle(mission, aiEnabled)}
             status={mission.status}
             onPress={() => onPressMission(mission.id)}
           />

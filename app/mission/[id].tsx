@@ -13,6 +13,7 @@ import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
+import { getMissionCopy } from '@/game/missionCopy';
 import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
@@ -35,6 +36,7 @@ export default function MissionDetailScreen() {
   const {
     profile,
     missions,
+    aiEnabled,
     isLoading: isMissionsLoading,
     error: missionsError,
     refreshMissions,
@@ -156,10 +158,7 @@ export default function MissionDetailScreen() {
 
   const template = getMissionTemplate(mission.templateKey);
   const stage = getStage(mission.stage);
-  // Shown title/tip is the rule-based text until Step 9 adds the AI toggle that gates
-  // ai_title/ai_tip (docs/04 §7); they're always null before then, so this is equivalent.
-  const displayTitle = mission.aiTitle ?? mission.title;
-  const displayTip = mission.aiTip ?? template?.builtInTip ?? '';
+  const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
 
   const missionRequests: ConfirmationRequest[] = requests

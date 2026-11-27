@@ -151,3 +151,13 @@ export async function setCurrentStage(userId: string, stage: number): Promise<vo
     throw new Error('Could not update your stage. Check your connection and try again.');
   }
 }
+
+/** Saves the user's AI personalization preference (docs/03 #14). */
+export async function setAiPreference(userId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ ai_enabled: enabled }).eq('id', userId);
+
+  if (error) {
+    logSupabaseError('profilesRepo.setAiPreference', error);
+    throw new Error('Could not save your AI preference. Check your connection and try again.');
+  }
+}

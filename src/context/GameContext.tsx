@@ -7,15 +7,17 @@
 // sets `rewardPayload`, which the global <RewardOverlay/> (rendered once in app/_layout.tsx)
 // reads and shows.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { getProvider } from '@/ai';
+import { AIRequestError } from '@/ai/openaiCompatible';
 import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
 import { hasAlreadyPaidRaid, raidProgress, raidReason, RAID_PAYOUT_XP } from '@/game/raid';
-import { buildUserStats } from '@/game/stats';
+import { buildUserStats, type UserStats } from '@/game/stats';
 import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
 import {
   levelFor,
@@ -44,10 +46,11 @@ import {
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
   revertApprovalMission as revertApprovalMissionRepo,
+  saveMissionAiCopy,
   updateMissionReasons,
   type UserMission,
 } from '@/repo/missionsRepo';
-import { getMyProfile, type Profile } from '@/repo/profilesRepo';
+import { getMyProfile, setAiPreference, type Profile } from '@/repo/profilesRepo';
 import { getSquad, getSquadWeeklyApplicationCount } from '@/repo/squadsRepo';
 import {
   countTodayXpEventsWithReason,
@@ -79,6 +82,9 @@ export type RewardPayload = {
 type GameContextValue = {
   profile: Profile | null;
   missions: UserMission[];
+  aiEnabled: boolean;
+  aiKeyRejected: boolean;
+  setAiEnabled: (enabled: boolean) => Promise<void>;
   /** True only while the very first load is in flight. */
   isLoading: boolean;
   error: string | null;
@@ -117,6 +123,7 @@ type GameContextValue = {
 };
 
 const GameContext = createContext<GameContextValue | undefined>(undefined);
+const aiProvider = getProvider();
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
@@ -127,11 +134,50 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rewardPayload, setRewardPayload] = useState<RewardPayload | null>(null);
+  const [aiKeyRejected, setAiKeyRejected] = useState(false);
+  const pendingPreference = useRef<{ userId: string; enabled: boolean } | null>(null);
+  const preferenceVersion = useRef(0);
+  const engineQueue = useRef(Promise.resolve());
+  const personalizingIds = useRef(new Set<string>());
+  const missionsRead = useRef(0);
+  const activeUser = useRef(userId);
+
+  useEffect(() => {
+    activeUser.current = userId;
+    return () => {
+      activeUser.current = null;
+    };
+  }, [userId]);
+
+  const setAiEnabled = useCallback(async (enabled: boolean) => {
+    if (!userId || !profile || pendingPreference.current?.userId === userId) return;
+    const previous = profile.aiEnabled;
+    const preference = { userId, enabled };
+    pendingPreference.current = preference;
+    preferenceVersion.current += 1;
+    setProfile((current) => current?.id === userId ? { ...current, aiEnabled: enabled } : current);
+
+    try {
+      await setAiPreference(userId, enabled);
+    } catch (error) {
+      setProfile((current) => current?.id === userId ? { ...current, aiEnabled: previous } : current);
+      throw error;
+    } finally {
+      if (pendingPreference.current === preference) {
+        pendingPreference.current = null;
+        preferenceVersion.current += 1;
+      }
+    }
+  }, [userId, profile]);
 
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
+    const version = preferenceVersion.current;
     try {
-      setProfile(await getMyProfile(userId));
+      const fresh = await getMyProfile(userId);
+      if (activeUser.current !== userId || version !== preferenceVersion.current) return;
+      const pending = pendingPreference.current;
+      setProfile(fresh && pending?.userId === userId ? { ...fresh, aiEnabled: pending.enabled } : fresh);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -140,13 +186,60 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const refreshMissions = useCallback(async () => {
     if (!userId) return;
+    const read = ++missionsRead.current;
     try {
-      setMissions(await listMyMissions(userId));
+      const fresh = await listMyMissions(userId);
+      if (activeUser.current !== userId || read !== missionsRead.current) return;
+      setMissions(fresh);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      if (activeUser.current === userId && read === missionsRead.current) {
+        setError(err instanceof Error ? err.message : 'Something went wrong.');
+      }
     }
   }, [userId]);
+
+  const personalizeMissions = useCallback(async (batch: UserMission[], stats: UserStats, freshProfile: Profile) => {
+    const pending = pendingPreference.current;
+    const enabled = pending?.userId === freshProfile.id ? pending.enabled : freshProfile.aiEnabled;
+    if (!enabled || !aiProvider.isConfigured() || globalThis.navigator?.onLine === false) return;
+
+    const candidates = batch.filter(({ id, aiTitle, aiTip }) => !aiTitle && !aiTip && !personalizingIds.current.has(id));
+    if (candidates.length === 0) return;
+    for (const { id } of candidates) personalizingIds.current.add(id);
+
+    try {
+      const { missions: copy } = await aiProvider.personalize({
+        targetRole: stats.targetRole,
+        currentStage: stats.currentStage,
+        daysToTarget: stats.daysToTarget,
+        weeklyHours: stats.weeklyHours,
+        stats: {
+          totalApplications: stats.totalApplications,
+          responseRatePct: Math.round(stats.responseRate * 100),
+          interviews: stats.interviews,
+          offers: stats.offers,
+          coffeeChats: stats.coffeeChats,
+        },
+        missions: candidates.map(({ id, templateKey, title, description, reason }) => ({
+          id, templateKey, title, description, reason: reason ?? undefined,
+        })),
+      });
+      setAiKeyRejected(false);
+      if (copy.length > 0 && activeUser.current === freshProfile.id) {
+        await saveMissionAiCopy(freshProfile.id, copy);
+        await refreshMissions();
+      }
+    } catch (error) {
+      if (error instanceof AIRequestError && error.keyRejected) {
+        setAiKeyRejected(true);
+      }
+      // A provider or database error must never log the key, prompt, or reply.
+      console.warn('[GameContext] Could not personalize missions. Using built-in copy.');
+    } finally {
+      for (const { id } of candidates) personalizingIds.current.delete(id);
+    }
+  }, [refreshMissions]);
 
   const refresh = useCallback(async () => {
     await Promise.all([refreshProfile(), refreshMissions()]);
@@ -192,47 +285,70 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * returns. Best-effort — a failure here must never surface as an error for whatever the
    * user just did.
    */
-  const runRecommendationEngine = useCallback(async () => {
-    if (!userId) return;
-    try {
-      const [freshProfile, freshMissions, applications, coffeeChats, interviews] = await Promise.all([
-        getMyProfile(userId),
-        listMyMissions(userId),
-        listMyApplications(userId),
-        listMyCoffeeChats(userId),
-        listMyInterviews(userId),
-      ]);
-      if (!freshProfile) return;
+  const runRecommendationEngine = useCallback(() => {
+    async function run() {
+      if (!userId || activeUser.current !== userId) return;
+      const preferenceAtStart = preferenceVersion.current;
+      try {
+        const [freshProfile, freshMissions, applications, coffeeChats, interviews] = await Promise.all([
+          getMyProfile(userId),
+          listMyMissions(userId),
+          listMyApplications(userId),
+          listMyCoffeeChats(userId),
+          listMyInterviews(userId),
+        ]);
+        if (!freshProfile || activeUser.current !== userId) return;
 
-      const stats = buildUserStats(
-        {
-          applications: applications.map((application) => ({
-            status: application.status,
-            appliedOn: application.appliedOn,
-          })),
-          coffeeChats,
-          interviews,
-        },
-        {
-          currentStage: freshProfile.currentStage as 1 | 2 | 3 | 4 | 5,
-          weeklyHours: freshProfile.weeklyHours ?? 0,
-          targetRole: freshProfile.targetRole ?? '',
-          targetDate: freshProfile.targetDate,
-        },
-      );
+        const stats = buildUserStats(
+          {
+            applications: applications.map((application) => ({
+              status: application.status,
+              appliedOn: application.appliedOn,
+            })),
+            coffeeChats,
+            interviews,
+          },
+          {
+            currentStage: freshProfile.currentStage as 1 | 2 | 3 | 4 | 5,
+            weeklyHours: freshProfile.weeklyHours ?? 0,
+            targetRole: freshProfile.targetRole ?? '',
+            targetDate: freshProfile.targetDate,
+          },
+        );
 
-      const now = new Date();
-      const recommendations = recommend(stats, freshMissions, now);
-      const reasonUpdates = refreshReasons(stats, freshMissions, now);
-      if (recommendations.length === 0 && reasonUpdates.length === 0) return;
+        const now = new Date();
+        const recommendations = recommend(stats, freshMissions, now);
+        const reasonUpdates = refreshReasons(stats, freshMissions, now);
+        const created = await createRecommendedMissions(userId, recommendations);
+        if (reasonUpdates.length > 0) await updateMissionReasons(reasonUpdates);
+        if (created.length > 0 || reasonUpdates.length > 0) await refreshMissions();
 
-      if (recommendations.length > 0) await createRecommendedMissions(userId, recommendations);
-      if (reasonUpdates.length > 0) await updateMissionReasons(reasonUpdates);
-      await refreshMissions();
-    } catch (err) {
-      if (__DEV__) console.error('[GameContext] runRecommendationEngine failed:', err);
+        if (activeUser.current !== userId || preferenceAtStart !== preferenceVersion.current) return;
+
+        // Fresh Supabase reads gate these calls on native. Display the rule
+        // missions immediately; provider work runs independently of the engine and UI.
+        const recommendationBatch = [...freshMissions, ...created].filter(
+          (mission) => mission.source === 'recommended' && mission.status !== 'completed',
+        );
+        void personalizeMissions(recommendationBatch, stats, freshProfile);
+
+        for (let stage = 2; stage <= freshProfile.currentStage; stage += 1) {
+          const stageBatch = freshMissions.filter(
+            (mission) => mission.source === 'base' && mission.stage === stage && mission.status !== 'locked',
+          );
+          if (stageBatch.every((mission) => mission.status === 'completed')) continue;
+          void personalizeMissions(stageBatch, stats, freshProfile);
+        }
+      } catch (err) {
+        if (__DEV__) console.error('[GameContext] runRecommendationEngine failed:', err);
+      }
     }
-  }, [userId, refreshMissions]);
+
+    // Foreground, focus, and log saves can all trigger the engine at once.
+    const queued = engineQueue.current.then(run);
+    engineQueue.current = queued;
+    return queued;
+  }, [userId, refreshMissions, personalizeMissions]);
 
   // Foreground re-run (docs/04 §5's "the app comes to the foreground" trigger) — cheap,
   // catches anything missed while the app was backgrounded.
@@ -451,7 +567,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     await devUnlockAllStagesRepo(userId);
     await refreshMissions();
-  }, [userId, refreshMissions]);
+    void runRecommendationEngine();
+  }, [userId, refreshMissions, runRecommendationEngine]);
 
   const getMissionById = useCallback((missionId: string) => getMissionByIdRepo(missionId), []);
 
@@ -499,6 +616,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     () => ({
       profile,
       missions,
+      aiEnabled: Boolean(profile?.aiEnabled && aiProvider.isConfigured()),
+      aiKeyRejected,
+      setAiEnabled,
       isLoading,
       error,
       refreshProfile,
@@ -520,6 +640,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [
       profile,
       missions,
+      aiKeyRejected,
+      setAiEnabled,
       isLoading,
       error,
       refreshProfile,

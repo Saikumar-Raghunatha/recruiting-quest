@@ -92,7 +92,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     if (!config.supabase.isConfigured) return;
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      logSupabaseError('AuthContext.signOut', error);
+      throw new Error('Could not log out. Check your connection and try again.');
+    }
   };
 
   const value = useMemo<AuthContextValue>(

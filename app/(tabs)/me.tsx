@@ -1,10 +1,11 @@
 // Me tab: the header bar, basic profile info (docs/03 #10), a badges grid (earned in
 // color, unearned grey with the name hidden), and a Dev tools section shown only when
-// EXPO_PUBLIC_DEV_TOOLS=true (AGENTS.md §7). Settings comes later (Step 9).
+// EXPO_PUBLIC_DEV_TOOLS=true (AGENTS.md §7). The gear opens Settings.
 
-import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -28,6 +29,7 @@ function formatTargetDate(dateString: string): string {
 }
 
 export default function MeScreen() {
+  const router = useRouter();
   const { session } = useAuth();
   const {
     profile,
@@ -95,7 +97,16 @@ export default function MeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Me</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Me</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={() => router.push('/settings')}
+            style={styles.settingsButton}>
+            <Ionicons name="settings-outline" size={fontSizes.xl} color={colors.text} />
+          </Pressable>
+        </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
@@ -172,6 +183,14 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSizes.xxl,
     fontWeight: fontWeights.bold,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  settingsButton: {
+    padding: spacing.md,
   },
   error: {
     color: colors.danger,

@@ -10,6 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
+import { getMissionTitle } from '@/game/missionCopy';
+import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
 function timeAgo(iso: string): string {
@@ -24,10 +26,10 @@ function timeAgo(iso: string): string {
 
 export default function SquadScreen() {
   const router = useRouter();
-  const { profile, getMissionById } = useGame();
+  const { profile, aiEnabled, getMissionById } = useGame();
   const { squad, members, feed, requests, isLoading, error, refresh } = useSquad();
 
-  const [missionTitles, setMissionTitles] = useState<Record<string, string>>({});
+  const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
 
@@ -43,10 +45,10 @@ export default function SquadScreen() {
 
     Promise.all(toFetch.map((request) => getMissionById(request.userMissionId)))
       .then((results) => {
-        setMissionTitles((prev) => {
+        setReviewMissions((prev) => {
           const next = { ...prev };
           results.forEach((mission, i) => {
-            if (mission) next[toFetch[i].userMissionId] = mission.title;
+            if (mission) next[toFetch[i].userMissionId] = mission;
           });
           return next;
         });
@@ -56,6 +58,12 @@ export default function SquadScreen() {
 
   function requesterName(requesterId: string): string {
     return members.find((member) => member.id === requesterId)?.displayName?.trim() || 'A squadmate';
+  }
+
+  function reviewTitle(missionId: string, requesterId: string): string {
+    const mission = reviewMissions[missionId];
+    const requester = members.find((member) => member.id === requesterId);
+    return mission ? getMissionTitle(mission, aiEnabled && requester?.aiEnabled === true) : '…';
   }
 
   async function handleRefresh() {
@@ -94,7 +102,7 @@ export default function SquadScreen() {
           pendingReviews.map((request) => (
             <Pressable key={request.id} style={styles.row} onPress={() => router.push(`/review/${request.id}`)}>
               <Text style={styles.rowTitle}>
-                {requesterName(request.requesterId)} · {missionTitles[request.userMissionId] ?? '…'}
+                {requesterName(request.requesterId)} · {reviewTitle(request.userMissionId, request.requesterId)}
               </Text>
               <Text style={styles.rowAction}>Review</Text>
             </Pressable>

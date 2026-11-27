@@ -17,18 +17,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
+import { getMissionTitle } from '@/game/missionCopy';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
+import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 
 const VISIBLE_MS = 6000;
 
 type BannerPayload =
-  | { kind: 'review_request'; requestId: string; requesterName: string; missionTitle: string }
-  | { kind: 'answered'; approved: boolean; reviewerName: string; missionTitle: string };
+  | { kind: 'review_request'; requestId: string; requesterName: string; mission: UserMission | null }
+  | { kind: 'answered'; approved: boolean; reviewerName: string; mission: UserMission | null };
 
 export function ApprovalBanner() {
   const router = useRouter();
-  const { profile, missions, getMissionById, completeApprovalMission, revertApprovalMission } = useGame();
+  const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, revertApprovalMission } = useGame();
   const { members, requests } = useSquad();
   const [banner, setBanner] = useState<BannerPayload | null>(null);
 
@@ -54,7 +56,7 @@ export function ApprovalBanner() {
               kind: 'review_request',
               requestId: request.id,
               requesterName,
-              missionTitle: mission?.title ?? 'a mission',
+              mission,
             });
           })
           .catch(() => undefined);
@@ -85,7 +87,7 @@ export function ApprovalBanner() {
             kind: 'answered',
             approved: request.status === 'approved',
             reviewerName,
-            missionTitle: mission?.title ?? 'your mission',
+            mission: mission ?? null,
           });
         }
       }
@@ -103,6 +105,13 @@ export function ApprovalBanner() {
 
   if (!banner) return null;
 
+  const mission = missions.find((candidate) => candidate.id === banner.mission?.id) ?? banner.mission;
+  const showAi = aiEnabled && (mission?.userId === profile?.id
+    || members.some((member) => member.id === mission?.userId && member.aiEnabled));
+  const missionTitle = mission
+    ? getMissionTitle(mission, showAi)
+    : banner.kind === 'review_request' ? 'a mission' : 'mission';
+
   function handlePress() {
     if (banner?.kind === 'review_request') {
       router.push(`/review/${banner.requestId}`);
@@ -115,11 +124,11 @@ export function ApprovalBanner() {
       <Pressable style={styles.banner} onPress={handlePress} accessibilityRole="button">
         {banner.kind === 'review_request' ? (
           <Text style={styles.text}>
-            {banner.requesterName} asks you to confirm: {banner.missionTitle} · Review
+            {banner.requesterName} asks you to confirm: {missionTitle} · Review
           </Text>
         ) : (
           <Text style={styles.text}>
-            {banner.reviewerName} {banner.approved ? 'approved' : 'rejected'} your {banner.missionTitle}{' '}
+            {banner.reviewerName} {banner.approved ? 'approved' : 'rejected'} your {missionTitle}{' '}
             {banner.approved ? '✅' : '❌'}
           </Text>
         )}

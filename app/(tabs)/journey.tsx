@@ -12,11 +12,12 @@ import { HeaderBar } from '@/components/HeaderBar';
 import { StageIsland } from '@/components/StageIsland';
 import { useGame } from '@/context/GameContext';
 import { STAGES } from '@/game/catalog';
+import { getMissionTitle } from '@/game/missionCopy';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function JourneyScreen() {
   const router = useRouter();
-  const { missions, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
+  const { missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
 
   // Refetch every time this tab gains focus — Mission detail completes missions and can
   // unlock a stage, and this is the simplest way to see that without duplicating state.
@@ -52,7 +53,7 @@ export default function JourneyScreen() {
             {recommendedMissions.map((mission) => (
               <Pressable key={mission.id} onPress={() => router.push(`/mission/${mission.id}`)}>
                 <Card style={styles.recommendedCard}>
-                  <Text style={styles.recommendedTitle}>{mission.aiTitle ?? mission.title}</Text>
+                  <Text style={styles.recommendedTitle}>{getMissionTitle(mission, aiEnabled)}</Text>
                   {mission.reason ? <Text style={styles.recommendedReason}>{mission.reason}</Text> : null}
                 </Card>
               </Pressable>
@@ -66,6 +67,7 @@ export default function JourneyScreen() {
                 key={stage.id}
                 stage={stage}
                 missions={missions.filter((mission) => mission.stage === stage.id && mission.source === 'base')}
+                aiEnabled={aiEnabled}
                 onPressMission={(missionId) => router.push(`/mission/${missionId}`)}
               />
             ))
