@@ -39,27 +39,12 @@ function toSquad(row: SquadRow): Squad {
   };
 }
 
-// 6 uppercase characters, no 0/O or 1/I (docs/03 #5) — easy to read aloud between two phones.
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 6;
-// invite_code is UNIQUE in the database; this many tries makes a collision practically
-// impossible (33^6 ≈ 1.3 billion codes) while still failing safely instead of looping forever.
-const MAX_CODE_ATTEMPTS = 5;
-const POSTGRES_UNIQUE_VIOLATION = '23505';
-
-function randomInviteCode(): string {
-  let code = '';
-  for (let i = 0; i < CODE_LENGTH; i++) {
-    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-  }
-  return code;
-}
-
 /**
- * Posts "<name> started/joined the squad 🎉" to the feed. Best-effort: a failure here
- * shouldn't undo an already-successful create/join, so it's logged, not thrown.
+ * Posts "<name> joined the squad 🎉" to the feed after joinSquad(). Best-effort: a
+ * failure here shouldn't undo an already-successful join, so it's logged, not thrown.
+ * (createSquad's own feed post is done inside the create_squad() RPC itself, below.)
  */
-async function postJoinedSquadActivity(squadId: string, actorId: string, verb: 'started' | 'joined'): Promise<void> {
+async function postJoinedSquadActivity(squadId: string, actorId: string): Promise<void> {
   const profile = await getMyProfile(actorId).catch(() => null);
   const name = profile?.displayName?.trim() || 'A new squadmate';
 
@@ -67,7 +52,7 @@ async function postJoinedSquadActivity(squadId: string, actorId: string, verb: '
     squad_id: squadId,
     actor_id: actorId,
     type: 'joined_squad',
-    message: `${name} ${verb} the squad 🎉`,
+    message: `${name} joined the squad 🎉`,
   });
 
   if (error) {
@@ -77,43 +62,26 @@ async function postJoinedSquadActivity(squadId: string, actorId: string, verb: '
 }
 
 /**
- * Creates a new squad with a fresh invite code, makes the creator its first member, and
- * posts the "started the squad" feed item. docs/03 #5: "Create a squad".
+ * Creates a new squad via the create_squad() RPC (docs/02 §6). A plain client-side INSERT
+ * doesn't work here: squads_select only lets a member read a squad, and right after the
+ * INSERT the creator's own profiles.squad_id isn't set yet, so the follow-up SELECT needed
+ * to hand the new row back to the app would see zero rows. create_squad() does the whole
+ * flow server-side instead — generates the invite code, inserts the squad, sets the
+ * caller's squad_id, and posts the "started the squad" feed item — with elevated rights,
+ * so RLS never blocks it. docs/03 #5: "Create a squad".
  */
-export async function createSquad(name: string, creatorId: string): Promise<Squad> {
-  let lastError: { message: string; code?: string } | null = null;
+export async function createSquad(name: string): Promise<Squad> {
+  const { data, error } = await supabase.rpc('create_squad', { squad_name: name });
 
-  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
-    const { data, error } = await supabase
-      .from('squads')
-      .insert({ name, invite_code: randomInviteCode(), created_by: creatorId })
-      .select('*')
-      .single();
-
-    if (!error) {
-      const squad = toSquad(data as SquadRow);
-
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({ squad_id: squad.id })
-        .eq('id', creatorId);
-
-      if (profileError) {
-        logSupabaseError('squadsRepo.createSquad (profile update)', profileError);
-        throw new Error('Could not join your new squad. Check your connection and try again.');
-      }
-
-      await postJoinedSquadActivity(squad.id, creatorId, 'started');
-      return squad;
+  if (error) {
+    if (error.message === 'ALREADY_IN_SQUAD') {
+      throw new Error("You're already in a squad.");
     }
-
-    lastError = error;
-    // Anything other than "that invite code is already taken" won't be fixed by retrying.
-    if (error.code !== POSTGRES_UNIQUE_VIOLATION) break;
+    logSupabaseError('squadsRepo.createSquad', error);
+    throw new Error('Could not create your squad. Check your connection and try again.');
   }
 
-  logSupabaseError('squadsRepo.createSquad (insert)', lastError);
-  throw new Error('Could not create your squad. Check your connection and try again.');
+  return toSquad(data as SquadRow);
 }
 
 /**
@@ -138,6 +106,6 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
   }
 
   const squad = toSquad(data as SquadRow);
-  await postJoinedSquadActivity(squad.id, userId, 'joined');
+  await postJoinedSquadActivity(squad.id, userId);
   return squad;
 }

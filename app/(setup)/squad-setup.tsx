@@ -46,7 +46,7 @@ export default function SquadSetupScreen() {
 
     setIsCreating(true);
     try {
-      const squad = await createSquad(trimmedName, session.user.id);
+      const squad = await createSquad(trimmedName);
       setCreatedSquad(squad);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');

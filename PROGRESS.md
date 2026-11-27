@@ -4,9 +4,9 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 3 – Onboarding + squad create/join (plus a post-Step-3 fix, see Step log)
+- **Last completed step:** Step 3 – Onboarding + squad create/join (plus two post-Step-3 fixes, see Step log)
 - **Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools
-- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must (re-)run `supabase/schema.sql` in the Supabase SQL editor** before Onboarding/Squad setup will work. This is almost certainly also the cause of the "Could not save your profile" bug fixed below: every column/type/CHECK value/RLS policy in `schema.sql` matches what Onboarding sends, so the insert being rejected on a project where `profiles`/`user_missions` stay empty points at the live database not having the current policies — i.e. `schema.sql` not (re-)run — rather than a code bug. **Confirm with the user it's been (re-)run**, then watch the Metro/Expo logs on the next attempt: every repo/context function now logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`, which will show the exact Postgres error if it happens again.
+- **Overall state:** 🟡 partly working — code is done and typechecks, but **you must (re-)run `supabase/schema.sql` in the Supabase SQL editor** before Onboarding/Squad setup will work. This step added a genuinely new function (`create_squad`) and removed a policy (`squads_insert`) — **re-running the whole file is required**, not optional this time (see the "Fix: create squad via RPC" log entry for the exact SQL). Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
 
 ## Environment
 | Item | Value |
@@ -17,7 +17,7 @@
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is) |
 | AI provider in .env | **gemini** (a key is present; not used until Step 9) |
 | DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
-| schema.sql last run in Supabase | **not yet (or out of date)** — you must run the current `supabase/schema.sql` before Onboarding/Squad setup will work; Step 3 changed `join_squad()`'s error message (see Step 3 log entry) |
+| schema.sql last run in Supabase | **not yet (or out of date)** — you must run the current `supabase/schema.sql` before Onboarding/Squad setup will work; it now also defines `create_squad()` and removes the `squads_insert` policy (see "Fix: create squad via RPC" log entry) |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -48,6 +48,7 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 3] `createSquad`/`joinSquad` post to `activity_feed` as a **best-effort** step after the real work (creating the squad row, or the `join_squad` RPC) already succeeded — a feed-post failure is logged with `console.warn` and swallowed, not thrown, so it can't undo a squad you already created or joined. This means it's possible (though unlikely) to end up in a squad with no "joined_squad" feed item for that join. Acceptable for now since the feed itself isn't rendered until Step 7/10.
 - [Step 3] Onboarding's target date picker requires a date **strictly after today** (`minimumDate` = tomorrow) — not stated explicitly in the docs, but a "days to target" of 0 or negative didn't seem like a sensible thing to let someone pick. Relax this in Onboarding if the user wants today allowed.
 - [Fix, resolved] Onboarding's "Start my quest" showed "Could not save your profile. Check your connection and try again." and left `profiles`/`user_missions` empty. Investigated by comparing every field Onboarding sends (display name, target role, target date, hours/week) against `supabase/schema.sql`'s columns, types, CHECK constraints (`target_role`'s allowed strings, `weekly_hours` 1–40) and the `profiles_insert`/`user_missions_insert` RLS policies (`id = auth.uid()` / `user_id = auth.uid()`) — **no mismatch found**; the code and schema agree exactly. Given that, and that `PROGRESS.md` already flagged `schema.sql` as possibly not (re-)run on the live project, the most likely cause is the live database missing/out-of-date RLS policies, not a code bug — see "Overall state" above. Fixed what's fixable from the code side: (1) every repo function and `AuthContext`'s `signUp`/`signIn` now log the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` in dev, so the next failure shows the real Postgres error instead of only the friendly message; (2) `profilesRepo.createProfile` now `upsert`s instead of `insert`s, and `missionsRepo.createBaseMissions` now checks for existing rows first — so retrying "Start my quest" after a failed attempt (or a 2nd tap) can't fail on a duplicate-key error for a row that already saved. **Still needs from the user:** confirm `supabase/schema.sql` has been run on the live project; if the bug recurs, the new dev logs will show the exact error to act on.
+- [Fix, resolved] "Create squad" failed the same way, and this time the cause **was** a real gap in `supabase/schema.sql`: `squads_select` only lets a member read a squad (`id = my_squad_id()`), but a plain client-side `INSERT ... .select().single()` runs that SELECT immediately after the insert, while the creator's own `profiles.squad_id` is still null — so the read-back always saw zero rows, even though the INSERT itself was allowed by `squads_insert`. `docs/02` §6 never actually defined this (it only said "anyone signed in may INSERT a new squad", which is true but incomplete — it doesn't mention the row has to be read back too). Fixed the same way `join_squad()` already solves the identical problem for joining: added a `create_squad(name)` SECURITY DEFINER RPC that does the whole create flow — generate the invite code, insert the squad, set the caller's `squad_id`, post the `joined_squad` feed item, return the row — server-side in one step, and removed the now-unnecessary (and now-insufficient on its own) `squads_insert` policy. `squadsRepo.createSquad` calls the RPC instead of inserting directly; all client-side invite-code generation is gone.
 
 ## Decisions made during the build
 - [Step 1] Added `app/index.tsx` (a one-line `<Redirect href="/journey" />`), which is **not** in the `docs/07` §2 tree — why: every route in `docs/03` §6 lives inside a group (`(auth)`, `(setup)`, `(tabs)`), so the address `/` that Expo Go opens had nothing to match. Step 2 can put the launch gate either here or in `app/_layout.tsx`.
@@ -75,6 +76,86 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Fix – create squad via RPC (2026-11-27)
+**Status:** ✅ (code complete and typechecks; **the user must re-run `supabase/schema.sql`** — see below)
+**What was built:**
+- `supabase/schema.sql`: added `create_squad(squad_name text)`, a SECURITY DEFINER RPC (same pattern as `join_squad`): raises `ALREADY_IN_SQUAD` if the caller already has a `squad_id`; generates a unique 6-char invite code (same alphabet as before, no `0`/`O`/`1`/`I`), retrying up to 5 times on a rare collision; inserts the squad with `created_by = auth.uid()`; sets the caller's `profiles.squad_id`; inserts the `joined_squad` `activity_feed` row; returns the new squad row. Removed the `squads_insert` RLS policy — it allowed the INSERT but could never fix the real problem (the creator's own follow-up SELECT, blocked by `squads_select` until `squad_id` was set), so it's both insufficient alone and unnecessary now that `create_squad()` runs with elevated rights.
+- `src/repo/squadsRepo.ts`: `createSquad(name)` now calls the `create_squad` RPC instead of inserting into `squads` directly; all client-side invite-code generation (`CODE_ALPHABET`, `randomInviteCode`, the 5-attempt retry loop) is gone — the database generates and retries the code now. Translates `ALREADY_IN_SQUAD` into "You're already in a squad." `createSquad` dropped its now-unused `creatorId` parameter (the RPC uses `auth.uid()` server-side); `postJoinedSquadActivity` dropped its `verb` parameter since it's now only ever called for "joined" (create's feed post moved into the RPC itself).
+- `app/(setup)/squad-setup.tsx`: updated its one call site, `createSquad(trimmedName)`.
+- `docs/02-data-model.md` §6: documents that squads are created and joined only through `create_squad`/`join_squad` — no direct INSERT policy exists.
+**Files added/changed:** `supabase/schema.sql`, `src/repo/squadsRepo.ts`, `app/(setup)/squad-setup.tsx`, `docs/02-data-model.md`, `PROGRESS.md`.
+**Packages installed:** none.
+**Schema changes:** yes — added `create_squad(text)` and removed the `squads_insert` policy. **Re-run the whole `supabase/schema.sql` file** in the Supabase SQL editor (safe to re-run) — or, if you'd rather apply just the change, run:
+  ```sql
+  create or replace function create_squad(squad_name text)
+  returns squads
+  language plpgsql
+  security definer
+  set search_path = public
+  as $$
+  declare
+    new_squad squads;
+    code text;
+    code_alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    attempt int := 0;
+    max_attempts int := 5;
+    actor_name text;
+  begin
+    if exists (select 1 from profiles where id = auth.uid() and squad_id is not null) then
+      raise exception 'ALREADY_IN_SQUAD';
+    end if;
+
+    loop
+      attempt := attempt + 1;
+      code := '';
+      for i in 1..6 loop
+        code := code || substr(code_alphabet, 1 + floor(random() * length(code_alphabet))::int, 1);
+      end loop;
+
+      begin
+        insert into squads (name, invite_code, created_by)
+        values (squad_name, code, auth.uid())
+        returning * into new_squad;
+        exit;
+      exception when unique_violation then
+        if attempt >= max_attempts then
+          raise exception 'COULD_NOT_CREATE_CODE';
+        end if;
+      end;
+    end loop;
+
+    update profiles set squad_id = new_squad.id where id = auth.uid();
+
+    select p.display_name into actor_name from profiles p where p.id = auth.uid();
+
+    insert into activity_feed (squad_id, actor_id, type, message)
+    values (
+      new_squad.id,
+      auth.uid(),
+      'joined_squad',
+      coalesce(actor_name, 'A new squadmate') || ' started the squad 🎉'
+    );
+
+    return new_squad;
+  end;
+  $$;
+
+  grant execute on function create_squad(text) to authenticated;
+
+  drop policy if exists squads_insert on squads;
+  ```
+**Checks:** `npx tsc --noEmit` ✅ 0 errors · `npm test` — no tests yet (Step 4) · `npx expo-doctor` ✅ 20/20 checks passed.
+**How the user verifies — TWO PHONES:**
+1. Re-run `supabase/schema.sql` (whole file, or the snippet above) in the Supabase SQL editor first.
+2. **Phone A:** Onboarding → Squad setup → **Create a squad** → enter a name → **Create**. A 6-character code should show (no more "Could not create your squad").
+3. In Supabase **Table Editor → squads**, the new row's `created_by` should be Phone A's user id; **Table Editor → profiles**, Phone A's `squad_id` should already be set to that squad; **Table Editor → activity_feed**, one `joined_squad` row ("... started the squad 🎉").
+4. **Phone B:** Squad setup → **Join a squad** → Phone A's code → **Join** → lands on Journey. Confirms `join_squad()` still works unchanged.
+5. On Phone A, try **Create a squad** again from a second account already in a squad (e.g. reuse Phone B after joining) — should show "You're already in a squad." inline, not a crash.
+**Next step:** Step 4 – Catalog, Journey map, link missions, Dev tools (unchanged)
+**Notes for the next agent:**
+- `squads` now has no INSERT policy at all — any future feature that needs to insert a squad row (there shouldn't be one) must go through a SECURITY DEFINER function, the same as `create_squad`/`join_squad`.
+- `squadsRepo.createSquad(name)` no longer takes a `creatorId` parameter — it relies on the RPC's own `auth.uid()`. If a caller ever needs to create a squad for someone other than the signed-in user (unlikely — bots are a Should item with no login), this RPC can't be reused as-is.
 
 ### Fix – onboarding profile save (2026-11-27)
 **Status:** ✅ (code fix complete and typechecks; root cause is most likely a live-database/schema issue, not code — see Known issues and Current status above)

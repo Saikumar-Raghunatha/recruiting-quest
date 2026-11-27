@@ -249,13 +249,15 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 
 | Table | Read | Write |
 |---|---|---|
-| squads | members of that squad | creator can update; joining goes through a special function (below) |
+| squads | members of that squad | creator can update; **creating and joining both go through dedicated functions (below) — there is no direct INSERT policy** |
 | profiles | yourself + your squadmates | only your own row (+ bot rows in your squad, for the Should item) |
 | user_missions, evidence, applications, coffee_chats, interviews, xp_events, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
 | activity_feed | your squad | any squad member can add a row |
 
-**Joining a squad by code:** a user who isn't in a squad yet can't read any squad (RLS blocks it). So joining uses a small database function, `join_squad(code)`, that runs with elevated rights. It checks that the code exists and that the squad isn't full, then sets the caller's `squad_id`. Supabase calls this an **RPC** (remote procedure call), which is just "call a function in the database from the app."
+**Creating a squad:** `squads`' own SELECT policy only lets a member read a squad they're already in, and right after a plain client-side INSERT the creator's own `squad_id` isn't set yet — so the app's follow-up read of the row it just created would see nothing. Creating uses a small database function, `create_squad(name)`, that runs with elevated rights: it generates a unique invite code, inserts the squad, sets the caller's `squad_id`, and posts the "joined_squad" activity feed item, all in one step. There is no client-facing INSERT policy on `squads` — this function is the only way a squad gets created.
+
+**Joining a squad by code:** a user who isn't in a squad yet can't read any squad (RLS blocks it) either. So joining uses a second database function, `join_squad(code)`, that also runs with elevated rights. It checks that the code exists and that the squad isn't full, then sets the caller's `squad_id`. Supabase calls these **RPCs** (remote procedure calls), which is just "call a function in the database from the app."
 
 The exact SQL (tables + RLS + the function + Realtime setup) is written in build Step 2 as `supabase/schema.sql`, which you paste into the Supabase SQL editor once.
 

@@ -250,12 +250,75 @@ $$;
 grant execute on function my_squad_id() to authenticated;
 
 -- ============================================================================
--- 3. RPC: join_squad(code) — docs/02 §6
+-- 3. RPCs: create_squad(name) and join_squad(code) — docs/02 §6
 -- ============================================================================
--- A user who isn't in a squad yet can't SELECT any squad row (RLS blocks
--- it, see section 5), so joining can't be a plain INSERT/UPDATE from the
--- client. This SECURITY DEFINER function checks the code and capacity,
--- then sets the caller's own squad_id, bypassing the chicken-and-egg problem.
+-- Squads are created and joined ONLY through these two SECURITY DEFINER
+-- functions — there is no client-facing INSERT policy on `squads` (see
+-- section 5). Reason: squads_select only lets a member read a squad
+-- (`id = my_squad_id()`), and right after a plain client-side INSERT the
+-- creator's own profiles.squad_id is still null, so the client's own
+-- follow-up SELECT (needed to hand the new row back to the app) would see
+-- zero rows. These functions do the whole create/join flow — generate the
+-- code, insert/find the squad, set the caller's squad_id, post the
+-- "joined_squad" feed item, return the row — in one elevated-rights step,
+-- so RLS never has to let the client read a row it isn't a member of yet.
+create or replace function create_squad(squad_name text)
+returns squads
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_squad squads;
+  code text;
+  code_alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; -- no 0/O/1/I (docs/03 #5)
+  attempt int := 0;
+  max_attempts int := 5;
+  actor_name text;
+begin
+  if exists (select 1 from profiles where id = auth.uid() and squad_id is not null) then
+    raise exception 'ALREADY_IN_SQUAD';
+  end if;
+
+  loop
+    attempt := attempt + 1;
+    code := '';
+    for i in 1..6 loop
+      code := code || substr(code_alphabet, 1 + floor(random() * length(code_alphabet))::int, 1);
+    end loop;
+
+    begin
+      insert into squads (name, invite_code, created_by)
+      values (squad_name, code, auth.uid())
+      returning * into new_squad;
+      exit;
+    exception when unique_violation then
+      -- invite_code is UNIQUE; retry with a fresh code rather than failing outright
+      -- (33^6 possible codes makes repeated collisions practically impossible).
+      if attempt >= max_attempts then
+        raise exception 'COULD_NOT_CREATE_CODE';
+      end if;
+    end;
+  end loop;
+
+  update profiles set squad_id = new_squad.id where id = auth.uid();
+
+  select p.display_name into actor_name from profiles p where p.id = auth.uid();
+
+  insert into activity_feed (squad_id, actor_id, type, message)
+  values (
+    new_squad.id,
+    auth.uid(),
+    'joined_squad',
+    coalesce(actor_name, 'A new squadmate') || ' started the squad 🎉'
+  );
+
+  return new_squad;
+end;
+$$;
+
+grant execute on function create_squad(text) to authenticated;
+
 create or replace function join_squad(code text)
 returns squads
 language plpgsql
@@ -325,18 +388,17 @@ create policy profiles_update on profiles
   with check (id = auth.uid());
 
 -- --- squads: read if you're a member; only the creator can update --------
--- Anyone signed in may INSERT a new squad (naming themselves creator) — this
--- is how "Create a squad" works; joining an existing one always goes
--- through join_squad() above instead.
+-- No INSERT policy: squads are created only through create_squad() (section 3),
+-- which runs with elevated rights and so doesn't need one. A client-side INSERT
+-- (even with created_by = auth.uid()) is intentionally left with no policy to
+-- allow it, since it would skip create_squad()'s invite-code generation and
+-- profiles.squad_id/activity_feed bookkeeping.
 drop policy if exists squads_select on squads;
 create policy squads_select on squads
   for select
   using (id = my_squad_id());
 
 drop policy if exists squads_insert on squads;
-create policy squads_insert on squads
-  for insert
-  with check (created_by = auth.uid());
 
 drop policy if exists squads_update on squads;
 create policy squads_update on squads
