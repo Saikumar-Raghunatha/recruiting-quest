@@ -4,9 +4,10 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Fix – recommendation reason refresh for older missions
-- **Next step:** Step 9 – AI provider + settings toggle + fallback
-- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (70 tests). `npx expo-doctor` showed 19/20 while writing this fix ("Could not fetch bundled native modules" / a package-version check that needs a network call to Expo's servers) — not caused by this fix (no packages were touched; `package.json`/`package-lock.json` are untouched in the diff) and likely a transient connectivity blip in this environment. Re-run it before the demo to confirm it's back to 20/20. **You must (re-)run the updated `supabase/schema.sql`** — this fix adds a `rule_id` column to `user_missions` (see "Schema changes" in the Step log entry below for the exact SQL), on top of the still-outstanding requirement from "Fix: create squad via RPC" for Onboarding/Squad setup/Journey to work at all. Watch the Metro/Expo logs on any failure: every repo/context function logs the raw Supabase error (message, code, details, hint) via `src/utils/devLog.ts` when `__DEV__`.
+- **Last completed step:** Step 8 – Mission engine + recommendations, plus its two follow-up fixes ("Fix: refresh recommendation reasons" and "Fix: recommendation reason refresh for older missions") — all three are one logical unit; Step 8 isn't done without the fixes.
+- **Next step:** Step 9 – AI provider + settings toggle + fallback (docs/08 Step 9). Read `docs/04` §6–§7 first.
+- **Overall state:** 🟢 working — `npx tsc --noEmit` 0 errors, `npm test` passes (70 tests). `npx expo-doctor` showed 19/20 as of the last fix ("Could not fetch bundled native modules" — a package-version check that needs a network call to Expo's servers; no packages were touched, likely a transient connectivity blip). Re-run it once online to confirm 20/20.
+- **Supabase SQL:** `supabase/schema.sql` is the full, current, idempotent source of truth — it now contains everything that has ever been run manually in the Supabase SQL editor for this project (all tables + RLS, `create_squad()`/`join_squad()` RPCs and their `grant execute ... to authenticated` statements, Realtime publication, and the `user_missions.rule_id` column). **Running the whole file fresh on a brand-new Supabase project reproduces the current schema exactly — no other manual SQL is needed.** If you're picking this project up on an existing Supabase project, just re-run the whole file; every statement is `if not exists`/`create or replace`/guarded, so re-running it is always safe.
 
 ## Environment
 | Item | Value |
@@ -14,10 +15,10 @@
 | Expo SDK (must match Expo Go on the iPhone) | **58.0.0** — `expo` pinned at `~58.1.0`, created from template `default@sdk-58`; `npx expo install` reports "SDK 58.0.0 compatible" |
 | Node.js version | **26.7.0** (npm 11.19.0) |
 | React Native / React | 0.88.1 / 19.3.0 |
-| Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is) |
+| Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is the committed, blank-values template). Confirmed `.env` is **not tracked by git** (`git ls-files` shows only `.env.example`). |
 | AI provider in .env | **gemini** (a key is present; not used until Step 9) |
 | DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
-| schema.sql last run in Supabase | **not yet (or out of date)** — you must run the current `supabase/schema.sql` before Onboarding/Squad setup will work; it now also defines `create_squad()` and removes the `squads_insert` policy (see "Fix: create squad via RPC" log entry) |
+| schema.sql run in Supabase | **Yes, including `rule_id`.** The project's Supabase database should already have everything in the current `supabase/schema.sql` (tables, RLS, `create_squad()`/`join_squad()` + their grants, Realtime, `user_missions.rule_id`). If anything seems out of sync (e.g. a "column rule_id does not exist" error), just re-run the whole current `schema.sql` file — it's safe to re-run. |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -39,6 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
 - [Step 1, updated Step 5] `(tabs)/squad.tsx`, `stats.tsx`, `settings.tsx` and `review/[requestId].tsx` are still `PlaceholderScreen` placeholders. Journey, Mission detail, Me, Log and the log-entry modal are all real screens as of Step 5. Each remaining one is replaced by the step noted on screen (and in `docs/08`).
 - [Step 1, corrected Step 4] `src/components/PlaceholderScreen.tsx` is temporary scaffolding, not one of the components in `docs/07` §2 — **don't delete it yet**: the Step 1 note here saying "Journey is the last one left" was wrong even at the time (`squad`, `stats`, `settings`, `review/[requestId]` are still placeholders per the bullet above). Delete it only once Step 7–10 finish replacing those.
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.

@@ -33,6 +33,7 @@ yarn-error.*
 # local env files — real secrets never get committed (.env.example is committed instead)
 .env
 .env.*
+.env*.local
 !.env.example
 
 # typescript
@@ -43,3 +44,8 @@ example
 # generated native folders
 /ios
 /android
+ios/
+android/
+
+# logs
+*.log
