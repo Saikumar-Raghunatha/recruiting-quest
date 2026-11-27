@@ -23,7 +23,7 @@
 | Step | Title | Status | Commit |
 |---|---|---|---|
 | 0 | Accounts and setup (user) | ⬜ | – |
-| 1 | Scaffold, theme, navigation shell | ✅ | `ff63a0e` |
+| 1 | Scaffold, theme, navigation shell | ✅ | `a75005b` |
 | 2 | Database, Supabase client, auth, launch gate | ⬜ | |
 | 3 | Onboarding + squad create/join | ⬜ | |
 | 4 | Catalog, Journey map, link missions, Dev tools | ⬜ | |
