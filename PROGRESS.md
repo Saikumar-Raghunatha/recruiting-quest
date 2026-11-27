@@ -26,7 +26,7 @@
 | 1 | Scaffold, theme, navigation shell | ✅ | `a75005b` |
 | 2 | Database, Supabase client, auth, launch gate | ✅ | `d3b9ba7` |
 | 3 | Onboarding + squad create/join | ✅ | `0a8cda8` |
-| 4 | Catalog, Journey map, link missions, Dev tools | ✅ | |
+| 4 | Catalog, Journey map, link missions, Dev tools | ✅ | `21df4d6` |
 | 5 | Log tab, entries, log_count missions | ⬜ | |
 | 6 | XP, levels, streaks, badges, reward overlay | ⬜ | |
 | 7 | Approvals + Realtime + feed | ⬜ | |
