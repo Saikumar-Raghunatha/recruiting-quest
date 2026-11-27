@@ -123,37 +123,39 @@ export async function getSquad(squadId: string): Promise<Squad | null> {
   return data ? toSquad(data as SquadRow) : null;
 }
 
-/**
- * Total applications logged this week by every human member of `squadId` (docs/05 §7's
- * raid progress) — RLS already lets any squad member read every squadmate's applications
- * (`applications_select`), so this is a plain read, no RPC needed.
- */
-export async function getSquadWeeklyApplicationCount(squadId: string, today: Date = new Date()): Promise<number> {
-  const { data: members, error: membersError } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('squad_id', squadId)
-    .eq('is_bot', false);
+/** The squad's current-week application dates, visible through the existing RLS policy. */
+export async function listSquadWeekApplications(memberIds: string[], today: Date) {
+  if (memberIds.length === 0) return [];
 
-  if (membersError) {
-    logSupabaseError('squadsRepo.getSquadWeeklyApplicationCount (members)', membersError);
-    throw new Error('Could not check the squad raid. Check your connection and try again.');
+  const monday = mondayOf(today);
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  const applications: { userId: string; appliedOn: string }[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('applications')
+      .select('user_id, applied_on')
+      .in('user_id', memberIds)
+      .gte('applied_on', toLocalDateString(monday))
+      .lt('applied_on', toLocalDateString(nextMonday))
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+
+    if (error) {
+      logSupabaseError('squadsRepo.listSquadWeekApplications', error);
+      throw new Error('Could not load this week’s squad applications. Try again.');
+    }
+    for (const row of data) applications.push({ userId: row.user_id, appliedOn: row.applied_on });
+    if (data.length < pageSize) return applications;
   }
+}
 
-  const memberIds = (members as { id: string }[]).map((member) => member.id);
-  if (memberIds.length === 0) return 0;
-
-  const monday = toLocalDateString(mondayOf(today));
-  const { count, error } = await supabase
-    .from('applications')
-    .select('id', { count: 'exact', head: true })
-    .in('user_id', memberIds)
-    .gte('applied_on', monday);
-
+/** Returns XP newly credited to the caller. The database awards the whole squad. */
+export async function claimWeeklyRaid(squadId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('claim_weekly_raid', { raid_squad_id: squadId });
   if (error) {
-    logSupabaseError('squadsRepo.getSquadWeeklyApplicationCount (applications)', error);
-    throw new Error('Could not check the squad raid. Check your connection and try again.');
+    logSupabaseError('squadsRepo.claimWeeklyRaid', error);
+    throw new Error('Could not check the raid reward. Pull down to try again.');
   }
-
-  return count ?? 0;
+  return data;
 }

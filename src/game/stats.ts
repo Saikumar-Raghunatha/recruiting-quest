@@ -1,9 +1,8 @@
-// Builds the UserStats object (docs/04 §3) from raw log rows + the profile. Pure function:
-// no Supabase, no React (docs/07 §3) — the repo layer fetches the rows, this just adds them
-// up. Used by the mission engine (Step 8) and the Stats tab (Step 10); Step 5 only needs it
-// for its own unit tests plus whatever later steps build on top of it.
+// Calculates personal recruiting totals and squad progress from profiles, missions and logs.
 
-import { daysUntil, isThisWeek } from '@/utils/dates';
+import { raidProgress } from '@/game/raid';
+import { displayStreaks, type DisplayStreakState } from '@/game/streaks';
+import { daysUntil, isThisWeek, mondayOf, toLocalDateString } from '@/utils/dates';
 
 export type StatsApplicationStatus = 'applied' | 'responded' | 'interviewing' | 'rejected' | 'offer';
 
@@ -43,7 +42,7 @@ export type UserStats = {
   daysToTarget: number;
 };
 
-export function buildUserStats(rows: StatsRows, profile: StatsProfile, today: Date = new Date()): UserStats {
+function buildLogStats(rows: StatsRows, today: Date) {
   const totalApplications = rows.applications.length;
   const responses = rows.applications.filter((application) => application.status !== 'applied').length;
   const responseRate = totalApplications === 0 ? 0 : responses / totalApplications;
@@ -60,9 +59,65 @@ export function buildUserStats(rows: StatsRows, profile: StatsProfile, today: Da
     interviews: rows.interviews.length,
     offers,
     coffeeChats: rows.coffeeChats.length,
+  };
+}
+
+export function buildUserStats(rows: StatsRows, profile: StatsProfile, today: Date = new Date()): UserStats {
+  return {
+    ...buildLogStats(rows, today),
     currentStage: profile.currentStage,
     weeklyHours: profile.weeklyHours,
     targetRole: profile.targetRole,
     daysToTarget: profile.targetDate ? daysUntil(profile.targetDate, today) : 0,
+  };
+}
+
+export function buildDashboardStats(
+  rows: StatsRows,
+  profile: { xpTotal: number },
+  missions: readonly { status: string }[],
+  today: Date = new Date(),
+) {
+  const stats = buildLogStats(rows, today);
+  const lastWeek = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
+  const applicationsLastWeek = rows.applications.filter(({ appliedOn }) => isThisWeek(appliedOn, lastWeek)).length;
+  const change = stats.applicationsThisWeek - applicationsLastWeek;
+  return {
+    ...stats,
+    responsePercent: `${Math.round(stats.responseRate * 100)}%`,
+    missionsCompleted: missions.filter(({ status }) => status === 'completed').length,
+    totalXp: profile.xpTotal,
+    applicationsLastWeek,
+    direction: change > 0 ? '↑' : change < 0 ? '↓' : '→',
+  };
+}
+
+export function buildSquadStats(
+  members: readonly (DisplayStreakState & { id: string; isBot: boolean })[],
+  applications: readonly { userId: string; appliedOn: string }[],
+  target: number,
+  today: Date = new Date(),
+) {
+  const memberStats: Record<string, { applicationsThisWeek: number; dailyStreak: number }> =
+    Object.fromEntries(members.map((member) => [member.id, {
+      applicationsThisWeek: 0, dailyStreak: displayStreaks(member, today).dailyStreak,
+    }]));
+  for (const { userId, appliedOn } of applications) {
+    if (Object.hasOwn(memberStats, userId) && isThisWeek(appliedOn, today)) {
+      memberStats[userId].applicationsThisWeek += 1;
+    }
+  }
+  const current = members.reduce(
+    (count, member) => count + (member.isBot ? 0 : memberStats[member.id].applicationsThisWeek),
+    0,
+  );
+  const monday = mondayOf(today);
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  return {
+    membersCount: members.length,
+    memberStats,
+    raid: raidProgress(current, target),
+    progressPercent: target > 0 ? Math.min(100, (current / target) * 100) : 0,
+    daysLeft: daysUntil(toLocalDateString(nextMonday), today),
   };
 }

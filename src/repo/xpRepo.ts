@@ -3,7 +3,7 @@
 // `activity_feed` writer other repos reuse for the feed items processEvent writes.
 
 import { recomputeStreaksFromActiveDays } from '@/game/streaks';
-import { levelFor, PER_ENTRY_REASON_PREFIX } from '@/game/xp';
+import { PER_ENTRY_REASON_PREFIX } from '@/game/xp';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
@@ -17,7 +17,8 @@ export type ActivityFeedType =
   | 'approved'
   | 'rejected'
   | 'joined_squad'
-  | 'application_logged';
+  | 'application_logged'
+  | 'raid_complete';
 
 export async function insertXpEvent(
   userId: string,
@@ -66,13 +67,14 @@ async function hasXpEvent(
   return data !== null;
 }
 
-export async function updateXpAndLevel(userId: string, xpTotal: number, level: number): Promise<void> {
-  const { error } = await supabase.from('profiles').update({ xp_total: xpTotal, level }).eq('id', userId);
+export async function syncMyXp(): Promise<number> {
+  const { data, error } = await supabase.rpc('sync_my_xp');
 
   if (error) {
-    logSupabaseError('xpRepo.updateXpAndLevel', error);
+    logSupabaseError('xpRepo.syncMyXp', error);
     throw new Error('Could not save your XP. Check your connection and try again.');
   }
+  return data;
 }
 
 export type StreakFields = {
@@ -155,42 +157,28 @@ export async function countTodayXpEventsWithReason(
   return count ?? 0;
 }
 
-/** Every reason this user already has an xp_events row for (the raid "already paid" check). */
-export async function listMyXpReasons(userId: string): Promise<string[]> {
-  const { data, error } = await supabase.from('xp_events').select('reason').eq('user_id', userId);
-
-  if (error) {
-    logSupabaseError('xpRepo.listMyXpReasons', error);
-    throw new Error('Could not check your XP history. Check your connection and try again.');
-  }
-
-  return (data as { reason: string }[]).map((row) => row.reason);
-}
-
 /**
  * Rebuilds `xp_total`, `level` and both streaks from scratch using every `xp_events` row
  * (docs/05 §4). Used after "Load sample history"/"Reset" (Step 11) — not wired to a button
  * yet, but correct and unit-tested (via `recomputeStreaksFromActiveDays`) now.
  */
 export async function recomputeProfile(userId: string): Promise<void> {
-  const { data, error } = await supabase.from('xp_events').select('amount, created_at').eq('user_id', userId);
+  const { data, error } = await supabase.from('xp_events').select('reason, created_at').eq('user_id', userId);
 
   if (error) {
     logSupabaseError('xpRepo.recomputeProfile (read)', error);
     throw new Error('Could not recompute your profile. Check your connection and try again.');
   }
 
-  const events = data as { amount: number; created_at: string }[];
-  const xpTotal = events.reduce((sum, event) => sum + event.amount, 0);
-  const level = levelFor(xpTotal);
-  const activeDays = events.map((event) => toLocalDateString(new Date(event.created_at)));
+  const events = data as { reason: string; created_at: string }[];
+  const activeDays = events
+    .filter((event) => !event.reason.startsWith('RAID_'))
+    .map((event) => toLocalDateString(new Date(event.created_at)));
   const streaks = recomputeStreaksFromActiveDays(activeDays);
 
   const { error: updateError } = await supabase
     .from('profiles')
     .update({
-      xp_total: xpTotal,
-      level,
       daily_streak: streaks.dailyStreak,
       weekly_streak: streaks.weeklyStreak,
       best_daily_streak: streaks.bestDailyStreak,
@@ -203,6 +191,7 @@ export async function recomputeProfile(userId: string): Promise<void> {
     logSupabaseError('xpRepo.recomputeProfile (write)', updateError);
     throw new Error('Could not recompute your profile. Check your connection and try again.');
   }
+  await syncMyXp();
 }
 
 /**
@@ -213,7 +202,7 @@ export async function recomputeProfile(userId: string): Promise<void> {
 export async function postActivityFeedItem(
   squadId: string,
   actorId: string,
-  type: ActivityFeedType,
+  type: Exclude<ActivityFeedType, 'raid_complete'>,
   message: string,
 ): Promise<void> {
   const { error } = await supabase.from('activity_feed').insert({ squad_id: squadId, actor_id: actorId, type, message });

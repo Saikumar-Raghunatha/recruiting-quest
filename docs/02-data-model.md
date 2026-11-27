@@ -206,7 +206,8 @@ Every XP gain is a row. This drives the level, the streaks, and the XP-over-time
 | amount | int | |
 | reason | text | e.g. "Completed: Log 10 applications" |
 | user_mission_id | uuid, nullable | |
-| created_at | timestamptz | the day used for streaks |
+| raid_squad_id | uuid FK → squads.id, nullable | squad credited by the raid RPC |
+| created_at | timestamptz | the day used for streaks on individual XP events |
 
 ### 4.10 `user_badges`
 
@@ -226,9 +227,18 @@ The squad's live feed. **Realtime enabled.**
 | id | uuid PK | |
 | squad_id | uuid FK → squads.id | |
 | actor_id | uuid FK → profiles.id | who did it |
-| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` |
+| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` \| `raid_complete` |
 | message | text | ready-to-show text, e.g. "Priya approved Sai's résumé feedback ✅" |
 | created_at | timestamptz | |
+
+### 4.12 `weekly_raid_payouts`
+
+One row per squad and Monday-start week. The primary key `(squad_id, week_start)` prevents duplicate payout transactions.
+
+| Column | Type | Notes |
+|---|---|---|
+| squad_id | uuid FK → squads.id | PK part 1 |
+| week_start | date | PK part 2, Monday in Austin |
 
 ---
 
@@ -237,8 +247,8 @@ The squad's live feed. **Realtime enabled.**
 | Value | How |
 |---|---|
 | Response rate | see 4.6 |
-| Applications this week | count of `applications.applied_on` ≥ Monday of this week |
-| Squad raid progress | sum of "applications this week" over all squad members, ÷ `weekly_raid_target` |
+| Applications this week | count of `applications.applied_on` from this Monday through Sunday |
+| Squad raid progress | sum of "applications this week" over all human squad members, ÷ `weekly_raid_target` |
 | Interviews without offer | count of interviews where the user has 0 offers |
 | Dashboard numbers | simple counts from the log tables |
 
@@ -251,16 +261,20 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 | Table | Read | Write |
 |---|---|---|
 | squads | members of that squad | creator can update; **creating and joining both go through dedicated functions (below) — there is no direct INSERT policy** |
-| profiles | yourself + your squadmates | only your own row (+ bot rows in your squad, for the Should item) |
-| user_missions, evidence, applications, coffee_chats, interviews, xp_events, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
+| profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
+| user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
-| activity_feed | your squad | any squad member can add a row |
+| xp_events | yourself + squadmates | only your own 1–500 XP individual awards. Raid awards are reserved for the payout function. |
+| activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
+| weekly_raid_payouts | database only | database only |
 
 **Creating a squad:** `squads`' own SELECT policy only lets a member read a squad they're already in, and right after a plain client-side INSERT the creator's own `squad_id` isn't set yet — so the app's follow-up read of the row it just created would see nothing. Creating uses a small database function, `create_squad(name)`, that runs with elevated rights: it generates a unique invite code, inserts the squad, sets the caller's `squad_id`, and posts the "joined_squad" activity feed item, all in one step. There is no client-facing INSERT policy on `squads` — this function is the only way a squad gets created.
 
 **Joining a squad by code:** a user who isn't in a squad yet can't read any squad (RLS blocks it) either. So joining uses a second database function, `join_squad(code)`, that also runs with elevated rights. It checks that the code exists and that the squad isn't full, then sets the caller's `squad_id`. Supabase calls these **RPCs** (remote procedure calls), which is just "call a function in the database from the app."
 
-The exact SQL (tables + RLS + the function + Realtime setup) is written in build Step 2 as `supabase/schema.sql`, which you paste into the Supabase SQL editor once.
+**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the stored target, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
+
+Use `supabase/schema.sql` for a new project. On an existing Step 9 database, run [the Step 10 incremental migration](../supabase/migrations/20261127_weekly_raid.sql) in the Supabase SQL Editor before running the Step 10 app. The migration preserves existing rows.
 
 ---
 

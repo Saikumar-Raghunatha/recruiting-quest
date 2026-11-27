@@ -1,10 +1,36 @@
-// Every Supabase call for `applications`, `coffee_chats` and `interviews` lives here
-// (docs/07 §3, docs/02 §4.6–4.8). Own rows only — RLS lets a user read squadmates' rows too,
-// but nothing here needs that yet (Squad tab, Step 10, will add its own read-only calls).
+// Reads and writes application, coffee chat and interview logs.
 
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
+
+/** Read full histories in stable pages so dashboard totals are not capped by PostgREST. */
+async function listLogRows<Row>(
+  table: 'applications' | 'coffee_chats' | 'interviews',
+  dateColumn: 'applied_on' | 'chat_date' | 'interview_date',
+  userId: string,
+  label: string,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .eq('user_id', userId)
+      .order(dateColumn, { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+
+    if (error) {
+      logSupabaseError(`logsRepo.listLogRows (${table})`, error);
+      throw new Error(`Could not load your ${label}. Check your connection and try again.`);
+    }
+    rows.push(...(data as Row[]));
+    if (data.length < pageSize) return rows;
+  }
+}
 
 /** The three kinds the Log tab and the log-entry modal work with (docs/03 #7, #12). */
 export type LogEntryKind = 'application' | 'coffee_chat' | 'interview';
@@ -60,19 +86,7 @@ export type NewApplicationInput = {
 
 /** Newest first, by the date the user applied (not when the row was logged). */
 export async function listMyApplications(userId: string): Promise<Application[]> {
-  const { data, error } = await supabase
-    .from('applications')
-    .select('*')
-    .eq('user_id', userId)
-    .order('applied_on', { ascending: false })
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    logSupabaseError('logsRepo.listMyApplications', error);
-    throw new Error('Could not load your applications. Check your connection and try again.');
-  }
-
-  return (data as ApplicationRow[]).map(toApplication);
+  return (await listLogRows<ApplicationRow>('applications', 'applied_on', userId, 'applications')).map(toApplication);
 }
 
 export async function getApplication(id: string): Promise<Application | null> {
@@ -205,19 +219,7 @@ export type NewCoffeeChatInput = {
 };
 
 export async function listMyCoffeeChats(userId: string): Promise<CoffeeChat[]> {
-  const { data, error } = await supabase
-    .from('coffee_chats')
-    .select('*')
-    .eq('user_id', userId)
-    .order('chat_date', { ascending: false })
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    logSupabaseError('logsRepo.listMyCoffeeChats', error);
-    throw new Error('Could not load your coffee chats. Check your connection and try again.');
-  }
-
-  return (data as CoffeeChatRow[]).map(toCoffeeChat);
+  return (await listLogRows<CoffeeChatRow>('coffee_chats', 'chat_date', userId, 'coffee chats')).map(toCoffeeChat);
 }
 
 export async function getCoffeeChat(id: string): Promise<CoffeeChat | null> {
@@ -330,19 +332,7 @@ export type NewInterviewInput = {
 };
 
 export async function listMyInterviews(userId: string): Promise<Interview[]> {
-  const { data, error } = await supabase
-    .from('interviews')
-    .select('*')
-    .eq('user_id', userId)
-    .order('interview_date', { ascending: false })
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    logSupabaseError('logsRepo.listMyInterviews', error);
-    throw new Error('Could not load your interviews. Check your connection and try again.');
-  }
-
-  return (data as InterviewRow[]).map(toInterview);
+  return (await listLogRows<InterviewRow>('interviews', 'interview_date', userId, 'interviews')).map(toInterview);
 }
 
 export async function getInterview(id: string): Promise<Interview | null> {

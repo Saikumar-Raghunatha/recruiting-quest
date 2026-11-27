@@ -105,7 +105,7 @@ Build `ai/types.ts`, `openaiCompatible.ts`, `noAI.ts`, `parse.ts` + tests (T10, 
 - `npm test` passes.
 
 ### Step 10 – Squad tab (raid, members) + Stats tab (~40 min)
-Build the squad card with the invite code, the weekly raid progress bar, the members list with this week's applications and streaks, the pending reviews list, and the Stats tab tiles + "this week vs last week".
+Build the squad card with the invite code, the weekly raid progress bar, the members list with this week’s applications and streaks, the pending reviews list, and the Stats tiles and weekly comparison. Subscribe to squad application changes. Apply [the incremental weekly raid migration](../supabase/migrations/20261127_weekly_raid.sql) before testing on an existing Supabase project. It adds the atomic payout function and the weekly claim key from topic 5, section 7.
 
 ✅ Accept (**two phones**):
 - Log an application on Phone B → Phone A's raid bar goes up without refreshing.

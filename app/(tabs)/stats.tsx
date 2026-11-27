@@ -1,7 +1,56 @@
-// Stats tab: stat tiles and this week vs last week.
+// Stats tab: personal recruiting totals and a comparison of this week with last week.
 
-import { PlaceholderScreen } from '@/components/PlaceholderScreen';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Card } from '@/components/Card';
+import { HeaderBar } from '@/components/HeaderBar';
+import { StatTile } from '@/components/StatTile';
+import { useDashboardStats } from '@/context/useDashboardStats';
+import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function StatsScreen() {
-  return <PlaceholderScreen name="Stats" route="app/(tabs)/stats.tsx" comingIn="Step 10" />;
+  const { stats, error } = useDashboardStats();
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <HeaderBar />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.heading}>Stats</Text>
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {!stats && !error ? <ActivityIndicator color={colors.accent} /> : null}
+        {stats ? (
+          <>
+            <View style={styles.row}>
+              <StatTile label="Applications sent" value={stats.totalApplications} />
+              <StatTile label="Response rate" value={stats.responsePercent} />
+            </View>
+            <View style={styles.row}>
+              <StatTile label="Interviews" value={stats.interviews} />
+              <StatTile label="Coffee chats" value={stats.coffeeChats} />
+            </View>
+            <View style={styles.row}>
+              <StatTile label="Missions completed" value={stats.missionsCompleted} />
+              <StatTile label="Total XP" value={stats.totalXp} />
+            </View>
+            <Card>
+              <Text accessibilityRole="header" style={styles.heading}>This week</Text>
+              <Text style={styles.comparison}>
+                {stats.direction} {stats.applicationsThisWeek} applications · {stats.applicationsLastWeek} last week
+              </Text>
+            </Card>
+          </>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: colors.background },
+  content: { gap: spacing.md, padding: spacing.lg, paddingBottom: spacing.xxxl },
+  row: { flexDirection: 'row', gap: spacing.md },
+  heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
+  comparison: { color: colors.textMuted, fontSize: fontSizes.md },
+  error: { color: colors.danger, fontSize: fontSizes.sm },
+});

@@ -16,7 +16,6 @@ import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
-import { hasAlreadyPaidRaid, raidProgress, raidReason, RAID_PAYOUT_XP } from '@/game/raid';
 import { buildUserStats, type UserStats } from '@/game/stats';
 import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
 import {
@@ -51,15 +50,14 @@ import {
   type UserMission,
 } from '@/repo/missionsRepo';
 import { getMyProfile, setAiPreference, type Profile } from '@/repo/profilesRepo';
-import { getSquad, getSquadWeeklyApplicationCount } from '@/repo/squadsRepo';
+import { claimWeeklyRaid } from '@/repo/squadsRepo';
 import {
   countTodayXpEventsWithReason,
   insertXpEvent,
-  listMyXpReasons,
   postActivityFeedItem,
   sumTodayPerEntryXp,
   updateStreakFields,
-  updateXpAndLevel,
+  syncMyXp,
 } from '@/repo/xpRepo';
 
 /** One thing that just happened and might be worth XP (docs/05 §8, "write the row(s)"). */
@@ -101,7 +99,7 @@ type GameContextValue = {
   /** Dev tools "Unlock all stages" (Me tab, docs/08 Step 4). */
   unlockAllStages: () => Promise<void>;
   /** Runs docs/05 §8 steps 1–7 for everything in `sources` as one combined event. */
-  processEvent: (sources: XpSource[]) => Promise<void>;
+  processEvent: (sources: XpSource[], raidSquadId?: string) => Promise<void>;
   /** The mission engine trigger (docs/04 §5): builds fresh stats, runs `recommend()`
    * (docs/04 §4), and saves any new recommended missions. Safe to call anytime; a no-op
    * if nothing new qualifies. Called automatically inside `processEvent`, after any log
@@ -140,6 +138,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const engineQueue = useRef(Promise.resolve());
   const personalizingIds = useRef(new Set<string>());
   const missionsRead = useRef(0);
+  const profileRead = useRef(0);
   const activeUser = useRef(userId);
 
   useEffect(() => {
@@ -173,14 +172,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
     const version = preferenceVersion.current;
+    const read = ++profileRead.current;
     try {
       const fresh = await getMyProfile(userId);
-      if (activeUser.current !== userId || version !== preferenceVersion.current) return;
+      if (activeUser.current !== userId || read !== profileRead.current || version !== preferenceVersion.current) return;
       const pending = pendingPreference.current;
       setProfile(fresh && pending?.userId === userId ? { ...fresh, aiEnabled: pending.enabled } : fresh);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      if (activeUser.current === userId && read === profileRead.current) {
+        setError(err instanceof Error ? err.message : 'Something went wrong.');
+      }
     }
   }, [userId]);
 
@@ -365,17 +367,26 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * reports one combined total instead of two overlays back to back.
    */
   const processEvent = useCallback(
-    async (sources: XpSource[]) => {
-      if (!userId || !profile || sources.length === 0) return;
+    async (sources: XpSource[], raidSquadId?: string) => {
+      if (!userId) return;
+
+      // A Realtime application change can qualify the squad without a local XP action.
+      if (sources.length === 0) {
+        if (!raidSquadId) return;
+        const awarded = await claimWeeklyRaid(raidSquadId);
+        if (awarded > 0) await refreshProfile();
+        return;
+      }
+
+      if (profile?.id !== userId) return;
 
       const today = new Date();
-      const startingXpTotal = profile.xpTotal;
       const prevLevel = profile.level;
 
       // Steps 1–2: write each source's xp_events row, summing as we go.
       let perEntryXpToday = await sumTodayPerEntryXp(userId, today);
       let reviewsRewardedToday = await countTodayXpEventsWithReason(userId, REVIEW_REASON, today);
-      let xpTotal = startingXpTotal;
+      let xpAwarded = 0;
       const processedSources: XpSource[] = [];
 
       for (const source of sources) {
@@ -384,14 +395,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
           if (amount > 0) {
             const awarded = await insertXpEvent(userId, amount, `Completed: ${source.mission.title}`, source.mission.id);
             if (!awarded) continue;
-            xpTotal += amount;
+            xpAwarded += amount;
           }
         } else if (source.kind === 'log_entry') {
           const amount = perEntryXp(source.entryKind, perEntryXpToday);
           perEntryXpToday += amount;
           if (amount > 0) {
             await insertXpEvent(userId, amount, PER_ENTRY_REASON[source.entryKind]);
-            xpTotal += amount;
+            xpAwarded += amount;
           }
         } else {
           const amount = reviewXp(reviewsRewardedToday);
@@ -399,7 +410,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             const awarded = await insertXpEvent(userId, amount, REVIEW_REASON, undefined, source.requestId);
             if (!awarded) continue;
             reviewsRewardedToday += 1;
-            xpTotal += amount;
+            xpAwarded += amount;
           }
         }
         processedSources.push(source);
@@ -415,7 +426,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       for (const milestone of streakResult.milestones) {
         const amount = MILESTONE_XP[milestone];
         await insertXpEvent(userId, amount, MILESTONE_REASON[milestone]);
-        xpTotal += amount;
+        xpAwarded += amount;
       }
 
       await updateStreakFields(userId, {
@@ -456,31 +467,22 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await awardBadge(userId, badgeKey);
       }
 
-      // Step 5: squad raid — a best-effort, per-user payout (see src/game/raid.ts for why
-      // checking only this user's own xp_events is correct even though the raid is squad-wide).
+      // Save ordinary XP before checking the raid so a failed claim is safe to retry.
+      const xpBeforeRaid = await syncMyXp();
+      let xpTotal = xpBeforeRaid;
       if (profile.squadId) {
         try {
-          const squad = await getSquad(profile.squadId);
-          if (squad) {
-            const weeklyCount = await getSquadWeeklyApplicationCount(profile.squadId, today);
-            if (raidProgress(weeklyCount, squad.weeklyRaidTarget).reached) {
-              const myReasons = await listMyXpReasons(userId);
-              if (!hasAlreadyPaidRaid(myReasons, today)) {
-                await insertXpEvent(userId, RAID_PAYOUT_XP, raidReason(today));
-                xpTotal += RAID_PAYOUT_XP;
-              }
-            }
-          }
-        } catch {
-          // Best-effort — a raid-check failure shouldn't block the rest of this event.
+          const raidXp = await claimWeeklyRaid(profile.squadId);
+          xpAwarded += raidXp;
+          if (raidXp > 0) xpTotal = await syncMyXp();
+        } catch (error) {
+          // The live squad refresh retries the claim independently of this event.
+          if (__DEV__) console.warn('[GameContext] Could not check the raid reward.', error);
         }
       }
-
       const finalLevel = levelFor(xpTotal);
-      await updateXpAndLevel(userId, xpTotal, finalLevel);
 
-      // Step 6: feed items (mission_completed, level_up, badge_earned — no raid feed item
-      // yet, see Known issues: activity_feed's type CHECK has no row for it).
+      // Step 6: the RPC writes the raid feed item; individual events use the usual feed.
       if (profile.squadId) {
         const actorName = profile.displayName?.trim() || 'A squadmate';
         for (const source of processedSources) {
@@ -517,7 +519,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // Step 7: the reward overlay, with everything earned this event at once.
       const earnedBadgeDefs = earnedBadgeKeys.map(getBadgeDef).filter((badge): badge is BadgeDef => Boolean(badge));
       setRewardPayload({
-        xpAwarded: xpTotal - startingXpTotal,
+        xpAwarded,
         leveledUp: finalLevel > prevLevel,
         newLevel: finalLevel,
         newLevelTitle: progressWithinLevel(xpTotal).title,

@@ -4,10 +4,10 @@
 > A new agent must be able to continue from this file + AGENTS.md + docs/ alone.
 
 ## Current status
-- **Last completed step:** Step 9 – AI provider + settings toggle + fallback.
-- **Next step:** Step 10 – Squad tab (raid, members) + Stats tab. See `docs/08` Step 10.
-- **Overall state:** 🟢 working. TypeScript and all 79 tests pass. Expo Doctor passed 20/20. Step 9 phone checks are pending.
-- **Supabase SQL:** `supabase/schema.sql` is the full, current, idempotent source of truth — it now contains everything that has ever been run manually in the Supabase SQL editor for this project (all tables + RLS, `create_squad()`/`join_squad()` RPCs and their `grant execute ... to authenticated` statements, Realtime publication, and the `user_missions.rule_id` column). **Running the whole file fresh on a brand-new Supabase project reproduces the current schema exactly — no other manual SQL is needed.** If you're picking this project up on an existing Supabase project, just re-run the whole file; every statement is `if not exists`/`create or replace`/guarded, so re-running it is always safe.
+- **Last completed step:** Step 10 – Squad tab, Stats tab, and atomic weekly raid rewards. Automated checks passed. The Supabase migration and two-phone checks are pending.
+- **Next step:** Step 11 – Sample history + reset. See `docs/08` Step 11.
+- **Overall state:** TypeScript is clean, all 80 Jest tests pass, Expo Doctor passed 20/20, and the iOS bundle exported successfully. The Step 9 phone checks are also pending.
+- **Supabase SQL:** `supabase/schema.sql` reproduces the full schema for a new project. For an existing Step 9 database, run [the Step 10 incremental migration](supabase/migrations/20261127_weekly_raid.sql) in the Supabase SQL Editor. It is transactional and re-runnable and preserves existing data.
 
 ## Environment
 | Item | Value |
@@ -18,7 +18,7 @@
 | Supabase project URL set in .env | **yes** — `.env` exists with real values (not committed; `.env.example` is the committed, blank-values template). Confirmed `.env` is **not tracked by git** (`git ls-files` shows only `.env.example`). |
 | AI provider in .env | **gemini** (a key is present; Step 9 reads the provider, endpoint and model from `.env`) |
 | DEV_TOOLS | **true** in the current `.env` — remember to set this **false before the demo** (AGENTS.md §7) |
-| schema.sql run in Supabase | **Yes, including `rule_id`.** The project's Supabase database should already have everything in the current `supabase/schema.sql` (tables, RLS, `create_squad()`/`join_squad()` + their grants, Realtime, `user_missions.rule_id`). If anything seems out of sync (e.g. a "column rule_id does not exist" error), just re-run the whole current `schema.sql` file — it's safe to re-run. |
+| schema.sql run in Supabase | **Through Step 9**, including `rule_id`. The Step 10 incremental migration is pending on the live project. |
 
 ## Step checklist
 | Step | Title | Status | Commit |
@@ -33,15 +33,15 @@
 | 7 | Approvals + Realtime + feed | ✅ | `a9f6b51` |
 | 8 | Mission engine + recommendations | ✅ | `efded5d` |
 | 9 | AI provider + toggle + fallback | ✅ | Step 9 commit |
-| 10 | Squad tab + Stats tab | ⬜ | |
+| 10 | Squad tab + Stats tab + atomic weekly raid rewards | ✅ | Step 10 commit |
 | 11 | Sample history + reset | ⬜ | |
 | 12 | Polish + demo rehearsal | ⬜ | |
 
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 10] Apply the incremental Supabase migration before using the Step 10 build on the demo phones. Realtime and clipboard still need the two-phone checks below.
 - [Step 8, follow-up] **Recommendations are never deleted or dismissable.** Guard rail 4 (docs/04 §4) intentionally never auto-deletes a recommended mission, and there's no UI to manually dismiss/archive one either — if its rule stops firing, its reason just freezes in place ("Recommended `<date>`: ..."), and it sits in the "Recommended for you" section forever until the user completes it. With the 3-mission cap this can't grow unbounded, but a long-idle frozen recommendation sitting next to live ones could read as clutter or confuse a user. Not asked for in any step so far; flag to the user before Step 10/12 polish in case they want a "dismiss" action added.
-- [Step 7] Squad shows pending reviews and the live activity feed, and the Review modal is implemented. Stats still uses `PlaceholderScreen` until Step 10.
 - [Step 2] `profiles` write policies don't yet cover bot squad members (`is_bot = true`, the Should item in `docs/08` Step 11) — a bot has no `auth.uid()` of its own, so a real squadmate will need a policy letting them write bot rows in their own squad. Deferred until bots are actually built; noted in `supabase/schema.sql` with a comment.
 - [Step 2] The Should item in `docs/02` §6 ("any squad member except the requester and reviewer can flag/challenge an approval") has no RLS policy yet — only the base approve/reject flow is implemented. Add it when the Challenge feature (docs/03 #13 Should item) is built.
 - [Step 2] `npx expo start` followed by opening the dev server's web URL in a browser fails to bundle (`expo-sqlite`'s web implementation can't resolve its `.wasm` file under Metro's web SSR output). This does **not** affect the iPhone: the real native bundle Expo Go loads (verified via `npx expo export --platform ios`) compiles cleanly. Web was never in scope for this project (docs/01 §1, §7) — leaving this unfixed unless the user asks for web support.
@@ -60,14 +60,11 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 5] The interview form's optional "linked application" field (`docs/03` #12) is a horizontal row of `Chip`s (one per application, plus "None"), not a native dropdown/picker — `docs/07` §4's allowed-dependency list has no picker library, and this reuses an existing component instead of adding one.
 - [Step 5] `recomputeLogCountMissions` only re-checks missions with `status = 'available'` — a `locked` log_count mission's entries don't silently auto-complete it before its stage unlocks, matching the same reasoning Step 4 used for locked `link` missions.
 - [Step 5] The `offer` `logKind` counting rule (docs/04 §2) uses an application row's own `created_at` as its "entry" timestamp, not `updated_at` (when its status actually changed to `offer`) — docs/04 §2 says "entry created_at", taken literally. This is currently unreachable either way: no base or recommendation template in the catalog uses `logKind: 'offer'` yet.
-- [Step 6] The squad raid payout (docs/05 §7) is a **best-effort, per-user** check, not a true squad-wide broadcast: `xp_events_insert`'s RLS policy (`with check (user_id = auth.uid())`) means no one's phone can write an XP row for a *squadmate* — only a SECURITY DEFINER RPC could do that, and building one wasn't asked for this step. Instead, every `processEvent` call checks "has the squad reached its target this week, and have **I** already been paid for it" and pays only the current user if so. Docs/05 §7's "every squad member gets +100 XP" still holds eventually, but only for members whose own phone happens to run `processEvent` again after the target is crossed — a squadmate who goes quiet for the rest of the week won't get paid until their next XP-worthy action, which could be next week. Fine for the live demo (both phones stay active), but worth knowing about before trusting raid XP numbers in a longer-running test.
-- [Step 6] No `activity_feed` item is written for the raid payout, even though docs/05 §7 describes one ("🏁 Raid complete!") — `activity_feed.type`'s CHECK constraint (`supabase/schema.sql`) has no value for it, and item 8 of this step's instructions only asked for feed items on `mission_completed`/`level_up`/`badge_earned`. Needs a real schema change (add a type, e.g. `raid_complete`) whenever raid feed items are actually wanted — flag it to the user then; it wasn't in scope to add silently now (AGENTS.md §9).
 - [Step 6] `badgesRepo`'s `SQUAD_HELPER` badge condition (`reviewsCompleted >= 3`) is always checked with `reviewsCompleted: 0` — nothing counts reviews yet (Step 7 builds approvals). Likewise `FIRST_INTERVIEW`/`OFFER_UNLOCKED` check `missions.some(... && status === 'completed')` for `S4_REAL_INTERVIEW`/`S5_LOG_OUTCOME`, which are `approval`-type missions that can't actually reach `completed` until Step 7 either. The conditions are correctly wired; they just can't fire yet. `game/badges.ts`'s own tests exercise all 8 conditions directly so this isn't hidden by a lack of coverage.
 - [Step 6] If `processEvent` throws partway through (after writing some `xp_events` rows but before its own final `profiles.xp_total` update), the profile's displayed XP can fall out of sync with the sum of `xp_events` — there's no database transaction wrapping the whole sequence. `xpRepo.recomputeProfile(userId)` (built this step, docs/05 §4) is the fix for exactly this kind of drift, but nothing calls it automatically; it's wired to a button in Step 11 ("Reset"/"Load sample history"). Narrow risk (a specific step must fail mid-sequence), consistent with this app's existing non-transactional repo calls elsewhere (e.g. Step 4's `completeLinkMission`).
 - [Step 6] Both `GameContext.completeLinkMission` and the log-entry modal's save/delete handlers were restructured so a `processEvent` failure **after** the real save already succeeded can't show the user an error for something that actually worked (which would invite a retry that re-saves evidence/log rows and double-pays XP). The critical save stays inside a blocking `try`/`catch`; `processEvent` runs afterward as fire-and-forget, logged to the console in `__DEV__` on failure rather than shown to the user. See `recomputeAndProcessXp` in `app/log-entry.tsx` and the comment in `completeLinkMission`.
 - [Step 6, resolved Step 7] `badgesRepo`'s `SQUAD_HELPER` condition and `FIRST_INTERVIEW`/`OFFER_UNLOCKED` can now actually fire: `reviewsCompleted` comes from the real `approvalsRepo.countMyReviews(userId)`, and `S4_REAL_INTERVIEW`/`S5_LOG_OUTCOME` can reach `completed` through the new approval flow. No change was needed in `game/badges.ts` itself, as that note predicted.
 - [Step 7] Reviewer rotation (docs/05 §6.1's "remove the last reviewer, then fewest pending, then fewest total, then random") is fully built and unit-tested (`__tests__/reviewer.test.ts`), but with only 2 phones in the demo there is always exactly 1 eligible reviewer — the rotation branch never actually executes live. Verify it by hand (3+ squad members in Supabase, or the unit tests) rather than by watching the demo.
-- [Step 7] The Squad tab only shows "pending reviews for me" + the live feed, per this step's explicit scope — the squad card's member list (with per-member streaks/this-week applications) and the weekly raid progress bar are still Step 10's job. The squad name/invite-code/member-count line shown now is a small preview of that, reusing data `SquadContext` already loads.
 - [Step 7] "Can't review own request" (the two-phone check) is enforced in the Review screen's own `isReviewer` check, not by a new RLS policy — the existing `confirmation_requests_update` policy (Step 2) already blocks the actual write (`reviewer_id = auth.uid()`), so a requester who somehow opened the route would see the read-only view and couldn't act even if the UI check were bypassed.
 
 ## Decisions made during the build
@@ -107,8 +104,6 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 - [Step 5] `buildUserStats`'s `profile`/`rows` parameter types are declared locally in `src/game/stats.ts` (`StatsProfile`, `StatsApplicationRow`) rather than imported from `profilesRepo`/`logsRepo` — `docs/07` §3 keeps `game/` from depending on `repo/` (they're sibling layers, both resting on `lib/supabase`/`config`/`utils`), so `game/stats.ts` defines just the handful of fields it actually needs instead of importing the repo's full row types.
 - [Step 6] `newBadges(stats, profile, alreadyEarned)`'s 3-argument shape splits inputs the same way docs/05 §5's own argument names suggest: `stats` (counts + mission-completion flags + review count) and `profile` (the two streak fields, which really do live on `profiles`), rather than one combined object.
 - [Step 6] `src/game/streaks.ts`'s `updateStreaks` returns **all** milestones crossed in one update (`Milestone[]`, not a single nullable value) — a daily and a weekly milestone can both fire from the same update (e.g. the first active day of a new week that also happens to be someone's 3rd consecutive active day), and returning just one would silently drop XP. Two daily or two weekly milestones firing at once isn't reachable (each only ever moves by 0 or +1 per update), so the array is never longer than 2 in practice.
-- [Step 6] `src/game/raid.ts`'s `raidReason` invents its own Monday-anchored week-numbering scheme rather than ISO 8601 week numbers — ISO's "week 1 is whichever week contains the year's first Thursday" rule is more than a purely-internal dedup key needs. It's never shown to a user, only compared for equality, so it only needs to be deterministic and change exactly once a week, which `mondayOf()`-based numbering already guarantees.
-- [Step 6] The squad raid XP check lives in `GameContext.processEvent` itself, not in a repo function, because it needs data from **two** repos (`squadsRepo.getSquad`/`getSquadWeeklyApplicationCount` and `xpRepo.listMyXpReasons`/`insertXpEvent`) plus the pure `game/raid.ts` functions — `processEvent` is already the one place orchestrating cross-repo game logic (docs/07 §3 allows context/ to use repo/ directly), so this stays consistent with how badges/streaks are handled there too, rather than inventing a `raidRepo.ts` for one check.
 - [Step 6] `postActivityFeedItem` (the one shared `activity_feed` writer for `mission_completed`/`level_up`/`badge_earned`) lives in `xpRepo.ts`, not a new `feedRepo.ts` — item 3 of this step's instructions named only `xpRepo.ts` and `badgesRepo.ts`; `docs/07` §2's own `feedRepo.ts` stays for whenever Step 7/10 need to **read** the feed (Realtime subscriptions, the Squad tab), which is a bigger, different piece of work than one more insert. `badgesRepo.ts` imports it from `xpRepo.ts` for the `badge_earned` item rather than duplicating it.
 - [Step 6] `HeaderBar` is rendered inside each of the three real tab screens (Journey, Log, Me) individually, not once via the `(tabs)` layout's shared header — `expo-router/js-tabs` (the Step 1 decision that put `Tabs` on this import path) wasn't confirmed to support a custom shared header cleanly, and three explicit, identical lines is simple and certain to work. `squad.tsx`/`stats.tsx` will need the same line added when Step 10 builds them.
 - [Step 6] `RewardOverlay` is rendered once at the root (`app/_layout.tsx`, as a sibling to the `LaunchGate`/`RootNavigator`, both inside `ThemeProvider`) rather than per-screen — this is the standard React Native pattern for a global, always-on-top overlay (later JSX siblings paint over earlier ones; `position: 'absolute'` with full inset resolves against whatever full-screen container Expo Router's entry point provides), and it means the overlay keeps showing correctly even while the screen underneath changes (e.g. the log-entry modal closing back to Mission detail).
@@ -132,6 +127,25 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 10 – Squad, Stats, and atomic weekly raid rewards (2026-11-27)
+
+**Status:** ✅ Implementation and automated checks complete. Live migration and phone checks pending.
+
+**What was built:** Squad details with tap-to-copy invite code, weekly applications and raid progress, member streaks, existing reviews, and the live feed. Stats shows six metrics and compares this week with last week. Both screens use `src/game/stats.ts` for calculations. Application and profile changes refresh the squad without a manual reload.
+
+**Packages installed:** None.
+
+**Schema changes:** Run the exact [Step 10 incremental SQL](supabase/migrations/20261127_weekly_raid.sql) on the existing Supabase database. `processEvent` calls the authenticated raid RPC, which validates eligibility against the server’s Austin week and atomically credits each member and writes one feed item. Matching legacy awards are credited toward the same week’s claim. The existing RLS policies remain in place, with extra guards on squad membership and server-owned raid awards. Individual XP totals sync under the same profile lock.
+
+**Checks:** `npx tsc --noEmit` passed. `npm test` passed all 80 tests. Expo Doctor passed 20/20. The iOS bundle exported successfully. Local PostgreSQL passed `supabase/tests/weekly_raid.sql` on both a new database and one with the incremental migration applied twice. Two concurrent PostgreSQL requests produced one claim, one XP award per member, and one feed item.
+
+**Two-phone checks (pending):**
+1. Join the same squad. Keep Phone A on Squad and log an application on Phone B. Phone A’s raid bar and B’s weekly count should go up without refreshing.
+2. On Stats, check all six tiles against the logs, missions, and profile. Calculate the response rate by dividing every application whose status is anything other than Applied by all applications. Check this week versus last week using Monday–Sunday dates.
+3. Bring the squad to one application short of its goal. Close Phone A, log the final application on Phone B, then reopen A. Check that both accounts received one 100-XP raid award and that the feed shows one “🏁 Raid complete!” item. Log another application that week and confirm that neither award repeats.
+
+**Next step:** Step 11 – Sample history + reset.
 
 ### Step 9 – AI provider + settings toggle + fallback (2026-11-27)
 **Status:** ✅

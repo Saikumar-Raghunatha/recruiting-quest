@@ -70,10 +70,10 @@ Every XP gain is written as one `xp_events` row with a readable `reason`. `profi
 ## 4. Streaks
 
 **Definitions** (all dates use the phone's local calendar day):
-- An **active day** is a day with at least one `xp_events` row for the user.
+- An **active day** is a day with at least one individual `xp_events` row for the user. The automatic squad raid award leaves activity dates and streaks as they were.
 - An **active week** is a Monday–Sunday week with at least one active day.
 
-**Update rule** (runs every time an XP event is saved). It uses `profiles.last_active_date`:
+**Update rule** (runs when the user earns individual XP). It uses `profiles.last_active_date`:
 
 | last_active_date is… | daily_streak | weekly_streak |
 |---|---|---|
@@ -87,13 +87,13 @@ After updating, set `last_active_date = today`, update `best_*` if beaten, and a
 
 **Display rule:** if `last_active_date` is before yesterday, show the daily streak as **0** (it's broken, even though the database won't update until the next activity). Apply the same rule to the weekly streak when `last_active_date` is before last week.
 
-**Recompute function:** `recomputeProfile(userId)` rebuilds `xp_total`, `level` and both streaks from scratch using all `xp_events`. It's used after "Load sample history" and "Reset", so those never leave numbers out of sync.
+**Recompute function:** `recomputeProfile(userId)` rebuilds `xp_total` and `level` using all `xp_events` and replays individual events for streaks. It's used after "Load sample history" and "Reset", so those never leave numbers out of sync.
 
 ---
 
 ## 5. Badges
 
-Checked after every XP event by a pure function: `newBadges(stats, profile, alreadyEarned) → badgeKey[]`.
+Checked after individual XP events by a pure function: `newBadges(stats, profile, alreadyEarned) → badgeKey[]`.
 
 | Key | Name | Icon | Earned when |
 |---|---|---|---|
@@ -163,11 +163,11 @@ Any squad member other than the requester and the reviewer can tap **Challenge �
 
 ## 7. Squad raid
 
-- **Target:** `squads.weekly_raid_target`. The default is 10 × `max_size`, which gives 40 for a squad of 4.
-- **Progress:** total applications logged this week by all **human** squad members. Bots count only if the bot Should item is built.
-- When progress first reaches the target in a week, every squad member gets **+100 XP** (reason `RAID_<year>-W<week>`), plus a feed item "🏁 Raid complete!". The app checks whether an `xp_events` row with that reason already exists, so it's never paid twice.
-- The raid resets every Monday automatically, because it only counts this week's applications.
-
+- **Target:** `squads.weekly_raid_target`, which defaults to 40 applications.
+- **Progress:** the squad’s human members’ applications dated Monday through Sunday. The app uses the phone’s local week for the display. The server uses Austin time for the shared payout cutoff.
+- `processEvent` calls `claim_weekly_raid` after individual events or when the live squad progress reaches its target. The function verifies membership and counts eligible applications on the server.
+- The first eligible claim in a week awards **+100 XP** to every member, including members who are offline, updates their totals and levels, and writes one “🏁 Raid complete!” feed item. Awards use the reason `RAID_<year>-W<week>`. The database commits all effects together, with one claim per squad and Monday date.
+- Progress resets on Monday. The function can be retried after a failure or a lost response.
 ---
 
 ## 8. Order of operations (one function: `processEvent`)
@@ -179,11 +179,11 @@ Whenever something XP-worthy happens:
 3. Update streaks and award milestone XP if a milestone was reached. Milestone XP goes back through steps 1–2, but streaks aren't re-run.
 4. Check badges.
 5. Check the squad raid.
-6. Write feed items (mission completed, level up, badges, raid).
+6. Write individual feed items (mission completed, level up, badges). The raid transaction writes its own feed item.
 7. Show the reward overlay with everything earned at once, e.g. "+60 XP · LEVEL UP Lv 4 · 🎤 badge".
 8. Run the mission engine (topic 4, section 5).
 
-Where it runs: on the phone of the person **receiving** the XP. When an approval arrives through Realtime, the requester's phone runs `processEvent`, and the reviewer's phone runs it separately for the +15 review XP.
+Individual events run on the recipient’s phone. When an approval arrives through Realtime, the requester’s phone runs `processEvent`, and the reviewer’s phone runs it separately for the +15 review XP. Any online squad member’s phone can trigger the weekly raid RPC for the whole squad.
 
 ---
 
@@ -199,4 +199,4 @@ Where it runs: on the phone of the person **receiving** the XP. When an approval
 | Badges | 10th application → TEN_APPS_CLUB once; 11th → no duplicate |
 | Reviewer pick | 1 eligible → them; 3 eligible → excludes the last reviewer of this requester; bots never picked |
 | Link check | `https://www.linkedin.com/in/x` OK for LinkedIn; `https://google.com` rejected; `http://linkedin.com` rejected |
-| Raid | reaching 40 pays +100 once; logging a 41st doesn't pay again |
+| Raid | reaching the target pays +100 per member once. SQL tests cover retries, authorization, incomplete raids, and weekly rollover. |

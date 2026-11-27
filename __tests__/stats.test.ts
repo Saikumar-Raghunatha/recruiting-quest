@@ -1,6 +1,6 @@
 // Unit tests for src/game/stats.ts (docs/04 §8/§9: response rate, this-week count).
 
-import { buildUserStats, type StatsProfile } from '@/game/stats';
+import { buildDashboardStats, buildSquadStats, buildUserStats, type StatsProfile } from '@/game/stats';
 
 const baseProfile: StatsProfile = {
   currentStage: 3,
@@ -87,4 +87,60 @@ describe('buildUserStats', () => {
     expect(stats.coffeeChats).toBe(3);
     expect(stats.interviews).toBe(1);
   });
+});
+
+describe('dashboard stats', () => {
+  it('compares calendar weeks and reports the dashboard totals', () => {
+    const stats = buildDashboardStats(
+      {
+        applications: [
+          { status: 'applied', appliedOn: '2026-11-16' },
+          { status: 'rejected', appliedOn: '2026-11-23' },
+          { status: 'responded', appliedOn: '2026-11-29' },
+          { status: 'applied', appliedOn: '2026-11-30' },
+        ],
+        coffeeChats: [{}],
+        interviews: [],
+      },
+      { ...baseProfile, xpTotal: 250 },
+      [{ status: 'completed' }, { status: 'available' }],
+      today,
+    );
+    expect(stats).toMatchObject({
+      totalApplications: 4, responsePercent: '50%', applicationsThisWeek: 2,
+      applicationsLastWeek: 1, direction: '↑', coffeeChats: 1, interviews: 0,
+      missionsCompleted: 1, totalXp: 250,
+    });
+  });
+
+  it('shows a down arrow when only last week has applications', () => {
+    expect(buildDashboardStats(
+      { applications: [{ status: 'applied', appliedOn: '2026-11-22' }], coffeeChats: [], interviews: [] },
+      { ...baseProfile, xpTotal: 0 }, [], today,
+    ).direction).toBe('↓');
+  });
+});
+
+it('computes raid and member progress from weekly dates while excluding bots from the target', () => {
+  const members = [
+    { id: 'human', isBot: false, dailyStreak: 3, weeklyStreak: 1, lastActiveDate: '2026-11-24' },
+    { id: 'offline', isBot: false, dailyStreak: 4, weeklyStreak: 1, lastActiveDate: '2026-11-23' },
+    { id: 'bot', isBot: true, dailyStreak: 0, weeklyStreak: 0, lastActiveDate: null },
+  ];
+  const stats = buildSquadStats(members, [
+    { userId: 'human', appliedOn: '2026-11-23' },
+    { userId: 'human', appliedOn: '2026-11-22' },
+    { userId: 'bot', appliedOn: '2026-11-24' },
+  ], 2, today);
+  expect(stats).toMatchObject({
+    memberStats: {
+      human: { applicationsThisWeek: 1, dailyStreak: 3 },
+      offline: { applicationsThisWeek: 0, dailyStreak: 0 },
+      bot: { applicationsThisWeek: 1, dailyStreak: 0 },
+    },
+    raid: { current: 1, target: 2, reached: false },
+    progressPercent: 50, daysLeft: 5, membersCount: 3,
+  });
+  expect(buildSquadStats(members, [{ userId: 'human', appliedOn: '2026-11-23' }], 2, new Date(2026, 10, 30)))
+    .toMatchObject({ raid: { current: 0 }, progressPercent: 0, daysLeft: 7 });
 });

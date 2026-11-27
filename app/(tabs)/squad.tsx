@@ -1,12 +1,12 @@
-// Squad tab (docs/03 #8, docs/08 Step 7): pending reviews assigned to me, and the squad's
-// live activity feed (newest first, relative times). Realtime (SquadContext) keeps both
-// fresh; pull-to-refresh is the manual backup for any missed event.
+// Squad tab: invite code, weekly raid, members, assigned reviews and live activity.
 
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
@@ -27,10 +27,12 @@ function timeAgo(iso: string): string {
 export default function SquadScreen() {
   const router = useRouter();
   const { profile, aiEnabled, getMissionById } = useGame();
-  const { squad, members, feed, requests, isLoading, error, refresh } = useSquad();
+  const { squad, members, stats, feed, requests, isLoading, error, refresh } = useSquad();
 
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState(false);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
 
   const myId = profile?.id;
@@ -75,6 +77,19 @@ export default function SquadScreen() {
     }
   }
 
+  async function copyInviteCode(code: string) {
+    setCopyError(false);
+    try {
+      if (await Clipboard.setStringAsync(code)) {
+        setCopiedCode(code);
+      } else {
+        setCopyError(true);
+      }
+    } catch {
+      setCopyError(true);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <HeaderBar />
@@ -86,28 +101,80 @@ export default function SquadScreen() {
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        {squad ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{squad.name}</Text>
-            <Text style={styles.cardSubtitle}>
-              Invite code {squad.inviteCode} · {members.length}/{squad.maxSize} members
-            </Text>
-          </View>
+        {squad && stats ? (
+          <>
+            <Card>
+              <View style={styles.cardHeader}>
+                <Text accessibilityRole="header" style={styles.cardTitle}>{squad.name}</Text>
+                <Text style={styles.cardSubtitle}>{stats.membersCount}/{squad.maxSize} members</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Copy invite code ${squad.inviteCode}`}
+                style={styles.inviteCode}
+                onPress={() => void copyInviteCode(squad.inviteCode)}>
+                <Text style={styles.cardSubtitle}>Invite code</Text>
+                <Text style={styles.code}>{squad.inviteCode}</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.rowAction}>
+                  {copiedCode === squad.inviteCode ? 'Copied!' : 'Tap to copy'}
+                </Text>
+              </Pressable>
+              {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the invite code. Try again.</Text> : null}
+            </Card>
+
+            <Card>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Weekly raid</Text>
+              <Text style={styles.cardSubtitle}>Squad goal: {stats.raid.target} applications this week</Text>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel="Weekly raid progress"
+                accessibilityValue={{ text: `${stats.raid.current} of ${stats.raid.target} applications` }}
+                style={styles.track}>
+                <View style={[styles.fill, stats.raid.reached && styles.fillComplete, { width: `${stats.progressPercent}%` }]} />
+              </View>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardSubtitle}>{stats.raid.current}/{stats.raid.target} applications</Text>
+                <Text style={styles.cardSubtitle}>{stats.daysLeft} {stats.daysLeft === 1 ? 'day' : 'days'} left</Text>
+              </View>
+            </Card>
+
+            <Text accessibilityRole="header" style={styles.sectionLabel}>Members</Text>
+            {members.map((member) => {
+              const name = member.displayName?.trim() || 'A squadmate';
+              const { applicationsThisWeek, dailyStreak } = stats.memberStats[member.id];
+              return (
+                <View key={member.id} style={styles.memberRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarInitial}>{Array.from(name)[0].toUpperCase()}</Text>
+                  </View>
+                  <View style={styles.memberDetails}>
+                    <Text style={styles.rowTitle}>{name}</Text>
+                    <Text style={styles.cardSubtitle}>
+                      Lv {member.level} · {applicationsThisWeek} applications this week
+                    </Text>
+                  </View>
+                  <Text
+                    accessibilityLabel={`${dailyStreak}-day streak`}
+                    style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
+                </View>
+              );
+            })}
+          </>
         ) : null}
 
-        <Text style={styles.sectionLabel}>Pending reviews for you</Text>
-        {pendingReviews.length === 0 ? (
-          <Text style={styles.empty}>Nothing waiting on you right now.</Text>
-        ) : (
-          pendingReviews.map((request) => (
-            <Pressable key={request.id} style={styles.row} onPress={() => router.push(`/review/${request.id}`)}>
-              <Text style={styles.rowTitle}>
-                {requesterName(request.requesterId)} · {reviewTitle(request.userMissionId, request.requesterId)}
-              </Text>
-              <Text style={styles.rowAction}>Review</Text>
-            </Pressable>
-          ))
-        )}
+        {pendingReviews.length > 0 ? (
+          <>
+            <Text accessibilityRole="header" style={styles.sectionLabel}>Pending reviews for you</Text>
+            {pendingReviews.map((request) => (
+              <Pressable key={request.id} style={styles.row} onPress={() => router.push(`/review/${request.id}`)}>
+                <Text style={styles.rowTitle}>
+                  {requesterName(request.requesterId)} · {reviewTitle(request.userMissionId, request.requesterId)}
+                </Text>
+                <Text style={styles.rowAction}>Review</Text>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
 
         <Text style={styles.sectionLabel}>Activity</Text>
         {feed.length === 0 ? (
@@ -139,13 +206,62 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.sm,
   },
-  card: {
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  inviteCode: {
+    backgroundColor: colors.accentWash,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  code: {
+    color: colors.text,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.bold,
+    marginEnd: 'auto',
+  },
+  track: {
+    height: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceAlt,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: '100%',
+    backgroundColor: colors.accent,
+  },
+  fillComplete: {
+    backgroundColor: colors.success,
+  },
+  memberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.xs,
+  },
+  memberDetails: { flex: 1, gap: spacing.xs },
+  avatar: {
+    width: spacing.xxl,
+    height: spacing.xxl,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accentWash,
+  },
+  avatarInitial: {
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.bold,
+    color: colors.accentSoft,
   },
   cardTitle: {
     color: colors.text,

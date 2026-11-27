@@ -1,29 +1,24 @@
-// The signed-in user's squad: members, the live activity feed, and confirmation_requests —
-// loaded once here and kept fresh with Supabase Realtime (docs/07 §3: components use
-// context hooks, never repo/ directly). The Squad tab and the global ApprovalBanner both
-// read from this.
-//
-// Deliberately independent of GameContext (no import either direction, so there's no
-// provider-order requirement or circular-import risk): it looks up its own squad id via
-// profilesRepo instead of reading GameContext's profile. Anything that needs BOTH squad
-// data and game data (the ApprovalBanner, Mission detail's "Ask squad to confirm") calls
-// both hooks itself — see src/components/ApprovalBanner.tsx.
+// Loads squad details, reviews, raid progress and activity, and keeps them current through Realtime.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { useGame } from '@/context/GameContext';
+import { buildSquadStats } from '@/game/stats';
 import { supabase } from '@/lib/supabase';
 import { listForSquad, respond as respondRepo, type ConfirmationRequest } from '@/repo/approvalsRepo';
 import { listActivityFeed, type ActivityFeedItem } from '@/repo/feedRepo';
-import { getMyProfile, listSquadMembers, type Profile } from '@/repo/profilesRepo';
-import { getSquad, type Squad } from '@/repo/squadsRepo';
+import { listSquadMembers, type Profile } from '@/repo/profilesRepo';
+import { getSquad, listSquadWeekApplications, type Squad } from '@/repo/squadsRepo';
+import { toLocalDateString } from '@/utils/dates';
 
 type RespondContext = { reviewerId: string; reviewerName: string; requesterName: string; missionTitle: string };
 
 type SquadContextValue = {
   squad: Squad | null;
   members: Profile[];
+  stats: ReturnType<typeof buildSquadStats> | null;
   feed: ActivityFeedItem[];
   requests: ConfirmationRequest[];
   /** True only while the very first load is in flight. */
@@ -45,46 +40,47 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
 
-  const [squadId, setSquadId] = useState<string | null>(null);
+  const { profile, processEvent, refreshProfile } = useGame();
+  const squadId = profile?.id === userId ? profile.squadId : null;
+  const loadVersion = useRef(0);
   const [squad, setSquad] = useState<Squad | null>(null);
   const [members, setMembers] = useState<Profile[]>([]);
+  const [stats, setStats] = useState<ReturnType<typeof buildSquadStats> | null>(null);
+  const [raidError, setRaidError] = useState<string | null>(null);
   const [feed, setFeed] = useState<ActivityFeedItem[]>([]);
   const [requests, setRequests] = useState<ConfirmationRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Find which squad (if any) the signed-in user is in. A brand-new account signs up,
-  // onboards and creates/joins a squad all in this same session — profiles.squad_id goes
-  // from null to set partway through, with no sign-out in between to re-trigger a plain
-  // "only on userId change" effect. So while there's no squad yet, poll every few seconds
-  // (cheap — it's a single-row lookup) until there is one; the effect stops re-scheduling
-  // itself the moment `squadId` becomes non-null, since its own guard below then returns.
+  // Follow the current user's membership even if they leave this squad.
   useEffect(() => {
-    if (!userId) {
-      setSquadId(null);
-      return undefined;
-    }
-    if (squadId) return undefined;
-
-    let isCurrent = true;
-    const check = () => {
-      getMyProfile(userId)
-        .then((profile) => {
-          if (isCurrent && profile?.squadId) setSquadId(profile.squadId);
-        })
-        .catch(() => undefined);
-    };
-
-    check();
-    const interval = setInterval(check, 3000);
+    if (!userId) return undefined;
+    const channel = supabase
+      .channel(`raid-profile-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        () => void refreshProfile(),
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') void refreshProfile();
+      });
     return () => {
-      isCurrent = false;
-      clearInterval(interval);
+      void supabase.removeChannel(channel);
     };
-  }, [userId, squadId]);
+  }, [userId, refreshProfile]);
+
+  // Fallback during onboarding, where the profile and squad can appear after sign-in.
+  useEffect(() => {
+    if (!userId || squadId) return undefined;
+    const timer = setInterval(() => void refreshProfile(), 3000);
+    return () => clearInterval(timer);
+  }, [userId, squadId, refreshProfile]);
 
   const loadAll = useCallback(async () => {
     if (!squadId) return;
+    const version = ++loadVersion.current;
+    const today = new Date();
     try {
       const [squadResult, membersResult, feedResult, requestsResult] = await Promise.all([
         getSquad(squadId),
@@ -92,13 +88,21 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         listActivityFeed(squadId),
         listForSquad(squadId),
       ]);
+      if (version !== loadVersion.current) return;
+      const applications = squadResult
+        ? await listSquadWeekApplications(membersResult.map(({ id }) => id), today)
+        : [];
+      if (version !== loadVersion.current) return;
       setSquad(squadResult);
       setMembers(membersResult);
+      setStats(squadResult ? buildSquadStats(membersResult, applications, squadResult.weeklyRaidTarget, today) : null);
       setFeed(feedResult);
       setRequests(requestsResult);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      if (version === loadVersion.current) {
+        setError(err instanceof Error ? err.message : 'Something went wrong.');
+      }
     }
   }, [squadId]);
 
@@ -109,6 +113,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     if (!squadId) {
       setSquad(null);
       setMembers([]);
+      setStats(null);
+      setRaidError(null);
+      setError(null);
       setFeed([]);
       setRequests([]);
       setIsLoading(false);
@@ -122,13 +129,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       isCurrent = false;
+      loadVersion.current += 1;
     };
   }, [squadId, loadAll]);
 
-  // Realtime (docs/08 Step 7): any confirmation_requests or activity_feed change for my
-  // squad refetches everything. A full refetch, rather than patching the one changed row,
-  // is simpler and still comfortably within the ~2s the demo script needs. Cleaned up on
-  // unmount/logout/squad change — never left running against a stale squad.
+  // Re-fetch on subscription as well as changes to catch rows written before it was ready.
   useEffect(() => {
     if (!squadId) return undefined;
 
@@ -137,28 +142,85 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'confirmation_requests', filter: `squad_id=eq.${squadId}` },
-        () => loadAll(),
+        () => void loadAll(),
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'activity_feed', filter: `squad_id=eq.${squadId}` },
-        () => loadAll(),
+        () => void loadAll(),
       )
-      .subscribe();
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `squad_id=eq.${squadId}` },
+        () => void loadAll(),
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') void loadAll();
+      });
 
     return () => {
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
   }, [squadId, loadAll]);
 
-  // Foreground re-fetch (docs/08 Step 7): catches any Realtime event missed while the app
-  // was backgrounded or fully closed.
+  const memberIds = members.map(({ id }) => id).sort().join(',');
   useEffect(() => {
+    if (!squadId || !memberIds) return undefined;
+
+    const filter = `user_id=in.(${memberIds})`;
+    const channel = supabase
+      .channel(`raid-applications-${squadId}-${memberIds}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'applications', filter }, () => void loadAll())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'applications', filter }, () => void loadAll())
+      // Delete events may carry only the primary key. Re-read only RLS-visible applications.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'applications' }, () => void loadAll())
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') void loadAll();
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [squadId, memberIds, loadAll]);
+
+  const checkRaid = useEffectEvent((id: string) => processEvent([], id));
+  useEffect(() => {
+    if (!squadId || squad?.id !== squadId || !stats?.raid.reached) {
+      setRaidError(null);
+      return undefined;
+    }
+    let current = true;
+    checkRaid(squadId)
+      .then(() => { if (current) setRaidError(null); })
+      .catch((err) => {
+        if (current) setRaidError(err instanceof Error ? err.message : 'Could not check the raid reward.');
+      });
+    return () => { current = false; };
+  }, [squadId, squad?.id, stats]);
+
+  // Catch events missed while backgrounded, and refresh days left across local midnight.
+  useEffect(() => {
+    if (!squadId) return undefined;
+    let day = toLocalDateString(new Date());
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') loadAll();
+      if (state === 'active') {
+        day = toLocalDateString(new Date());
+        void loadAll();
+        void refreshProfile();
+      }
     });
-    return () => subscription.remove();
-  }, [loadAll]);
+    const timer = setInterval(() => {
+      const today = toLocalDateString(new Date());
+      if (today !== day) {
+        day = today;
+        void loadAll();
+      }
+    }, 30_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [squadId, loadAll, refreshProfile]);
 
   const respondToRequest = useCallback(
     async (
@@ -176,8 +238,15 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<SquadContextValue>(
-    () => ({ squad, members, feed, requests, isLoading, error, refresh, respondToRequest }),
-    [squad, members, feed, requests, isLoading, error, refresh, respondToRequest],
+    () => ({
+      squad: squad?.id === squadId ? squad : null,
+      members: squad?.id === squadId ? members : [],
+      stats: squad?.id === squadId ? stats : null,
+      feed: squad?.id === squadId ? feed : [],
+      requests: squad?.id === squadId ? requests : [],
+      isLoading, error: error ?? raidError, refresh, respondToRequest,
+    }),
+    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, refresh, respondToRequest],
   );
 
   return <SquadContext.Provider value={value}>{children}</SquadContext.Provider>;
