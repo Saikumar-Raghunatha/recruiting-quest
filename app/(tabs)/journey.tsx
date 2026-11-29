@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
+import { FirstApplicationCard } from '@/components/FirstApplicationCard';
 import { HeaderBar } from '@/components/HeaderBar';
 import { StageIsland } from '@/components/StageIsland';
 import { useGame } from '@/context/GameContext';
@@ -17,7 +18,7 @@ import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function JourneyScreen() {
   const router = useRouter();
-  const { missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
+  const { profile, missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
   const [isRefreshing, setIsRefreshing] = useState(true);
 
   // Refetch every time this tab gains focus — Mission detail completes missions and can
@@ -42,6 +43,8 @@ export default function JourneyScreen() {
     (mission) => mission.source === 'recommended' && mission.status !== 'completed',
   );
   const isInitialLoad = isLoading || (isRefreshing && missions.length === 0);
+  const showFirstApplication = !isInitialLoad && !error && profile?.xpTotal === 0
+    && missions.length > 0 && !missions.some((mission) => mission.status === 'completed');
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -54,6 +57,7 @@ export default function JourneyScreen() {
         {!isInitialLoad && !error && missions.length === 0 ? (
           <Text style={styles.empty}>No missions yet.</Text>
         ) : null}
+        {showFirstApplication ? <FirstApplicationCard /> : null}
 
         {!isLoading && recommendedMissions.length > 0 ? (
           <View style={styles.recommendedSection}>

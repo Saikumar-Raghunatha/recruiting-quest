@@ -130,6 +130,16 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – First-session experience (2026-11-29)
+
+**What changed:** Journey and an empty Stats tab point to the existing Add application form and explain the First Application badge. Empty Applications has a labeled action. The header introduces the Rookie rank before showing XP progress and streaks. Stats waits for application data before showing a response rate or weekly comparison. A raid at zero shows how to contribute. Me refreshes earned badges if XP arrives while it is open.
+
+**Scope:** The first product feedback item changes presentation and the path to an existing action. The existing badge, XP, mission, and raid rules still apply. No dependency or schema changes.
+
+**Checks:** TypeScript passed, all 98 tests passed, Expo Doctor passed 20/20, and the iOS bundle exported. On the iOS simulator, a reset test account saw the Journey, Log, and Stats prompts, opened the application form, and saved an application. Stats displayed a 0% response rate after the save, and Journey hid its starting card. After a second reset and save, Me displayed First Application without switching away and back. The zero-raid state still needs a device check with a squad that has no current-week applications.
+
+**Phone checks:** With a fresh or reset test account, verify that Journey shows the first-application card, Log has a labeled application button, Stats offers a first action, and a squad at zero weekly applications shows the starting prompt. Save the first application through Journey. Look for the First Application badge, updated XP and streaks, and the response-rate tiles. Return to Journey and check that the starting card has cleared.
+
 ### Step 12 follow-up – Two-simulator interaction testing (2026-11-27)
 
 **Environment:** Xcode 27.2 with its iOS 27.2 iPhone Duo runtime. Both disposable QA simulators used Expo Go 58.0.7, a localhost Metro server, and independent synthetic Supabase accounts and one test squad. The app still targets Expo SDK 58.

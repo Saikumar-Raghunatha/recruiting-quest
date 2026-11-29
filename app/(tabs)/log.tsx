@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/Button';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -98,6 +99,7 @@ export default function LogScreen() {
   }
 
   const isLoading = applications === null || coffeeChats === null || interviews === null;
+  const showApplicationStart = segment === 'application' && applications?.length === 0 && !error;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -121,8 +123,11 @@ export default function LogScreen() {
         {isLoading && !error ? <ActivityIndicator color={colors.accent} /> : null}
 
         {segment === 'application' && applications ? (
-          applications.length === 0 ? (
-            <Text style={styles.empty}>No applications yet. Tap + to log your first one.</Text>
+          showApplicationStart ? (
+            <>
+              <Text style={styles.empty}>Save a company and role here so you can track what happens next.</Text>
+              <Button label="Log an application" onPress={() => openEntry('application')} />
+            </>
           ) : (
             applications.map((application) => (
               <Pressable
@@ -181,13 +186,15 @@ export default function LogScreen() {
         ) : null}
       </ScrollView>
 
-      <Pressable
-        style={styles.fab}
-        onPress={() => openEntry(segment)}
-        accessibilityRole="button"
-        accessibilityLabel="Add entry">
-        <Ionicons name="add" size={28} color={colors.textOnAccent} />
-      </Pressable>
+      {!showApplicationStart ? (
+        <Pressable
+          style={styles.fab}
+          onPress={() => openEntry(segment)}
+          accessibilityRole="button"
+          accessibilityLabel="Add entry">
+          <Ionicons name="add" size={28} color={colors.textOnAccent} />
+        </Pressable>
+      ) : null}
     </SafeAreaView>
   );
 }

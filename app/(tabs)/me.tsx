@@ -49,6 +49,7 @@ export default function MeScreen() {
   const [isAddingTestApps, setIsAddingTestApps] = useState(false);
   const [devToolsMessage, setDevToolsMessage] = useState<string | null>(null);
 
+  // XP is synced after badges are saved. Reload the grid if a reward lands while Me is open.
   useFocusEffect(
     useCallback(() => {
       void refreshProfile();
@@ -61,7 +62,7 @@ export default function MeScreen() {
           if (current) setBadgeError(userFacingMessage(error, 'Could not load your badges. Try again.'));
         });
       return () => { current = false; };
-    }, [refreshProfile, session?.user.id]),
+    }, [refreshProfile, session?.user.id, profile?.xpTotal]),
   );
 
   async function handleUnlockAllStages() {

@@ -128,7 +128,9 @@ export default function SquadScreen() {
             <Card>
               <Text accessibilityRole="header" style={styles.cardTitle}>Weekly raid</Text>
               <Text style={styles.cardSubtitle}>Squad goal: {squad.weeklyRaidTarget} applications this week</Text>
-              {stats.raid ? (
+              {stats.raid && stats.raid.current === 0 ? (
+                <Text style={styles.cardSubtitle}>Log an application dated this week to start your squad’s progress.</Text>
+              ) : stats.raid ? (
                 <>
                   <View
                     accessibilityRole="progressbar"
@@ -159,14 +161,15 @@ export default function SquadScreen() {
                   <View style={styles.memberDetails}>
                     <Text style={styles.rowTitle}>{name}</Text>
                     <Text style={styles.cardSubtitle}>
-                      Lv {member.level} · {applicationsThisWeek === null
-                        ? isLoading ? 'Loading weekly count…' : 'Weekly count unavailable'
-                        : `${applicationsThisWeek} applications this week`}
+                      Lv {member.level}
+                      {applicationsThisWeek === null
+                        ? isLoading ? ' · Loading weekly count…' : ' · Weekly count unavailable'
+                        : stats.raid?.current === 0 ? '' : ` · ${applicationsThisWeek} applications this week`}
                     </Text>
                   </View>
-                  <Text
-                    accessibilityLabel={`${dailyStreak}-day streak`}
-                    style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
+                  {dailyStreak > 0 ? (
+                    <Text accessibilityLabel={`${dailyStreak}-day streak`} style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
+                  ) : null}
                 </View>
               );
             })}

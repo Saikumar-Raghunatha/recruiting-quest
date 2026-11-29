@@ -113,6 +113,7 @@ flowchart TD
 
 **6. Journey** (home tab)
 - **Header** (also shown on every tab): avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
+- With 0 XP, the header shows the starting rank and Journey offers a shortcut to log an application and earn the First Application badge. The progress bar and streak counters appear after XP is earned.
 - **"Recommended for you"** section, shown only when the engine has suggestions:
   - Cards with the mission title, a ✨ tag if the wording came from AI, and the reason line (e.g. "Your response rate is 6%, below 10%").
 - **Journey path:** 5 stage "islands" stacked vertically (Foundation → Network → Apply → Interview → Offer).
@@ -124,18 +125,19 @@ flowchart TD
 - Segmented control at the top: **Applications | Coffee chats | Interviews**.
 - A list of entries, newest first. Each application row shows company, role, date and a status chip.
 - Tapping an application opens the edit modal. That's where you change its status (applied → responded → interviewing → offer/rejected). **This matters:** response rate and the recommendation rules depend on statuses being updated.
-- Floating **+** button opens the Add log entry modal for the current segment.
-- Empty state: "No applications yet. Tap + to log your first one."
+- The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
 **8. Squad**
 - **Squad card:** name, invite code (tap to copy), members count (e.g. 2/4).
 - **Weekly raid:** "Squad goal: 40 applications this week", a progress bar (e.g. 23/40), and days left.
+- At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
 - **Members list:** avatar, name, level, applications this week, 🔥 streak.
 - **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.
 - **Activity feed:** live list, newest first, e.g. "Priya approved Sai's résumé feedback ✅ · 2m ago". New items slide in automatically through Realtime.
 
 **9. Stats** (dashboard)
 - Stat tiles (2×3 grid): Applications sent · Response rate % · Interviews · Coffee chats · Missions completed · Total XP.
+- A fresh account sees a shortcut to log an application. Once activity exists, a response rate and weekly comparison appear when there is at least one application. Other totals can appear earlier.
 - "This week" row: applications this week vs last week (↑ or ↓ arrow).
 - Should item: a simple XP-over-time line chart (last 4 weeks).
 - These are also the "metrics we can show" for the course deliverable.

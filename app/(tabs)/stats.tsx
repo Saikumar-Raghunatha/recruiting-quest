@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
+import { FirstApplicationCard } from '@/components/FirstApplicationCard';
 import { HeaderBar } from '@/components/HeaderBar';
 import { StatTile } from '@/components/StatTile';
 import { useDashboardStats } from '@/context/useDashboardStats';
@@ -11,6 +12,8 @@ import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function StatsScreen() {
   const { stats, isLoading, error } = useDashboardStats();
+  const isEmpty = stats && stats.totalApplications === 0 && stats.interviews === 0
+    && stats.coffeeChats === 0 && stats.missionsCompleted === 0 && stats.totalXp === 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -20,11 +23,12 @@ export default function StatsScreen() {
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
         {!stats && !isLoading && !error ? <Text style={styles.comparison}>Your profile is still getting ready.</Text> : null}
-        {stats ? (
+        {isEmpty && !error ? <FirstApplicationCard /> : null}
+        {stats && !isEmpty ? (
           <>
             <View style={styles.row}>
               <StatTile label="Applications sent" value={stats.totalApplications} />
-              <StatTile label="Response rate" value={stats.responsePercent} />
+              <StatTile label="Response rate" value={stats.totalApplications > 0 ? stats.responsePercent : '—'} />
             </View>
             <View style={styles.row}>
               <StatTile label="Interviews" value={stats.interviews} />
@@ -34,12 +38,16 @@ export default function StatsScreen() {
               <StatTile label="Missions completed" value={stats.missionsCompleted} />
               <StatTile label="Total XP" value={stats.totalXp} />
             </View>
-            <Card>
-              <Text accessibilityRole="header" style={styles.heading}>This week</Text>
-              <Text style={styles.comparison}>
-                {stats.direction} {stats.applicationsThisWeek} applications · {stats.applicationsLastWeek} last week
-              </Text>
-            </Card>
+            {stats.totalApplications > 0 ? (
+              <Card>
+                <Text accessibilityRole="header" style={styles.heading}>This week</Text>
+                <Text style={styles.comparison}>
+                  {stats.direction} {stats.applicationsThisWeek} applications · {stats.applicationsLastWeek} last week
+                </Text>
+              </Card>
+            ) : (
+              <Text style={styles.comparison}>Log an application to see your response rate and weekly totals.</Text>
+            )}
           </>
         ) : null}
       </ScrollView>

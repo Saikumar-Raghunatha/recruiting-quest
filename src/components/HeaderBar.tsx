@@ -15,6 +15,14 @@ export function HeaderBar() {
   if (!profile) return null;
 
   const levelProgress = progressWithinLevel(profile.xpTotal);
+  if (profile.xpTotal === 0) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.levelLabel}>{levelProgress.title}</Text>
+      </View>
+    );
+  }
+
   const streaks = displayStreaks({
     dailyStreak: profile.dailyStreak,
     weeklyStreak: profile.weeklyStreak,

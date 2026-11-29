@@ -43,7 +43,7 @@ Use a fresh pair of accounts for each run and have an accessible résumé link r
 | 1:45 | Open Squad and watch the teammate's join appear in the activity feed. | Open Journey. |
 | 2:15 | Open **Get résumé feedback from your squad**, paste the link, and tap **Ask squad to confirm**. | Open **Review** from the banner, check the résumé link and checklist, enter specific feedback of at least 10 characters, and approve. |
 | 2:45 | Look for the approval banner and **+60 XP** reward overlay. | Check that the approval appears in the Squad feed. |
-| After approval | Go to **Log → Applications → +**, enter a company and role, and tap **Save** with status **Applied**. Show the **First Application** badge in the reward overlay. | |
+| After approval | Go to **Log → Applications → Log an application**, enter a company and role, and tap **Save** with status **Applied**. Show the **First Application** badge in the reward overlay. | |
 | 3:15 | In **Me → Settings**, load sample history. Return to Journey and show **Rework your résumé** and its reason. | |
 | 3:45 | Turn off **AI personalization** in Settings and return to Journey to show the built-in wording. | |
 | 4:15 | Open Stats and show the response rate, weekly applications, and streaks. | |
