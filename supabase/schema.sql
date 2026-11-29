@@ -146,12 +146,15 @@ create table if not exists applications (
   company text not null,
   role text not null,
   job_url text,
+  tailoring_note text,
   -- Defaults to today, matching the Add/edit log entry modal's default (docs/03 #12).
   applied_on date not null default current_date,
   status text not null default 'applied' check (status in ('applied', 'responded', 'interviewing', 'rejected', 'offer')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.applications add column if not exists tailoring_note text;
 
 create index if not exists applications_user_id_idx on applications(user_id);
 
@@ -802,10 +805,10 @@ begin
   -- Associate sample interviews with the sample applications, even if a live log
   -- for the same company already exists.
   with added_applications as (
-    insert into public.applications (user_id, company, role, job_url, applied_on, status, created_at, updated_at)
-    select actor, a.company, a.role, a.job_url, a.applied_on, a.status, a.created_at, a.created_at
+    insert into public.applications (user_id, company, role, job_url, tailoring_note, applied_on, status, created_at, updated_at)
+    select actor, a.company, a.role, a.job_url, nullif(btrim(a.tailoring_note), ''), a.applied_on, a.status, a.created_at, a.created_at
     from jsonb_to_recordset(sample->'applications') as a(
-      company text, role text, job_url text, applied_on date, status text, created_at timestamptz
+      company text, role text, job_url text, tailoring_note text, applied_on date, status text, created_at timestamptz
     )
     returning id, company
   )

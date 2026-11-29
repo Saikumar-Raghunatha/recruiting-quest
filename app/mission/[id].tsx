@@ -15,6 +15,7 @@ import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
 import { getMissionCopy } from '@/game/missionCopy';
+import { APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
 import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
@@ -54,7 +55,7 @@ export default function MissionDetailScreen() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [progress, setProgress] = useState<number | null>(null);
+  const [progress, setProgress] = useState<LogProgress | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
 
   const [approvalUrl, setApprovalUrl] = useState('');
@@ -72,7 +73,7 @@ export default function MissionDetailScreen() {
   );
 
   useEffect(() => {
-    if (!mission || mission.evidenceType !== 'log_count') {
+    if (!mission || mission.evidenceType !== 'log_count' || mission.status !== 'available') {
       setProgress(null);
       return;
     }
@@ -173,6 +174,9 @@ export default function MissionDetailScreen() {
   }
 
   const template = getMissionTemplate(mission.templateKey);
+  const description = mission.templateKey === APPLICATION_TAILORING_MISSION && mission.status !== 'completed'
+    ? template?.description ?? mission.description
+    : mission.description;
   const stage = getStage(mission.stage);
   const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
@@ -200,7 +204,7 @@ export default function MissionDetailScreen() {
         {template ? <Text style={styles.xp}>+{template.xp} XP</Text> : null}
       </View>
 
-      <Text style={styles.description}>{mission.description}</Text>
+      <Text style={styles.description}>{description}</Text>
 
       {mission.source === 'recommended' && mission.reason ? (
         <Text style={styles.reason}>💡 {mission.reason}</Text>
@@ -245,8 +249,19 @@ export default function MissionDetailScreen() {
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
                 : progress === null ? <ActivityIndicator color={colors.accent} />
-                : <Text style={styles.progress}>{progress} / {mission.targetCount}</Text>}
-              <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
+                : progress.tailored === null
+                  ? <Text style={styles.progress}>{progress.count} / {mission.targetCount}</Text>
+                  : (
+                    <>
+                      <Text style={styles.progress}>{progress.count} / {mission.targetCount} applications logged</Text>
+                      <Text style={styles.progress}>{progress.tailored} / {APPLICATION_TAILORING_TARGET} résumé tailoring notes</Text>
+                    </>
+                  )}
+              {progress && progress.tailored !== null && progress.count >= mission.targetCount ? (
+                <Button label="Open Log to add notes" variant="secondary" onPress={() => router.navigate('/log')} />
+              ) : (
+                <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
+              )}
             </>
           )
         ) : mission.evidenceType === 'approval' ? (

@@ -157,11 +157,13 @@ flowchart TD
 - **Evidence section, which changes by type:**
   - **link:** a URL text box and a **Submit** button. The link must start with `https://` **and match the mission's allowed sites** (topic 5, section 6.4). A LinkedIn mission only accepts linkedin.com, and a résumé only accepts Google Drive/Docs, OneDrive or Dropbox.
   - **log_count:** a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
+  - **Log 10 applications** also shows progress toward 3 résumé tailoring notes. If all 10 applications are logged, **Open Log to add notes** lets the user edit existing entries.
   - **approval:** an optional link box (e.g. the résumé link) and an **Ask squad to confirm** button. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". While there is no eligible reviewer, **Share squad invite** opens the phone's share sheet with the running app link and the six-character code. The teammate enters that code in **Join a squad**.
 - When a mission completes, the Reward overlay appears.
 
 **12. Add / edit log entry** (modal)
 - **Application:** company, role, job link (optional), date (default today), status (default "applied").
+- **Résumé tailoring note** is optional on any application. The prompt asks, “What did you change for this role?” Notes on 3 distinct applications satisfy the tailoring requirement for the Stage 3 mission.
 - Tap a status at the top of the form and save when ready. Paste a public HTTPS posting into **Job link** and tap **Fill from link** to fill blank company and role fields. Supported links include direct Greenhouse postings and pages with Schema.org JobPosting JSON-LD. Both fields can also be entered by hand.
 - Selecting **Rejected** shows a short **What did you learn?** prompt before saving. The prompt is for personal reflection. Saving a rejection can earn XP once per application (topic 5, section 2).
 - **Coffee chat:** person name, company, date, notes (optional).

@@ -7,7 +7,7 @@
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. The live API recognizes the Step 10 raid table and the Step 11 load/reset function signatures. Authenticated live execution is still pending. If the SQL Editor shows a missing migration, apply [the weekly raid migration](supabase/migrations/20261127_weekly_raid.sql) before [the sample history migration](supabase/migrations/20261128_sample_history.sql).
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase.
 
 ## Environment
 | Item | Value |
@@ -40,6 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 12, application tailoring] The hosted migration and the phone check for saving notes and earning the mission reward are pending.
 - [Step 12] The user confirmed the header fix on iPhone. Xcode 27.2 and its iOS 27.2 runtime are installed. One core run passed in two simulators. Full small-iPhone checks and two consecutive runs on physical phones are pending.
 - [Step 11] Authenticated sample load and reset passed in the simulators using the live Supabase project. The physical-phone checks remain pending.
 - [Step 10] Invite copying and live raid progress passed in the simulators. The physical-phone checks remain pending.
@@ -129,6 +130,16 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Reward résumé tailoring (2026-11-29)
+
+**What changed:** Add and Edit application offer an optional résumé tailoring note. The Stage 3 mission awards 120 XP when at least 10 applications are logged and at least 3 have a nonblank note. Mission detail shows both counts and links to Log once the application count is met. Previously completed missions keep their progress and XP. Both demo histories include three example notes.
+
+**Database:** In the existing Supabase project, run [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) in SQL Editor. A fresh setup uses `supabase/schema.sql`. The new nullable column follows the application row's existing access policies.
+
+**Checks:** TypeScript, all 106 Jest tests, Expo Doctor (20/20), and the iOS export passed. Local PostgreSQL verified the fresh schema, repeatable upgrade, existing applications, permissions on the sample-history function, and persistence of example notes when loading sample history.
+
+**Phone check:** With an available Stage 3 application mission, log 10 applications with only 2 notes. Verify Mission detail shows 10 applications and 2 notes, with the mission still available. Edit a third existing application, save a note, confirm the mission awards 120 XP once, then reopen the application to confirm the note persists. The two Step 12 physical-phone demo rehearsals are still pending.
 
 ### Step 12 follow-up – Faster application and interview logging (2026-11-29)
 

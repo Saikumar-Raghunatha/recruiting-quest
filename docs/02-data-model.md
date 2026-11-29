@@ -115,7 +115,7 @@ One row per mission a user can see on their journey map. They're created from ca
 | completed_at | timestamptz, nullable | |
 | created_at | timestamptz | |
 
-**How `log_count` missions complete:** progress is *counted* from the log tables, not typed in. "Log 10 applications" completes automatically when the user's `applications` row count reaches 10. The app checks this after every new log entry.
+**How `log_count` missions complete:** the app checks the log tables after a log addition, edit, or deletion. "Log 10 applications" completes once there are at least 10 applications and at least 3 distinct applications have a nonblank résumé tailoring note.
 
 ### 4.4 `evidence`
 What the user submitted as proof. One row per submission.
@@ -163,6 +163,7 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 | company | text | |
 | role | text | |
 | job_url | text, nullable | |
+| tailoring_note | text, nullable | Optional sentence about changes made for this role. Follows the application row's existing read and write policies. |
 | applied_on | date | |
 | status | text | `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
 | created_at / updated_at | timestamptz | |
@@ -278,7 +279,7 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run [the Step 10 weekly raid migration](../supabase/migrations/20261127_weekly_raid.sql) if it is still pending, then run [the Step 11 sample history migration](../supabase/migrations/20261128_sample_history.sql) in the Supabase SQL Editor. The migrations preserve existing rows.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql). The migrations preserve existing rows.
 
 ---
 

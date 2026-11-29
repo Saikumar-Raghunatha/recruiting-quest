@@ -83,8 +83,8 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
     expected_event_count: ledger.length,
     variant,
     sample: {
-      applications: sample.applications.map(({ company, role, jobUrl, appliedOn, status, createdAt }) =>
-        ({ company, role, job_url: jobUrl, applied_on: appliedOn, status, created_at: createdAt })),
+      applications: sample.applications.map(({ company, role, jobUrl, tailoringNote, appliedOn, status, createdAt }) =>
+        ({ company, role, job_url: jobUrl, tailoring_note: tailoringNote, applied_on: appliedOn, status, created_at: createdAt })),
       coffee_chats: sample.coffeeChats.map(({ company, personName, chatDate, notes, createdAt }) =>
         ({ company, person_name: personName, chat_date: chatDate, notes, created_at: createdAt })),
       interviews: sample.interviews.map(({ company, round, outcome, interviewDate, createdAt }) =>

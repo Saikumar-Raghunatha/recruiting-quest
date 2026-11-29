@@ -40,6 +40,7 @@ S4_REAL_INTERVIEW and S5_LOG_OUTCOME use **approval**, not log_count. They're th
 
 **How log_count progress is counted:**
 - **Base missions** count *all* of the user's entries of that kind. For example, 10 applications total.
+- **Log 10 applications** also requires nonblank tailoring notes on at least 3 distinct applications. Adding a note to an existing application counts. Previously completed missions remain complete.
 - **Recommended missions** count only entries created **after the mission was created** (`entry.created_at ≥ mission.created_at`). "Log 2 more coffee chats" means 2 new ones, not old ones. No new database column is needed.
 - `offer` counts applications whose status is `offer` (topic 2, section 4.6). No base mission uses it now, but it's kept for future templates.
 

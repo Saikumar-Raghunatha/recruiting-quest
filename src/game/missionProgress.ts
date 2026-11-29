@@ -1,6 +1,10 @@
-// How a log_count mission's progress is counted (docs/04 §2). Pure: the repo layer fetches
-// the right rows for a mission's logKind (docs/02 §4.6–4.8) and passes just their
-// created_at timestamps in; this only applies the base/recommended counting rule.
+// Counts log entries and résumé tailoring notes toward a mission (docs/04 §2).
+
+export const APPLICATION_TAILORING_MISSION = 'S3_APPLICATIONS_10';
+export const APPLICATION_TAILORING_TARGET = 3;
+
+export type LogProgressEntry = { createdAt: string; tailoringNote?: string | null };
+export type LogProgress = { count: number; tailored: number | null; reachedTarget: boolean };
 
 /** The minimal shape needed from a `user_missions` row to count its progress. */
 export type ProgressMission = {
@@ -24,4 +28,19 @@ export function countQualifyingEntries(mission: ProgressMission, entryCreatedAts
 /** True once `countQualifyingEntries(...)` has reached the mission's target_count. */
 export function hasReachedTarget(mission: ProgressMission, entryCreatedAts: string[]): boolean {
   return countQualifyingEntries(mission, entryCreatedAts) >= mission.targetCount;
+}
+
+export function getLogProgress(
+  mission: ProgressMission & { templateKey: string },
+  entries: LogProgressEntry[],
+): LogProgress {
+  const count = countQualifyingEntries(mission, entries.map((entry) => entry.createdAt));
+  const tailored = mission.templateKey === APPLICATION_TAILORING_MISSION
+    ? entries.filter((entry) => Boolean(entry.tailoringNote?.trim())).length
+    : null;
+  return {
+    count,
+    tailored,
+    reachedTarget: count >= mission.targetCount && (tailored === null || tailored >= APPLICATION_TAILORING_TARGET),
+  };
 }

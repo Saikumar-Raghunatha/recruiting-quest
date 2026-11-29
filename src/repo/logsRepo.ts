@@ -45,6 +45,7 @@ export type Application = {
   company: string;
   role: string;
   jobUrl: string | null;
+  tailoringNote: string | null;
   appliedOn: string;
   status: ApplicationStatus;
   createdAt: string;
@@ -57,6 +58,7 @@ type ApplicationRow = {
   company: string;
   role: string;
   job_url: string | null;
+  tailoring_note?: string | null;
   applied_on: string;
   status: ApplicationStatus;
   created_at: string;
@@ -70,6 +72,7 @@ function toApplication(row: ApplicationRow): Application {
     company: row.company,
     role: row.role,
     jobUrl: row.job_url,
+    tailoringNote: row.tailoring_note ?? null,
     appliedOn: row.applied_on,
     status: row.status,
     createdAt: row.created_at,
@@ -81,6 +84,7 @@ export type NewApplicationInput = {
   company: string;
   role: string;
   jobUrl: string | null;
+  tailoringNote?: string | null;
   appliedOn: string;
   status: ApplicationStatus;
 };
@@ -109,6 +113,7 @@ export async function createApplication(userId: string, input: NewApplicationInp
       company: input.company,
       role: input.role,
       job_url: input.jobUrl,
+      ...(input.tailoringNote !== undefined ? { tailoring_note: input.tailoringNote } : {}),
       applied_on: input.appliedOn,
       status: input.status,
     })
@@ -130,6 +135,7 @@ export async function updateApplication(id: string, input: NewApplicationInput):
       company: input.company,
       role: input.role,
       job_url: input.jobUrl,
+      ...(input.tailoringNote !== undefined ? { tailoring_note: input.tailoringNote } : {}),
       applied_on: input.appliedOn,
       status: input.status,
     })

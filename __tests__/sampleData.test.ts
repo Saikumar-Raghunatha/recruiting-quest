@@ -49,6 +49,8 @@ describe.each(cases)('Variant $name', ({ build, counts, responses, chats, interv
     expect(timestamps.every((timestamp) => new Date(timestamp) <= today)).toBe(true);
     expect(data.completions).toHaveLength(5);
     const applicationMission = data.completions.find(({ templateKey }) => templateKey === 'S3_APPLICATIONS_10')!;
+    const applicationsAtCompletion = data.applications.filter(({ createdAt }) => createdAt <= applicationMission.completedAt);
+    expect(applicationsAtCompletion.filter(({ tailoringNote }) => tailoringNote?.trim())).toHaveLength(3);
     expect(applicationMission.completedAt).toBe(
       [data.applications[9].createdAt, data.coffeeChats[2].createdAt].sort()[1],
     );

@@ -2,7 +2,7 @@
 
 import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
 import type { Recommendation, ReasonUpdate, RuleId } from '@/game/engine';
-import { countQualifyingEntries } from '@/game/missionProgress';
+import { getLogProgress, type LogProgress, type LogProgressEntry } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
 import {
   listMyApplications,
@@ -439,22 +439,20 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
 }
 
 /**
- * The `created_at` timestamps that count toward `mission`'s log_count target (docs/04 §2):
- * base missions count every entry of that kind; recommended missions only entries from
- * after the mission was created. `offer` counts applications whose status is `offer`.
+ * The entries that can count toward the mission's progress. An offer is an application
+ * whose status is `offer`. The game layer applies the mission's counting rules.
  */
-async function entryCreatedAtsForMission(mission: UserMission): Promise<string[]> {
+async function entriesForMission(mission: UserMission): Promise<LogProgressEntry[]> {
   switch (mission.logKind) {
     case 'application':
-      return (await listMyApplications(mission.userId)).map((row) => row.createdAt);
+      return listMyApplications(mission.userId);
     case 'coffee_chat':
-      return (await listMyCoffeeChats(mission.userId)).map((row) => row.createdAt);
+      return listMyCoffeeChats(mission.userId);
     case 'interview':
-      return (await listMyInterviews(mission.userId)).map((row) => row.createdAt);
+      return listMyInterviews(mission.userId);
     case 'offer':
       return (await listMyApplications(mission.userId))
-        .filter((row) => row.status === 'offer')
-        .map((row) => row.createdAt);
+        .filter((row) => row.status === 'offer');
     case null:
     case undefined:
       return [];
@@ -465,9 +463,8 @@ async function entryCreatedAtsForMission(mission: UserMission): Promise<string[]
  * How many qualifying entries a log_count mission has right now (docs/03 #11's "7 / 10").
  * Read-only — use `recomputeLogCountMissions` to also auto-complete it once it's reached.
  */
-export async function getLogCountProgress(mission: UserMission): Promise<number> {
-  const createdAts = await entryCreatedAtsForMission(mission);
-  return countQualifyingEntries(mission, createdAts);
+export async function getLogCountProgress(mission: UserMission): Promise<LogProgress> {
+  return getLogProgress(mission, await entriesForMission(mission));
 }
 
 /**
@@ -495,15 +492,16 @@ export async function recomputeLogCountMissions(userId: string): Promise<UserMis
   const completedMissions: UserMission[] = [];
 
   for (const mission of missions) {
-    const createdAts = await entryCreatedAtsForMission(mission);
-    const count = countQualifyingEntries(mission, createdAts);
-    if (count < mission.targetCount) continue;
+    const progress = await getLogCountProgress(mission);
+    if (!progress.reachedTarget) continue;
 
     const { error: evidenceError } = await supabase.from('evidence').insert({
       user_mission_id: mission.id,
       user_id: userId,
       type: 'log_count',
-      note: `Count reached ${mission.targetCount}`,
+      note: progress.tailored === null
+        ? `Count reached ${mission.targetCount}`
+        : `Logged ${progress.count} applications with ${progress.tailored} tailoring notes`,
     });
 
     if (evidenceError) {

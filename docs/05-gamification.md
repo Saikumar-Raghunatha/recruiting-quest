@@ -28,6 +28,8 @@ The guiding rule: **XP follows proof, not effort claims.** A mission that anyone
 
 T3 (peer-verified) earns less than T2 count missions on purpose. A friend approving your effort is the easiest thing to inflate, while T4 needs something from outside the squad.
 
+The 120 XP Stage 3 application mission requires at least 10 logged applications and 3 distinct applications with a résumé tailoring note. The notes are self-reported.
+
 **Honest limitation (say this in the presentation):** T4 is still checked by a squadmate looking at an email on your phone. It's stronger than a checkbox, but it isn't real external verification. The Future items (AI screenshot check, cross-squad review) are how a real product would close that gap.
 
 ### Small per-action XP

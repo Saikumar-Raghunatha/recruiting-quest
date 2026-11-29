@@ -80,6 +80,8 @@ export default function LogEntryScreen() {
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
   const [jobUrl, setJobUrl] = useState('');
+  const [tailoringNote, setTailoringNote] = useState('');
+  const [savedTailoringNote, setSavedTailoringNote] = useState<string | null>(null);
   const [status, setStatus] = useState<ApplicationStatus>('applied');
   const [isLookingUpJob, setIsLookingUpJob] = useState(false);
   const [jobLookupMessage, setJobLookupMessage] = useState<string | null>(null);
@@ -134,6 +136,8 @@ export default function LogEntryScreen() {
           setCompany(row.company);
           setRole(row.role);
           setJobUrl(row.jobUrl ?? '');
+          setTailoringNote(row.tailoringNote ?? '');
+          setSavedTailoringNote(row.tailoringNote);
           setStatus(row.status);
           setDate(parseLocalDateString(row.appliedOn));
         } else if (kind === 'coffee_chat') {
@@ -276,10 +280,12 @@ export default function LogEntryScreen() {
     setIsSaving(true);
     try {
       if (kind === 'application') {
+        const note = tailoringNote.trim() || null;
         const input = {
           company: company.trim(),
           role: role.trim(),
           jobUrl: jobUrl.trim() || null,
+          tailoringNote: note === savedTailoringNote ? undefined : note,
           appliedOn: toLocalDateString(date),
           status,
         };
@@ -414,6 +420,15 @@ export default function LogEntryScreen() {
           </View>
           <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
           <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
+          <TextField
+            label="Résumé tailoring note (optional)"
+            accessibilityLabel="Résumé tailoring note (optional)"
+            value={tailoringNote}
+            onChangeText={setTailoringNote}
+            placeholder="What did you change for this role?"
+            multiline
+            maxLength={300}
+          />
           <View style={styles.field}>
             <Text style={styles.label}>Applied on</Text>
             {dateControl}

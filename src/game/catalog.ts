@@ -120,7 +120,7 @@ export const BASE_MISSIONS: MissionTemplate[] = [
     key: 'S3_APPLICATIONS_10',
     stage: 3,
     title: 'Log 10 applications',
-    description: 'Apply to 10 roles that match your target and log each one.',
+    description: 'Log 10 applications and add a short résumé tailoring note to at least 3 of them.',
     evidenceType: 'log_count',
     logKind: 'application',
     targetCount: 10,

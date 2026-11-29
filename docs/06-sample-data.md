@@ -33,6 +33,8 @@ The two phones show the brief's two main adaptive rules side by side. That makes
 
 ## 4. Variant A – "Low response" (Phone A)
 
+Both sample variants include example résumé tailoring notes on their first 3 applications.
+
 All dates are relative to **today** (day 0). "Wk −3" means three weeks before the current Monday-to-Sunday week.
 
 **Applications – 18 total, 1 response (≈ 6%)**

@@ -1,6 +1,6 @@
 // Unit tests for src/game/missionProgress.ts (docs/04 §2 counting rules).
 
-import { countQualifyingEntries, hasReachedTarget } from '@/game/missionProgress';
+import { countQualifyingEntries, getLogProgress, hasReachedTarget } from '@/game/missionProgress';
 
 describe('countQualifyingEntries', () => {
   it('a base mission counts every entry, regardless of when it was created', () => {
@@ -17,6 +17,30 @@ describe('countQualifyingEntries', () => {
       '2026-11-21T00:00:00Z', // after — counts
     ];
     expect(countQualifyingEntries(mission, entries)).toBe(2);
+  });
+});
+
+describe('application mission tailoring progress', () => {
+  const mission = { templateKey: 'S3_APPLICATIONS_10', source: 'base' as const, createdAt: '2026-11-20', targetCount: 10 };
+  const entries = Array.from({ length: 10 }, () => ({ createdAt: '2026-11-21', tailoringNote: null as string | null }));
+
+  it('counts older entries and skips whitespace notes when checking the reward', () => {
+    const logged = [{ createdAt: '2026-11-01' }, ...entries.slice(1)];
+    logged[1] = { ...entries[1], tailoringNote: 'Moved my SQL project higher.' };
+    logged[2] = { ...entries[2], tailoringNote: 'Highlighted stakeholder interviews.' };
+    logged[3] = { ...entries[3], tailoringNote: '  ' };
+    expect(getLogProgress(mission, logged)).toEqual({ count: 10, tailored: 2, reachedTarget: false });
+  });
+
+  it('requires ten applications as well as three notes and accepts notes on past entries', () => {
+    const logged = entries.map((entry, i) => i < 3 ? { ...entry, tailoringNote: 'Added a project relevant to this role.' } : entry);
+    expect(getLogProgress(mission, logged.slice(0, 9)).reachedTarget).toBe(false);
+    expect(getLogProgress(mission, logged)).toEqual({ count: 10, tailored: 3, reachedTarget: true });
+  });
+
+  it('leaves other application missions based on their original count and date', () => {
+    const recommended = { ...mission, source: 'recommended' as const, templateKey: 'REC_APPLICATION_PUSH', targetCount: 5 };
+    expect(getLogProgress(recommended, entries)).toEqual({ count: 10, tailored: null, reachedTarget: true });
   });
 });
 

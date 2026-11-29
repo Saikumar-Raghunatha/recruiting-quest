@@ -10,6 +10,7 @@ type SampleApplication = {
   company: string;
   role: string;
   jobUrl: string;
+  tailoringNote: string | null;
   status: StatsApplicationStatus;
   appliedOn: string;
   createdAt: string;
@@ -22,6 +23,12 @@ type SampleCoffeeChat = {
   chatDate: string;
   createdAt: string;
 };
+
+const SAMPLE_TAILORING_NOTES = [
+  'Moved my reporting project higher to match the role’s analytics responsibilities.',
+  'Added a résumé bullet about explaining trends to a nontechnical team.',
+  'Highlighted my data cleanup project and quantified the time it saved.',
+];
 
 type SampleInterview = {
   company: string;
@@ -177,6 +184,7 @@ function buildHistory(userId: string, today: Date, variant: 'A' | 'B'): SampleHi
         : ['Microsoft', 'Capital One', 'Intuit'].includes(company) ? 'interviewing' : 'applied';
       applications.push({
         company, role, status, jobUrl: `https://careers.example.com/${slug}`,
+        tailoringNote: SAMPLE_TAILORING_NOTES[applications.length] ?? null,
         appliedOn: toLocalDateString(date), createdAt: date.toISOString(),
       });
     }
@@ -222,7 +230,7 @@ function buildHistory(userId: string, today: Date, variant: 'A' | 'B'): SampleHi
     { templateKey: 'S2_COFFEE_CHATS_3', completedAt: thirdChat,
       evidence: { type: 'log_count', note: 'Count reached 3' } },
     { templateKey: 'S3_APPLICATIONS_10', completedAt: tenApps,
-      evidence: { type: 'log_count', note: 'Count reached 10' } },
+      evidence: { type: 'log_count', note: 'Logged 10 applications with 3 tailoring notes' } },
   ];
 
   const actions = { applications, coffeeChats, interviews, completions };

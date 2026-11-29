@@ -16,6 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
+import type { LogProgress } from '@/game/missionProgress';
 import { buildUserStats, type UserStats } from '@/game/stats';
 import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
 import {
@@ -104,8 +105,8 @@ type GameContextValue = {
   /** Re-checks log_count missions against the latest log entries; call after any log change.
    * Returns the missions that were just auto-completed (empty most of the time). */
   recomputeLogCountMissions: () => Promise<UserMission[]>;
-  /** How many qualifying entries a log_count mission has right now (docs/03 #11). */
-  getLogCountProgress: (mission: UserMission) => Promise<number>;
+  /** The current entry and tailoring counts for a log_count mission (docs/03 #11). */
+  getLogCountProgress: (mission: UserMission) => Promise<LogProgress>;
   /** Dev tools "Unlock all stages" (Me tab, docs/08 Step 4). */
   unlockAllStages: () => Promise<void>;
   /** Runs docs/05 §8 steps 1–7 for everything in `sources` as one combined event. */
