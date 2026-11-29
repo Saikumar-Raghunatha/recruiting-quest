@@ -157,7 +157,7 @@ flowchart TD
 - **Evidence section, which changes by type:**
   - **link:** a URL text box and a **Submit** button. The link must start with `https://` **and match the mission's allowed sites** (topic 5, section 6.4). A LinkedIn mission only accepts linkedin.com, and a résumé only accepts Google Drive/Docs, OneDrive or Dropbox.
   - **log_count:** a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
-  - **approval:** an optional link box (e.g. the résumé link) and an **Ask squad to confirm** button. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". If no human squadmate exists yet, the button is disabled with "Invite a squadmate first".
+  - **approval:** an optional link box (e.g. the résumé link) and an **Ask squad to confirm** button. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". While there is no eligible reviewer, **Share squad invite** opens the phone's share sheet with the running app link and the six-character code. The teammate enters that code in **Join a squad**.
 - When a mission completes, the Reward overlay appears.
 
 **12. Add / edit log entry** (modal)

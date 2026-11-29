@@ -2,9 +2,10 @@
 // tip, and the evidence section — 'link', 'log_count' and 'approval' (docs/08 Step 7) all
 // work. No XP is awarded for 'approval' until a squadmate approves it (GameContext).
 
+import { createURL } from 'expo-linking';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
@@ -45,7 +46,7 @@ export default function MissionDetailScreen() {
     getLogCountProgress,
     requestApproval,
   } = useGame();
-  const { members, requests } = useSquad();
+  const { squad, members, requests, isLoading: isSquadLoading } = useSquad();
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
 
@@ -59,6 +60,8 @@ export default function MissionDetailScreen() {
   const [approvalUrl, setApprovalUrl] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [isAskingSquad, setIsAskingSquad] = useState(false);
+  const [isSharingInvite, setIsSharingInvite] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   // Refetch missions every time this screen gains focus — returning from the log-entry
   // modal (which can auto-complete this mission) is the main reason to.
@@ -134,6 +137,21 @@ export default function MissionDetailScreen() {
       setApprovalError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setIsAskingSquad(false);
+    }
+  }
+
+  async function handleShareInvite() {
+    if (!squad || isSharingInvite) return;
+    setInviteError(null);
+    setIsSharingInvite(true);
+    try {
+      await Share.share({
+        message: `Join my squad in Recruiting Quest. Open ${createURL('')} and enter invite code ${squad.inviteCode} under Join a squad.`,
+      });
+    } catch {
+      setInviteError('Could not share the invite. You can copy the code on the Squad tab.');
+    } finally {
+      setIsSharingInvite(false);
     }
   }
 
@@ -249,23 +267,34 @@ export default function MissionDetailScreen() {
                   {latestRequest.comment ? ` · "${latestRequest.comment}"` : ''}
                 </Text>
               ) : null}
-              <TextField
-                label="Link (optional)"
-                value={approvalUrl}
-                onChangeText={setApprovalUrl}
-                placeholder="https://..."
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                error={approvalError}
-              />
-              <Button
-                label="Ask squad to confirm"
-                onPress={handleAskSquad}
-                loading={isAskingSquad}
-                disabled={!hasEligibleReviewer}
-              />
-              {!hasEligibleReviewer ? <Text style={styles.locked}>Invite a squadmate first</Text> : null}
+              {hasEligibleReviewer ? (
+                <>
+                  <TextField
+                    label="Link (optional)"
+                    value={approvalUrl}
+                    onChangeText={setApprovalUrl}
+                    placeholder="https://..."
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    error={approvalError}
+                  />
+                  <Button label="Ask squad to confirm" onPress={handleAskSquad} loading={isAskingSquad} />
+                </>
+              ) : isSquadLoading ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : squad ? (
+                <>
+                  <Text style={styles.progress}>Invite a teammate to review this mission with you.</Text>
+                  <Button label="Share squad invite" onPress={handleShareInvite} loading={isSharingInvite} />
+                  {inviteError ? <Text accessibilityRole="alert" style={styles.error}>{inviteError}</Text> : null}
+                </>
+              ) : (
+                <>
+                  <Text style={styles.progress}>Open Squad to check your invite code.</Text>
+                  <Button label="Open Squad" variant="secondary" onPress={() => router.navigate('/(tabs)/squad')} />
+                </>
+              )}
             </>
           )
         ) : null}

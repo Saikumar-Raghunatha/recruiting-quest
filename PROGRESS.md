@@ -130,6 +130,16 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Share an invite from Mission detail (2026-11-29)
+
+**What changed:** An approval mission with no eligible reviewer now offers **Share squad invite** directly on Mission detail. The native share sheet contains the link to the running Expo project and the squad’s six-character code. The teammate uses the existing **Join a squad** flow. When a reviewer is available, the usual link field and **Ask squad to confirm** are shown.
+
+**Checks:** TypeScript passed, all 98 tests passed, Expo Doctor passed 20/20, and the iOS bundle exported. A screen smoke check covered the share payload, roster loading, reviewer availability, and pending approval. The iOS simulator opened the native share sheet with the expected link and code for a standalone synthetic account.
+
+**Phone check:** With a one-person squad, open **Get résumé feedback from your squad**, tap **Share squad invite**, and send the invite to a second test phone that can reach the same Expo server. On the second phone, open the link and join using the code. On the first phone, return to the mission and confirm **Ask squad to confirm** is available.
+
+**Open decision:** A reduced-XP solo completion path is pending approval for the database change. The invite uses the existing schema and dependencies.
+
 ### Step 12 follow-up – First-session experience (2026-11-29)
 
 **What changed:** Journey and an empty Stats tab point to the existing Add application form and explain the First Application badge. Empty Applications has a labeled action. The header introduces the Rookie rank before showing XP progress and streaks. Stats waits for application data before showing a response rate or weekly comparison. A raid at zero shows how to contribute. Me refreshes earned badges if XP arrives while it is open.
