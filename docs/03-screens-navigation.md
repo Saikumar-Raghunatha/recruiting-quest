@@ -162,6 +162,7 @@ flowchart TD
 
 **12. Add / edit log entry** (modal)
 - **Application:** company, role, job link (optional), date (default today), status (default "applied").
+- Selecting **Rejected** shows a short **What did you learn?** prompt before saving. The prompt is for personal reflection. Saving a rejection can earn XP once per application (topic 5, section 2).
 - **Coffee chat:** person name, company, date, notes (optional).
 - **Interview:** company, linked application (optional dropdown), date, round, outcome.
 - Buttons: **Save** and ✕ to close. Edit mode also has **Delete**.

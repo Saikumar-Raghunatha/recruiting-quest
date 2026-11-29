@@ -130,6 +130,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Rejection reflection and XP (2026-11-29)
+
+**What changed:** Selecting **Rejected** on Add or Edit application shows a brief **What did you learn?** prompt for personal reflection. A rejected save can earn up to 5 XP under the shared 60 XP daily limit for logging. The XP event uses the application ID so subsequent saves cannot award the rejection twice. A new application saved as Rejected can earn both rewards. The existing Supabase schema supports this.
+
+**Checks:** TypeScript, all 99 Jest tests, Expo Doctor (20/20), and the iOS bundle export passed. In Expo Go on the iPhone simulator, selecting Rejected showed the prompt, saving a new rejected application brought a test account to 10 XP, and saving it again kept the total at 10 XP.
+
+**Phone check:** With room under the daily XP limit, open an application currently marked Applied and select **Rejected**. Verify the reflection prompt appears above Save. Save and verify the status and 5 XP, then reopen and save the same rejection and verify the XP total stays the same. The two physical-phone demo rehearsals in Step 12 are still pending.
+
 ### Step 12 follow-up – Share an invite from Mission detail (2026-11-29)
 
 **What changed:** An approval mission with no eligible reviewer now offers **Share squad invite** directly on Mission detail. The native share sheet contains the link to the running Expo project and the squad’s six-character code. The teammate uses the existing **Join a squad** flow. When a reviewer is available, the usual link field and **Ask squad to confirm** are shown.

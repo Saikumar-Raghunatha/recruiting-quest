@@ -11,6 +11,12 @@ describe('levelFor', () => {
 });
 
 describe('perEntryXp', () => {
+  it('awards 5 XP for logging a rejection within the shared daily cap', () => {
+    expect(perEntryXp('rejection', 0)).toBe(5);
+    expect(perEntryXp('rejection', 58)).toBe(2);
+    expect(perEntryXp('rejection', 60)).toBe(0);
+  });
+
   it('15 applications logged in one day cap at 60 XP total, not 75', () => {
     let xpToday = 0;
     for (let i = 0; i < 15; i++) {

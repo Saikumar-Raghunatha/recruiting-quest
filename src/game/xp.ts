@@ -4,13 +4,14 @@ import { getMissionTemplate, LEVELS } from './catalog';
 
 export type XpLedgerEvent = { amount: number; reason: string; createdAt: string };
 
-/** The three log-entry actions that earn a small, capped amount of XP (docs/05 §2). */
-export type PerEntryKind = 'application' | 'coffee_chat' | 'interview';
+/** Log actions that earn a small, capped amount of XP (docs/05 §2). */
+export type PerEntryKind = 'application' | 'coffee_chat' | 'interview' | 'rejection';
 
 export const PER_ENTRY_XP: Record<PerEntryKind, number> = {
   application: 5,
   coffee_chat: 10,
   interview: 10,
+  rejection: 5,
 };
 
 /** Per-entry XP is capped at this much, in total, per local calendar day (docs/05 §2). */
@@ -27,6 +28,7 @@ export const PER_ENTRY_REASON: Record<PerEntryKind, string> = {
   application: 'Logged an application',
   coffee_chat: 'Logged a coffee chat',
   interview: 'Logged an interview',
+  rejection: 'Logged a rejection',
 };
 
 /**

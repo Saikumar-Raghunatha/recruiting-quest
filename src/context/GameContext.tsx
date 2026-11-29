@@ -69,7 +69,8 @@ import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 /** One thing that just happened and might be worth XP (docs/05 §8, "write the row(s)"). */
 export type XpSource =
   | { kind: 'mission'; mission: UserMission }
-  | { kind: 'log_entry'; entryKind: PerEntryKind }
+  | { kind: 'log_entry'; entryKind: Exclude<PerEntryKind, 'rejection'> }
+  | { kind: 'log_entry'; entryKind: 'rejection'; applicationId: string }
   /** Reviewing a request, approve or reject (docs/05 §2) — awarded on the reviewer's own
    * phone, right after they submit their decision (Review modal). */
   | { kind: 'review'; requestId: string };
@@ -429,9 +430,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
           }
         } else if (source.kind === 'log_entry') {
           const amount = perEntryXp(source.entryKind, perEntryXpToday);
-          perEntryXpToday += amount;
+          if (amount === 0 && source.entryKind === 'rejection') continue;
           if (amount > 0) {
-            await insertXpEvent(userId, amount, PER_ENTRY_REASON[source.entryKind]);
+            const sourceId = source.entryKind === 'rejection' ? source.applicationId : undefined;
+            const awarded = await insertXpEvent(userId, amount, PER_ENTRY_REASON[source.entryKind], undefined, sourceId);
+            if (!awarded) continue;
+            perEntryXpToday += amount;
             xpAwarded += amount;
           }
         } else {
@@ -445,7 +449,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
         processedSources.push(source);
       }
-      if (processedSources.length === 0) return;
+      if (processedSources.length === 0) {
+        // A rejected application edit still needs the usual recommendation refresh.
+        if (sources.some((source) => source.kind === 'log_entry' && source.entryKind === 'rejection')) {
+          await runRecommendationEngine();
+        }
+        return;
+      }
 
       // Step 3: streaks + milestone XP (milestone XP goes back through steps 1–2; the
       // streak update itself isn't re-run for it, per docs/05 §8).

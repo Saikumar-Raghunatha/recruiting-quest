@@ -13,7 +13,7 @@ import { StackScrollView } from '@/components/StackScrollView';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
-import { useGame } from '@/context/GameContext';
+import { useGame, type XpSource } from '@/context/GameContext';
 import {
   createApplication,
   createCoffeeChat,
@@ -189,15 +189,12 @@ export default function LogEntryScreen() {
    * entry already saved by the time this runs, so a failure here must not show an error
    * (the user would retry a "failed" save that actually succeeded, creating a duplicate).
    */
-  function recomputeAndProcessXp(justLoggedKind?: LogEntryKind) {
+  function recomputeAndProcessXp(logSources: XpSource[] = []) {
     recomputeLogCountMissions()
       .then((completedMissions) => {
         const missionSources = completedMissions.map((mission) => ({ kind: 'mission' as const, mission }));
-        if (justLoggedKind) {
-          return processEvent([{ kind: 'log_entry', entryKind: justLoggedKind }, ...missionSources]);
-        }
-        if (missionSources.length > 0) {
-          return processEvent(missionSources);
+        if (logSources.length > 0 || missionSources.length > 0) {
+          return processEvent([...logSources, ...missionSources]);
         }
         // An edit or delete with no mission auto-completed: processEvent never runs, so
         // the recommendation engine (docs/04 §5's "any log entry added, edited or
@@ -214,6 +211,7 @@ export default function LogEntryScreen() {
     setFormError(null);
     if (!validate()) return;
 
+    const logSources: XpSource[] = isEditing ? [] : [{ kind: 'log_entry', entryKind: kind }];
     setIsSaving(true);
     try {
       if (kind === 'application') {
@@ -224,8 +222,12 @@ export default function LogEntryScreen() {
           appliedOn: toLocalDateString(date),
           status,
         };
-        if (isEditing && id) await updateApplication(id, input);
-        else await createApplication(session.user.id, input);
+        const application = isEditing && id
+          ? await updateApplication(id, input)
+          : await createApplication(session.user.id, input);
+        if (application.status === 'rejected') {
+          logSources.push({ kind: 'log_entry', entryKind: 'rejection', applicationId: application.id });
+        }
       } else if (kind === 'coffee_chat') {
         const input = {
           personName: personName.trim(),
@@ -252,10 +254,9 @@ export default function LogEntryScreen() {
       return;
     }
 
-    // The entry is saved — leave the modal, then handle XP (docs/05 §2's per-entry
-    // amount is only for *logging* a new entry, not editing one) as best-effort.
+    // The entry is saved. Handle XP through the shared reward flow after closing the modal.
     router.back();
-    recomputeAndProcessXp(isEditing ? undefined : kind);
+    recomputeAndProcessXp(logSources);
   }
 
   function handleDeletePress() {
@@ -341,6 +342,14 @@ export default function LogEntryScreen() {
               ))}
             </View>
           </View>
+          {status === 'rejected' ? (
+            <View style={styles.field}>
+              <Text style={styles.reflectionTitle}>What did you learn?</Text>
+              <Text style={styles.label}>
+                Take a moment to think of one thing you’d keep or do differently for your next application.
+              </Text>
+            </View>
+          ) : null}
         </>
       ) : null}
 
@@ -438,6 +447,11 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
+  },
+  reflectionTitle: {
+    color: colors.text,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.semibold,
   },
   datePicker: { alignSelf: 'center' },
   chipRow: {

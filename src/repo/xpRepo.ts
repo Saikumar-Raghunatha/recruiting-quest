@@ -26,13 +26,13 @@ export async function insertXpEvent(
   amount: number,
   reason: string,
   userMissionId?: string,
-  reviewRequestId?: string,
+  sourceId?: string,
 ): Promise<boolean> {
   // Older mission XP rows have random IDs. Check their mission link before inserting.
   if (userMissionId && await hasXpEvent(userId, 'user_mission_id', userMissionId)) return false;
 
   // Reuse the source UUID so concurrent inserts can never both win the primary key.
-  const eventId = userMissionId ?? reviewRequestId;
+  const eventId = userMissionId ?? sourceId;
   const { error } = await supabase.from('xp_events').insert({
     ...(eventId ? { id: eventId } : {}),
     user_id: userId,
@@ -43,7 +43,7 @@ export async function insertXpEvent(
 
   if (error) {
     if (error.code === '23505' && eventId &&
-      await hasXpEvent(userId, userMissionId ? 'user_mission_id' : 'id', eventId, reviewRequestId ? reason : undefined)) {
+      await hasXpEvent(userId, userMissionId ? 'user_mission_id' : 'id', eventId, sourceId ? reason : undefined)) {
       return false;
     }
     logSupabaseError('xpRepo.insertXpEvent', error);
