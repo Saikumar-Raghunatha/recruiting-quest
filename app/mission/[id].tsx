@@ -178,7 +178,7 @@ export default function MissionDetailScreen() {
     ? template?.description ?? mission.description
     : mission.description;
   const stage = getStage(mission.stage);
-  const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled);
+  const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled, profile?.targetRole ?? null);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
 
   const missionRequests: ConfirmationRequest[] = requests

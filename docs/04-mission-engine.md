@@ -182,6 +182,7 @@ Rules:
 - Keep each mission's meaning and target number exactly the same.
 - title: max 60 characters, energetic, game-like, no emojis.
 - tip: max 160 characters, specific and actionable for the user's target role.
+- Suggest tools only when they fit the role and mission. For Other or an empty role, use the job description as a guide.
 - Use the user's numbers when helpful (e.g. response rate).
 - Reply with ONLY valid JSON matching the schema. No markdown, no extra text.
 Schema: {"missions":[{"id":"string","title":"string","tip":"string"}]}
@@ -244,7 +245,7 @@ Applied in order. If any check fails, the whole reply is discarded and the fallb
 | HTTP error (e.g. 429 rate limit, 401 bad key) | Log to console, don't retry immediately | Rule text. A bad key shows a hint in Settings. |
 | Invalid JSON / failed validation | Discard reply | Rule text. |
 
-**Display rule (one line of code):** `shownTitle = (aiEnabled && mission.ai_title) ? mission.ai_title : mission.title`. Same for the tip. Missions appear **immediately** with rule text, and the AI text replaces it a few seconds later if it arrives. The ✨ tag shows only when AI text is displayed.
+Missions appear immediately with rule text. When enabled, saved AI titles and tips for general missions replace their built-in copy when available. Résumé feedback, LinkedIn, application and interview missions show built-in tips based on the onboarding role, including when AI is enabled. Data Analyst examples focus on dashboards and metrics, Data Scientist on models and validation, and Product Analyst on experiments and product decisions. Other or a missing role uses guidance based on the job description. The ✨ tag appears on each displayed AI field.
 
 ---
 

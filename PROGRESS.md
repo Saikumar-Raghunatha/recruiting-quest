@@ -131,6 +131,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Tips for the selected recruiting role (2026-11-29)
+
+**What changed:** Mission detail uses the onboarding role for résumé feedback, LinkedIn, application and interview tips. Data Analyst advice uses dashboards and metrics, Data Scientist uses models and validation, and Product Analyst uses experiments and product decisions. Other and missing roles get guidance based on the job description. AI still personalizes titles and general mission tips when enabled. No database or dependency changes.
+
+**Checks:** TypeScript, all 113 Jest tests, Expo Doctor (20/20), and the iOS export passed. On the iPhone simulator, the Data Analyst test profile saw dashboard advice on its résumé feedback mission. Automated coverage verifies the other role variants and that a saved generic AI tip does not override a role-specific tip.
+
+**Phone check:** On accounts with different onboarding roles, open **Journey → Get résumé feedback from your squad** and compare the tips. Toggle AI in **Me → Settings**, reopen the mission, and confirm the tip stays relevant to the selected role. On a general mission, confirm saved AI copy returns when AI is on. The two Step 12 physical-phone demo rehearsals remain pending.
+
 ### Step 12 follow-up – Reward résumé tailoring (2026-11-29)
 
 **What changed:** Add and Edit application offer an optional résumé tailoring note. The Stage 3 mission awards 120 XP when at least 10 applications are logged and at least 3 have a nonblank note. Mission detail shows both counts and links to Log once the application count is met. Previously completed missions keep their progress and XP. Both demo histories include three example notes.

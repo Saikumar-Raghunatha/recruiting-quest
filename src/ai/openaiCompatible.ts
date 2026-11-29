@@ -9,6 +9,8 @@ Rules:
 - Keep each mission's meaning and target number exactly the same.
 - title: max 60 characters, energetic, game-like, no emojis.
 - tip: max 160 characters, specific and actionable for the user's target role.
+- Use the role from targetRole. Only suggest tools when they are relevant to the mission and that role.
+- If targetRole is "Other" or empty, use the job description as the user's guide and keep advice applicable across roles.
 - Use the user's numbers when helpful (e.g. response rate).
 - Reply with ONLY valid JSON matching the schema. No markdown, no extra text.
 Schema: {"missions":[{"id":"string","title":"string","tip":"string"}]}

@@ -66,9 +66,10 @@ it('rejects a mixed reply and keeps every selected recommendation on its built-i
     })).rejects.toThrow(/unknown mission ID/i);
     expect(missions.map(({ templateKey }) => templateKey)).toEqual(['REC_REWORK_RESUME', 'REC_GET_REFERRALS']);
     expect(recommend(stats, [], now)).toEqual(selected);
-    expect(missions.map((item) => getMissionCopy(item, true))).toEqual(missions.map((item) => ({
-      title: item.title, tip: getMissionTemplate(item.templateKey)!.builtInTip,
-    })));
+    const copies = missions.map((item) => getMissionCopy(item, true, stats.targetRole));
+    expect(copies.map(({ title }) => title)).toEqual(missions.map(({ title }) => title));
+    expect(copies[0].tip).toMatch(/dashboard/);
+    expect(copies[1].tip).toBe(getMissionTemplate('REC_GET_REFERRALS')!.builtInTip);
   } finally {
     fetchSpy.mockRestore();
   }
