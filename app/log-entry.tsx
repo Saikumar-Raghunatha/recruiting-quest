@@ -5,8 +5,8 @@
 
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
@@ -36,6 +36,7 @@ import {
 } from '@/repo/logsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
+import { fetchJobPosting, jobLinkUrl } from '@/utils/fetchJobPosting';
 import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 
 const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'responded', 'interviewing', 'offer', 'rejected'];
@@ -80,6 +81,14 @@ export default function LogEntryScreen() {
   const [role, setRole] = useState('');
   const [jobUrl, setJobUrl] = useState('');
   const [status, setStatus] = useState<ApplicationStatus>('applied');
+  const [isLookingUpJob, setIsLookingUpJob] = useState(false);
+  const [jobLookupMessage, setJobLookupMessage] = useState<string | null>(null);
+  const jobLookup = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    jobLookup.current?.abort();
+    jobLookup.current = null;
+  }, []);
 
   // Coffee chat fields.
   const [personName, setPersonName] = useState('');
@@ -163,14 +172,66 @@ export default function LogEntryScreen() {
     if (event.type !== 'dismissed' && selected) setDate(selected);
   }
 
+  function changeJobUrl(value: string) {
+    jobLookup.current?.abort();
+    jobLookup.current = null;
+    setIsLookingUpJob(false);
+    setJobLookupMessage(null);
+    setJobUrl(value);
+  }
+
+  async function fillFromJobLink() {
+    if (jobLookup.current) return;
+    const url = jobLinkUrl(jobUrl);
+    if (!url) {
+      setJobLookupMessage('Enter a valid public job link starting with https://.');
+      return;
+    }
+
+    const controller = new AbortController();
+    jobLookup.current = controller;
+    setIsLookingUpJob(true);
+    setJobLookupMessage(null);
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const fallback = 'Couldn’t read the job details. You can enter the company and role yourself.';
+    try {
+      const details = await fetchJobPosting(url, controller.signal);
+      if (jobLookup.current !== controller) return;
+      if (details) {
+        setCompany((current) => current.trim() ? current : details.company);
+        setRole((current) => current.trim() ? current : details.role);
+        setFieldErrors((current) => ({ ...current, company: '', role: '' }));
+      } else {
+        setJobLookupMessage(fallback);
+      }
+    } catch {
+      if (jobLookup.current === controller) setJobLookupMessage(fallback);
+    } finally {
+      clearTimeout(timeout);
+      if (jobLookup.current === controller) {
+        jobLookup.current = null;
+        setIsLookingUpJob(false);
+      }
+    }
+  }
+
+  function selectInterviewApplication(application: Application | null) {
+    if (application && application.id !== applicationId) {
+      const previousCompany = myApplications.find((row) => row.id === applicationId)?.company;
+      setCompany((current) => !current.trim() || current === previousCompany ? application.company : current);
+      setFieldErrors((current) => ({ ...current, company: '' }));
+    }
+    setApplicationId(application?.id ?? null);
+  }
+
   function validate(): boolean {
     const errors: Record<string, string> = {};
 
     if (kind === 'application') {
       if (!company.trim()) errors.company = 'Enter a company.';
       if (!role.trim()) errors.role = 'Enter a role.';
-      if (jobUrl.trim() && !jobUrl.trim().startsWith('https://')) {
-        errors.jobUrl = 'The link must start with https://.';
+      if (jobUrl.trim() && !jobLinkUrl(jobUrl)) {
+        errors.jobUrl = 'Enter a valid job link starting with https://.';
       }
     } else if (kind === 'coffee_chat') {
       if (!personName.trim()) errors.personName = "Enter the person's name.";
@@ -318,22 +379,6 @@ export default function LogEntryScreen() {
 
       {kind === 'application' ? (
         <>
-          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
-          <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
-          <TextField
-            label="Job link (optional)"
-            value={jobUrl}
-            onChangeText={setJobUrl}
-            placeholder="https://..."
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            error={fieldErrors.jobUrl}
-          />
-          <View style={styles.field}>
-            <Text style={styles.label}>Applied on</Text>
-            {dateControl}
-          </View>
           <View style={styles.field}>
             <Text style={styles.label}>Status</Text>
             <View style={styles.chipRow}>
@@ -350,6 +395,29 @@ export default function LogEntryScreen() {
               </Text>
             </View>
           ) : null}
+          <View style={styles.field}>
+            <TextField
+              label="Job link (optional)"
+              value={jobUrl}
+              onChangeText={changeJobUrl}
+              placeholder="https://..."
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              error={fieldErrors.jobUrl}
+              accessibilityLabel="Job link (optional)"
+            />
+            {jobUrl.trim() && (!company.trim() || !role.trim()) ? (
+              <Button label="Fill from link" variant="secondary" onPress={fillFromJobLink} loading={isLookingUpJob} />
+            ) : null}
+            {jobLookupMessage ? <Text accessibilityLiveRegion="polite" style={styles.label}>{jobLookupMessage}</Text> : null}
+          </View>
+          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
+          <View style={styles.field}>
+            <Text style={styles.label}>Applied on</Text>
+            {dateControl}
+          </View>
         </>
       ) : null}
 
@@ -372,6 +440,22 @@ export default function LogEntryScreen() {
 
       {kind === 'interview' ? (
         <>
+          <View style={styles.field}>
+            <Text style={styles.label}>Linked application (optional)</Text>
+            {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
+            {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.applicationRow}>
+              <Chip label="None" selected={applicationId === null} onPress={() => selectInterviewApplication(null)} />
+              {myApplications.map((application) => (
+                <Chip
+                  key={application.id}
+                  label={`${application.company} · ${application.role}`}
+                  selected={applicationId === application.id}
+                  onPress={() => selectInterviewApplication(application)}
+                />
+              ))}
+            </ScrollView>
+          </View>
           <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
           <View style={styles.field}>
             <Text style={styles.label}>Date</Text>
@@ -394,22 +478,6 @@ export default function LogEntryScreen() {
                   label={capitalize(value)}
                   selected={outcome === value}
                   onPress={() => setOutcome(value)}
-                />
-              ))}
-            </View>
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>Linked application (optional)</Text>
-            {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
-            {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
-            <View style={styles.chipRow}>
-              <Chip label="None" selected={applicationId === null} onPress={() => setApplicationId(null)} />
-              {myApplications.map((application) => (
-                <Chip
-                  key={application.id}
-                  label={`${application.company} · ${application.role}`}
-                  selected={applicationId === application.id}
-                  onPress={() => setApplicationId(application.id)}
                 />
               ))}
             </View>
@@ -458,6 +526,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  applicationRow: {
+    gap: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   error: {
     color: colors.danger,

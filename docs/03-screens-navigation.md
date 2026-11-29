@@ -162,9 +162,10 @@ flowchart TD
 
 **12. Add / edit log entry** (modal)
 - **Application:** company, role, job link (optional), date (default today), status (default "applied").
+- Tap a status at the top of the form and save when ready. Paste a public HTTPS posting into **Job link** and tap **Fill from link** to fill blank company and role fields. Supported links include direct Greenhouse postings and pages with Schema.org JobPosting JSON-LD. Both fields can also be entered by hand.
 - Selecting **Rejected** shows a short **What did you learn?** prompt before saving. The prompt is for personal reflection. Saving a rejection can earn XP once per application (topic 5, section 2).
 - **Coffee chat:** person name, company, date, notes (optional).
-- **Interview:** company, linked application (optional dropdown), date, round, outcome.
+- **Interview:** pick an optional linked application from the scrollable row near the top. Each choice shows the company and role. The form prefills company from the selected application, and the date, round and outcome remain editable.
 - Buttons: **Save** and ✕ to close. Edit mode also has **Delete**.
 - After saving: the app re-checks log_count missions, badges and recommendations, and the Reward overlay appears if anything was earned.
 

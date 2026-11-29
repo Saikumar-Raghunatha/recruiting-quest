@@ -130,6 +130,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Faster application and interview logging (2026-11-29)
+
+**What changed:** Application status chips are at the top of the form. **Fill from link** reads blank company and role fields from direct Greenhouse jobs or pages with Schema.org JobPosting JSON-LD. Both fields stay editable, and unreadable postings give a manual-entry message. The interview form shows the linked application picker first and prefills company from the selected application. It keeps a manually entered company when changing links. Existing dependencies and database columns cover the change.
+
+**Checks:** TypeScript, 103 Jest tests, Expo Doctor (20/20), and the iOS export passed. In Expo Go on the iPhone simulator, a live Greenhouse link populated both fields, a single tap selected Responded, and the saved application showed that status. Selecting it in Add interview prefilled the company, and reopening the saved interview showed the selected link. A page without job data showed the manual-entry message.
+
+**Phone check:** Paste a public Greenhouse posting into Add application and tap **Fill from link**. Confirm the editable company and role, tap **Responded**, and save. In **Log → Interviews → +**, select that application, verify the company, save, and reopen to verify the link. Try a page without job data and verify manual entry is still available. The two physical-phone demo rehearsals in Step 12 remain pending.
+
 ### Step 12 follow-up – Rejection reflection and XP (2026-11-29)
 
 **What changed:** Selecting **Rejected** on Add or Edit application shows a brief **What did you learn?** prompt for personal reflection. A rejected save can earn up to 5 XP under the shared 60 XP daily limit for logging. The XP event uses the application ID so subsequent saves cannot award the rejection twice. A new application saved as Rejected can earn both rewards. The existing Supabase schema supports this.
