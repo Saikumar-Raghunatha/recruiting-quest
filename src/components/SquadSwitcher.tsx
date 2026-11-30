@@ -1,8 +1,9 @@
 // Lets the user switch squads and open squad setup or the archive.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { useGame } from '@/context/GameContext';
@@ -36,13 +37,13 @@ export function SquadSwitcher() {
 
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel="Switch squad" onPress={() => {
+      <AccessiblePressable accessibilityRole="button" accessibilityLabel={active ? `Switch squad. Active squad: ${active.name}` : 'Switch squad'} onPress={() => {
         setError(null);
         setVisible(true);
         void refreshMemberships();
       }}>
         <Text style={styles.link} numberOfLines={1}>{active?.name ?? 'Squads'} ▾</Text>
-      </Pressable>
+      </AccessiblePressable>
       <Modal visible={visible} transparent animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.overlay}>
           <Card style={styles.panel}>
@@ -50,20 +51,20 @@ export function SquadSwitcher() {
             <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
               {squads.filter(({ archivedAt }) => !archivedAt).map(({ id, name }) => (
                 <Button key={id} label={id === profile?.squadId ? `${name} · Active` : name}
-                  variant="secondary" loading={saving === id} disabled={saving !== null}
+                  variant="secondary" loading={saving === id} disabledReason={saving !== null ? 'Wait for the squad switch to finish.' : null}
                   onPress={() => void choose(id)} />
               ))}
             </ScrollView>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            <Button label="Create or join a squad" disabled={saving !== null} onPress={() => {
+            <Button label="Create or join a squad" disabledReason={saving !== null ? 'Wait for the squad switch to finish.' : null} onPress={() => {
               setVisible(false);
               router.push('/(setup)/squad-setup');
             }} />
-            <Button label="Archived squads" variant="secondary" disabled={saving !== null} onPress={() => {
+            <Button label="Archived squads" variant="secondary" disabledReason={saving !== null ? 'Wait for the squad switch to finish.' : null} onPress={() => {
               setVisible(false);
               router.push('/archived-squads');
             }} />
-            <Button label="Close" variant="secondary" disabled={saving !== null} onPress={() => setVisible(false)} />
+            <Button label="Close" variant="secondary" disabledReason={saving !== null ? 'Wait for the squad switch to finish.' : null} onPress={() => setVisible(false)} />
           </Card>
         </View>
       </Modal>

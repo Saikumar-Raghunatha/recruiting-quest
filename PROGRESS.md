@@ -134,6 +134,13 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Accessibility and contrast (2026-11-30)
+**What changed:** Disabled actions use their own surface, border, and text tokens, with a visible explanation for the blocked action. Their labels measure 7.21:1 in Light and 7.25:1 in Dark. Buttons keep their names while loading. Inputs expose labels and errors. Shared focusable controls use a visible focus outline and a 44-point minimum target. Tabs, switches, and review checkboxes expose their state to screen readers.
+**Packages and schema:** No changes.
+**Checks:** TypeScript, 157 Jest tests, and Expo Doctor (20/20) passed. The iOS simulator displayed the updated Settings layout in Light and Dark. Automated checks cover color pairs, the minimum target token, and the accessible names, roles, and disabled explanations sent to native controls.
+**Phone checks:** Open a pending review in both themes and verify the disabled buttons explain their prerequisites. Use a hardware keyboard to move focus through Settings, Log, and Review. Check 44-point targets and use VoiceOver or TalkBack to verify field labels and tab, switch, and checkbox state. See [the build plan](docs/08-build-plan.md).
+**Next step:** Verify hardware keyboard focus and screen-reader navigation on the demo phones.
+
 ### Step 12 follow-up – Streak rules (2026-11-29)
 **What changed:** One verified completion or one newly saved application, coffee chat, or interview makes a day active in the device’s local timezone. Replaying actual timestamps handles late approvals, same-day duplicates, and XP caps. Reviews, log edits, and reward-only events do not create active days. The header shows the rules beside the flame and offers **Log an application** when it says **Start your streak today**.
 **Freeze:** One manual freeze per run can bridge yesterday’s single missed day before today’s first qualifying action. It adds no activity day or XP. A broken run can earn another freeze. Progress reset clears old freezes.

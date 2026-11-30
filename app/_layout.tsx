@@ -9,7 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSearchParams, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalBanner, ApprovalBannerProvider } from '@/components/ApprovalBanner';
@@ -180,13 +181,13 @@ function RootNavigator() {
     headerShown: true,
     headerBackVisible: false,
     headerLeft: () => router.canGoBack() ? (
-      <Pressable
+      <AccessiblePressable
         accessibilityRole="button"
         accessibilityLabel="Close"
         onPress={() => router.back()}
         style={styles.modalClose}>
         <Ionicons name="close" size={fontSizes.xl} color={colors.accent} />
-      </Pressable>
+      </AccessiblePressable>
     ) : null,
   } as const;
 

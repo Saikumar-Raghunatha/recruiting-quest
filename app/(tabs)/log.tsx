@@ -5,7 +5,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -109,14 +110,16 @@ export default function LogScreen() {
       <HeaderBar />
       <View style={styles.segmentedControl}>
         {SEGMENTS.map((item) => (
-          <Pressable
+          <AccessiblePressable
             key={item.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: segment === item.key }}
             onPress={() => setSegment(item.key)}
             style={[styles.segment, segment === item.key && styles.segmentActive]}>
             <Text style={[styles.segmentLabel, segment === item.key && styles.segmentLabelActive]}>
               {item.label}
             </Text>
-          </Pressable>
+          </AccessiblePressable>
         ))}
       </View>
 
@@ -133,9 +136,10 @@ export default function LogScreen() {
             </>
           ) : (
             applications.map((application) => (
-              <Pressable
+              <AccessiblePressable
                 key={application.id}
                 style={styles.row}
+                accessibilityHint="Opens this application for editing"
                 onPress={() => openEntry('application', application.id)}>
                 <View style={styles.rowMain}>
                   <Text style={styles.rowTitle}>{application.company}</Text>
@@ -146,7 +150,7 @@ export default function LogScreen() {
                 <View style={[styles.chip, { backgroundColor: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>
                   <Text style={styles.chipLabel}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
                 </View>
-              </Pressable>
+              </AccessiblePressable>
             ))
           )
         ) : null}
@@ -156,14 +160,14 @@ export default function LogScreen() {
             <Text style={styles.empty}>No coffee chats yet. Tap + to log your first one.</Text>
           ) : (
             coffeeChats.map((chat) => (
-              <Pressable key={chat.id} style={styles.row} onPress={() => openEntry('coffee_chat', chat.id)}>
+              <AccessiblePressable key={chat.id} style={styles.row} accessibilityHint="Opens this coffee chat for editing" onPress={() => openEntry('coffee_chat', chat.id)}>
                 <View style={styles.rowMain}>
                   <Text style={styles.rowTitle}>{chat.personName}</Text>
                   <Text style={styles.rowSubtitle}>
                     {chat.company} · {formatDate(chat.chatDate)}
                   </Text>
                 </View>
-              </Pressable>
+              </AccessiblePressable>
             ))
           )
         ) : null}
@@ -173,7 +177,7 @@ export default function LogScreen() {
             <Text style={styles.empty}>No interviews yet. Tap + to log your first one.</Text>
           ) : (
             interviews.map((interview) => (
-              <Pressable key={interview.id} style={styles.row} onPress={() => openEntry('interview', interview.id)}>
+              <AccessiblePressable key={interview.id} style={styles.row} accessibilityHint="Opens this interview for editing" onPress={() => openEntry('interview', interview.id)}>
                 <View style={styles.rowMain}>
                   <Text style={styles.rowTitle}>{interview.company}</Text>
                   <Text style={styles.rowSubtitle}>
@@ -183,20 +187,20 @@ export default function LogScreen() {
                 <View style={[styles.chip, { backgroundColor: colors[INTERVIEW_OUTCOME_COLOR[interview.outcome]] }]}>
                   <Text style={styles.chipLabel}>{capitalize(interview.outcome)}</Text>
                 </View>
-              </Pressable>
+              </AccessiblePressable>
             ))
           )
         ) : null}
       </ScrollView>
 
       {!showApplicationStart ? (
-        <Pressable
+        <AccessiblePressable
           style={styles.fab}
           onPress={() => openEntry(segment)}
           accessibilityRole="button"
-          accessibilityLabel="Add entry">
+          accessibilityLabel={segment === 'application' ? 'Add application' : segment === 'coffee_chat' ? 'Add coffee chat' : 'Add interview'}>
           <Ionicons name="add" size={28} color={colors.textOnAccent} />
-        </Pressable>
+        </AccessiblePressable>
       ) : null}
     </SafeAreaView>
   );

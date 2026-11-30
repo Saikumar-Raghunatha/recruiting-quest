@@ -67,6 +67,7 @@ recruiting-quest/
     │   └── index.ts         ← palette exports, spacing, font sizes, radii
     ├── components/          ← reusable UI pieces, no data fetching
     │   ├── Button.tsx · TextField.tsx · Card.tsx · Chip.tsx · EmptyState.tsx
+    │   ├── AccessiblePressable.tsx · AccessibleSwitch.tsx
     │   ├── HeaderBar.tsx    ← level, XP bar, streaks
     │   ├── MissionNode.tsx · StageIsland.tsx
     │   ├── StatTile.tsx · ProgressBar.tsx
@@ -161,6 +162,7 @@ All of these run inside **Expo Go**, so nothing needs a custom native build.
 - **Database names** are `snake_case` (e.g. `user_id`). TypeScript names are `camelCase` (e.g. `userId`). The repo layer converts between them.
 - **Errors:** repo functions throw. Context catches the error and shows a friendly message (a toast or inline text). The app should never show a blank or crashed screen.
 - **Styling:** Use `createThemedStyles` for palette-dependent style sheets, `useAppTheme` for runtime color props, and scales from `theme/index.ts`. Define color values in `theme/palettes.json`.
+- **Controls:** Use `AccessiblePressable` for custom tappable actions and `AccessibleSwitch` for labeled toggles. Custom targets are at least 44 points in both dimensions. Use `disabledReason` for a blocked button so the reason appears below it and is available to assistive technology. Use palette tokens for focused, disabled, and normal states.
 - **Commands:**
   - `npx expo start` (add `--tunnel` if the phone can't connect)
   - `npm test` (unit tests)

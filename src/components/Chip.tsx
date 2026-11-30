@@ -1,7 +1,8 @@
 // Reusable selectable chip — a small rounded pill that toggles selected/unselected.
 
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles } from '@/theme/ThemeProvider';
 
@@ -14,13 +15,13 @@ type Props = {
 export function Chip({ label, selected, onPress }: Props) {
   const styles = useStyles();
   return (
-    <Pressable
+    <AccessiblePressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.base, selected && styles.selected, pressed && styles.pressed]}>
       <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
-    </Pressable>
+    </AccessiblePressable>
   );
 }
 
@@ -31,7 +32,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     backgroundColor: colors.surface,
   },
   selected: {
@@ -39,7 +40,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.accent,
   },
   pressed: {
-    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
   },
   label: {
     color: colors.textMuted,

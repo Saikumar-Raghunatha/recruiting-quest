@@ -12,7 +12,8 @@
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useGame } from '@/context/GameContext';
@@ -124,7 +125,7 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
   }
 
   const notice = banner ? (
-    <Pressable style={styles.banner} onPress={handlePress} accessibilityRole="button">
+    <AccessiblePressable style={styles.banner} onPress={handlePress} accessibilityRole="button">
       {banner.kind === 'review_request' ? (
         <Text style={styles.text}>
           {banner.requesterName} asks you to confirm: {missionTitle} · Review
@@ -135,7 +136,7 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
           {banner.approved ? '✅' : '❌'}
         </Text>
       )}
-    </Pressable>
+    </AccessiblePressable>
   ) : null;
 
   return (

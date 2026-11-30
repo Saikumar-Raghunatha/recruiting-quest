@@ -152,6 +152,13 @@ Apply [the streak rules migration](../supabase/migrations/20261129_streak_rules.
 - Use a test account with activity two local days ago and no activity yesterday or today. Open the flame’s info and use the one-day freeze. The former count returns. Add a new log today and verify the count increases by one. Confirm a second freeze in that run is unavailable.
 - Check a test account with a longer inactive gap. The header shows the start prompt, and the next qualifying action starts at 1. Check that approving another user’s request by itself leaves your own streak unchanged.
 
+### Step 12 follow-up – Accessibility and contrast
+
+✅ Accept on the demo phones:
+- In Light and Dark, open a review with an empty checklist and comment. Verify that **Approve** and **Reject** stay readable while disabled and explain their requirements. Complete the prerequisites and verify the corresponding buttons enable.
+- Use the hardware keyboard to move focus through Settings, Log, and Review. Verify that custom controls show a visible focus outline and the active target is clear. Check the 44-point targets on chips, toolbar icons, checklist rows, and toggles.
+- With VoiceOver or TalkBack, verify that inputs announce their visible names, icon controls announce their actions, and tabs, switches, and checkboxes announce their selected or checked state.
+
 ---
 
 ## 3. Time summary

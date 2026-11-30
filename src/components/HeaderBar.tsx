@@ -4,8 +4,9 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SquadSwitcher } from '@/components/SquadSwitcher';
 import { useGame } from '@/context/GameContext';
 import { displayStreaks, STREAK_FREEZE_RULE, STREAK_RULE } from '@/game/streaks';
@@ -45,15 +46,14 @@ ${STREAK_FREEZE_RULE}`, [
   }
 
   const flame = (
-    <Pressable
+    <AccessiblePressable
       accessibilityRole="button"
       accessibilityLabel={hasStreak ? `${streaks.dailyStreak}-day streak. Show streak rules` : 'Start your streak today. Show streak rules'}
-      hitSlop={spacing.sm}
       onPress={showStreakInfo}
       style={styles.flame}>
       <Text style={styles.streakText}>🔥 {hasStreak ? streaks.dailyStreak : 'Start your streak today'}</Text>
       <Ionicons name="information-circle-outline" size={fontSizes.md} color={colors.textMuted} />
-    </Pressable>
+    </AccessiblePressable>
   );
 
   return (
@@ -64,7 +64,7 @@ ${STREAK_FREEZE_RULE}`, [
         </Text>
         <View style={styles.streaks}>
           {hasStreak ? flame : null}
-          {streaks.weeklyStreak > 0 ? <Text style={styles.streakText}>📅 {streaks.weeklyStreak}</Text> : null}
+          {streaks.weeklyStreak > 0 ? <Text accessibilityLabel={`${streaks.weeklyStreak}-week streak`} style={styles.streakText}>📅 {streaks.weeklyStreak}</Text> : null}
         </View>
       </View>
       {hasXp ? (
@@ -75,10 +75,10 @@ ${STREAK_FREEZE_RULE}`, [
       {!hasStreak ? (
         <View style={styles.startStreak}>
           {flame}
-          <Pressable accessibilityRole="button" hitSlop={spacing.xs}
+          <AccessiblePressable accessibilityRole="button"
             onPress={() => router.push({ pathname: '/log-entry', params: { kind: 'application' } })}>
             <Text style={styles.actionLabel}>Log an application</Text>
-          </Pressable>
+          </AccessiblePressable>
         </View>
       ) : null}
       <SquadSwitcher />

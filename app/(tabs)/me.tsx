@@ -5,7 +5,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -113,13 +114,13 @@ export default function MeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.titleRow}>
           <Text style={styles.title}>Me</Text>
-          <Pressable
+          <AccessiblePressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
             onPress={() => router.push('/settings')}
             style={styles.settingsButton}>
             <Ionicons name="settings-outline" size={fontSizes.xl} color={colors.text} />
-          </Pressable>
+          </AccessiblePressable>
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}

@@ -127,6 +127,7 @@ export default function OnboardingScreen() {
           <Text style={styles.label}>Target date</Text>
           <Button
             label={targetDate ? formatDate(targetDate) : 'Select a date'}
+            accessibilityLabel={targetDate ? `Change target date. ${formatDate(targetDate)}` : 'Choose target date'}
             variant="secondary"
             onPress={() => setShowDatePicker(true)}
           />
@@ -148,16 +149,18 @@ export default function OnboardingScreen() {
           <View style={styles.stepperRow}>
             <Button
               label="−"
+              accessibilityLabel="Decrease weekly hours"
               variant="secondary"
               onPress={() => setWeeklyHours((hours) => Math.max(MIN_WEEKLY_HOURS, hours - 1))}
-              disabled={weeklyHours <= MIN_WEEKLY_HOURS}
+              disabledReason={weeklyHours <= MIN_WEEKLY_HOURS ? 'Minimum 1 hour.' : null}
             />
             <Text style={styles.stepperValue}>{weeklyHours} hrs/week</Text>
             <Button
               label="+"
+              accessibilityLabel="Increase weekly hours"
               variant="secondary"
               onPress={() => setWeeklyHours((hours) => Math.min(MAX_WEEKLY_HOURS, hours + 1))}
-              disabled={weeklyHours >= MAX_WEEKLY_HOURS}
+              disabledReason={weeklyHours >= MAX_WEEKLY_HOURS ? 'Maximum 40 hours.' : null}
             />
           </View>
         </View>

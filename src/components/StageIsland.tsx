@@ -31,6 +31,7 @@ export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Prop
       </View>
 
       <View style={styles.nodes}>
+        {isStageLocked ? <Text style={styles.lockedReason}>Complete the previous stage to unlock these missions.</Text> : null}
         {missions.map((mission) => (
           <MissionNode
             key={mission.id}
@@ -54,7 +55,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: spacing.md,
   },
   islandLocked: {
-    opacity: 0.6,
+    backgroundColor: colors.disabledSurface,
   },
   header: {
     flexDirection: 'row',
@@ -70,8 +71,9 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.bold,
   },
   nameLocked: {
-    color: colors.textFaint,
+    color: colors.disabledText,
   },
+  lockedReason: { color: colors.textMuted, fontSize: fontSizes.sm },
   nodes: {
     gap: spacing.sm,
   },

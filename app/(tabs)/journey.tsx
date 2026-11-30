@@ -4,7 +4,8 @@
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
@@ -66,12 +67,12 @@ export default function JourneyScreen() {
           <View style={styles.recommendedSection}>
             <Text style={styles.sectionTitle}>Recommended for you</Text>
             {recommendedMissions.map((mission) => (
-              <Pressable key={mission.id} onPress={() => router.push(`/mission/${mission.id}`)}>
+              <AccessiblePressable key={mission.id} onPress={() => router.push(`/mission/${mission.id}`)}>
                 <Card style={styles.recommendedCard}>
                   <Text style={styles.recommendedTitle}>{getMissionTitle(mission, aiEnabled)}</Text>
                   {mission.reason ? <Text style={styles.recommendedReason}>{mission.reason}</Text> : null}
                 </Card>
-              </Pressable>
+              </AccessiblePressable>
             ))}
           </View>
         ) : null}

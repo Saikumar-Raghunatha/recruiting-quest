@@ -131,7 +131,7 @@ export default function SquadSetupScreen() {
         maxLength={INVITE_CODE_LENGTH}
         error={joinError}
       />
-      <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} disabled={isCreating} />
+      <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} disabledReason={isCreating ? 'Wait while your squad is created.' : null} />
     </Card>
   );
 
@@ -182,9 +182,9 @@ export default function SquadSetupScreen() {
             onChangeText={setWeeklyGoalInput}
             keyboardType="number-pad"
           />
-          <SquadSizeField value={maxSizeInput} onChange={setMaxSizeInput} disabled={isCreating} />
+          <SquadSizeField value={maxSizeInput} onChange={setMaxSizeInput} disabledReason={isCreating ? 'Wait while your squad is created.' : null} />
           {createError ? <Text accessibilityRole="alert" style={styles.error}>{createError}</Text> : null}
-          <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabled={isJoining} />
+          <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabledReason={isJoining ? 'Wait for the invite check to finish.' : null} />
         </Card>
 
         {!code ? joinCard : null}

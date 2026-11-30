@@ -5,6 +5,9 @@ import palettes from './palettes.json';
 export type ThemeColors = typeof palettes.light;
 export const colorsByScheme: Readonly<Record<keyof typeof palettes, ThemeColors>> = palettes;
 
+/** Minimum height and width of native touch controls, in logical points. */
+export const minTapTarget = 44;
+
 /** Spacing scale in points. Use these instead of raw numbers. */
 export const spacing = {
   xs: 4,

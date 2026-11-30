@@ -384,7 +384,7 @@ export default function LogEntryScreen() {
       style={styles.datePicker}
     />
   ) : (
-    <Button label={formatDate(date)} variant="secondary" onPress={() => setShowDatePicker(true)} />
+    <Button label={formatDate(date)} accessibilityLabel={`Change date. ${formatDate(date)}`} variant="secondary" onPress={() => setShowDatePicker(true)} />
   );
 
   return (
@@ -512,9 +512,9 @@ export default function LogEntryScreen() {
 
       {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
-      <Button label="Save" onPress={handleSave} loading={isSaving} disabled={isDeleting} />
+      <Button label="Save" onPress={handleSave} loading={isSaving} disabledReason={isDeleting ? 'This entry is being deleted.' : null} />
       {isEditing ? (
-        <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabled={isSaving} />
+        <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabledReason={isSaving ? 'This entry is being saved.' : null} />
       ) : null}
     </StackScrollView>
   );

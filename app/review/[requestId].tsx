@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
@@ -82,6 +83,11 @@ export default function ReviewRequestScreen() {
   const allTicked = ticked.length === checklist.length && ticked.every(Boolean);
   const canApprove = allTicked && commentIsLongEnough;
   const canReject = commentIsLongEnough;
+  const waitingForSave = isSubmitting ? 'Wait while your review is saved.' : null;
+  const commentRequired = 'Enter a comment of at least 10 characters.';
+  const approveReason = !allTicked && !commentIsLongEnough
+    ? 'Complete the checklist and enter a comment of at least 10 characters.'
+    : !allTicked ? 'Complete each checklist item.' : !commentIsLongEnough ? commentRequired : null;
 
   async function handleDecision(decision: 'approved' | 'rejected') {
     if (!request || !mission || !profile || isSubmitting || (decision === 'approved' ? !canApprove : !canReject)) return;
@@ -161,14 +167,14 @@ export default function ReviewRequestScreen() {
             <View style={styles.checklist}>
               <Text style={styles.sectionLabel}>Checklist</Text>
               {checklist.map((item, index) => (
-                <Text
+                <AccessiblePressable
                   key={item}
-                  style={styles.checklistItem}
                   onPress={() => toggleChecklistItem(index)}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: ticked[index] }}>
-                  {ticked[index] ? '☑' : '☐'} {item}
-                </Text>
+                  accessibilityLabel={item}
+                  accessibilityState={{ checked: Boolean(ticked[index]) }}>
+                  <Text style={styles.checklistItem}>{ticked[index] ? '☑' : '☐'} {item}</Text>
+                </AccessiblePressable>
               ))}
             </View>
           ) : null}
@@ -191,7 +197,7 @@ export default function ReviewRequestScreen() {
                 label="Reject ✕"
                 variant="secondary"
                 onPress={() => handleDecision('rejected')}
-                disabled={!canReject || isSubmitting !== null}
+                disabledReason={waitingForSave ?? (!canReject ? commentRequired : null)}
                 loading={isSubmitting === 'reject'}
               />
             </View>
@@ -199,7 +205,7 @@ export default function ReviewRequestScreen() {
               <Button
                 label="Approve ✅"
                 onPress={() => handleDecision('approved')}
-                disabled={!canApprove || isSubmitting !== null}
+                disabledReason={waitingForSave ?? approveReason}
                 loading={isSubmitting === 'approve'}
               />
             </View>

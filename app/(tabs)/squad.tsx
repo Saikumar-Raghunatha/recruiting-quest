@@ -3,7 +3,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -58,6 +59,7 @@ export default function SquadScreen() {
   const [manageMembersFor, setManageMembersFor] = useState<string | null>(null);
   const [manageMissionsFor, setManageMissionsFor] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const actionDisabledReason = actionBusy ? 'Wait for the current squad action to finish.' : null;
   const [actionError, setActionError] = useState<string | null>(null);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
 
@@ -195,7 +197,7 @@ export default function SquadScreen() {
                   {squad.maxSize === null ? '' : ` · Limit ${squad.maxSize}`}
                 </Text>
               </View>
-              <Pressable
+              <AccessiblePressable
                 accessibilityRole="button"
                 accessibilityLabel={`Copy invite code ${squad.inviteCode}`}
                 style={styles.inviteCode}
@@ -205,8 +207,8 @@ export default function SquadScreen() {
                 <Text accessibilityLiveRegion="polite" style={styles.rowAction}>
                   {copiedCode === squad.inviteCode ? 'Copied!' : 'Tap to copy'}
                 </Text>
-              </Pressable>
-              <Button label="Share invite link" variant="secondary" disabled={actionBusy}
+              </AccessiblePressable>
+              <Button label="Share invite link" variant="secondary" disabledReason={actionDisabledReason}
                 onPress={() => void runAction(() => Share.share({ message: squadInviteMessage(squad.inviteCode) }))} />
               {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the invite code. Try again.</Text> : null}
               {isOwner && settings?.squadId === squad.id ? (
@@ -217,17 +219,17 @@ export default function SquadScreen() {
                     label="Weekly goal (applications)"
                     keyboardType="number-pad"
                     value={settings.goalInput}
-                    editable={!isSavingSettings}
+                    disabledReason={isSavingSettings ? 'Your squad settings are being saved.' : null}
                     onChangeText={(goalInput) => setSettings({ ...settings, goalInput })}
                   />
                   <SquadSizeField
                     value={settings.sizeInput}
                     onChange={(sizeInput) => setSettings({ ...settings, sizeInput })}
-                    disabled={isSavingSettings}
+                    disabledReason={isSavingSettings ? 'Your squad settings are being saved.' : null}
                   />
                   {settingsError ? <Text accessibilityRole="alert" style={styles.error}>{settingsError}</Text> : null}
                   <Button label="Save squad settings" loading={isSavingSettings} onPress={handleSaveSettings} />
-                  <Button label="Cancel" variant="secondary" disabled={isSavingSettings} onPress={() => setSettings(null)} />
+                  <Button label="Cancel" variant="secondary" disabledReason={isSavingSettings ? 'Your squad settings are being saved.' : null} onPress={() => setSettings(null)} />
                 </>
               ) : isOwner ? (
                 <Button label="Edit squad settings" variant="secondary" onPress={openSettings} />
@@ -270,24 +272,27 @@ export default function SquadScreen() {
               <Text accessibilityRole="header" style={styles.cardTitle}>Squad missions</Text>
               {squadMissions.length === 0 ? <Text style={styles.cardSubtitle}>No missions assigned yet.</Text> : null}
               {squadMissions.map(({ templateKey, credited, completions }) => (
-                <Pressable key={templateKey} accessibilityRole="button" disabled={actionBusy} style={styles.row}
+                <AccessiblePressable key={templateKey} accessibilityRole="button" disabled={actionBusy} accessibilityHint={actionDisabledReason ?? undefined} style={[styles.row, actionBusy && styles.disabledRow]}
                   onPress={() => void runAction(async () => {
                     const id = await openMission(templateKey);
                     router.push(`/mission/${id}`);
                   })}>
-                  <Text style={styles.rowTitle}>{getMissionTemplate(templateKey)?.title ?? templateKey}</Text>
+                  <View style={styles.missionLabel}>
+                    <Text style={styles.rowTitle}>{getMissionTemplate(templateKey)?.title ?? templateKey}</Text>
+                    {actionDisabledReason ? <Text style={styles.cardSubtitle}>{actionDisabledReason}</Text> : null}
+                  </View>
                   <Text style={styles.cardSubtitle}>{credited ? 'Credited · ' : ''}{completions} completed</Text>
-                </Pressable>
+                </AccessiblePressable>
               ))}
               {isOwner ? (
                 <Button label={managesMissions ? 'Done' : 'Manage squad missions'} variant="secondary"
-                  disabled={actionBusy}
+                  disabledReason={actionDisabledReason}
                   onPress={() => setManageMissionsFor(managesMissions ? null : squad.id)} />
               ) : null}
               {managesMissions ? ALL_MISSION_TEMPLATES.map((template) => {
                 const assigned = squadMissions.some(({ templateKey }) => templateKey === template.key);
                 return <Button key={template.key} label={`${assigned ? 'Remove' : 'Assign'} · ${template.title}`}
-                  variant="secondary" disabled={actionBusy}
+                  variant="secondary" disabledReason={actionDisabledReason}
                   onPress={() => void runAction(() => changeMission(template.key, !assigned))} />;
               }) : null}
             </Card>
@@ -296,7 +301,7 @@ export default function SquadScreen() {
               <Text accessibilityRole="header" style={styles.sectionLabel}>Leaderboard · This week</Text>
               {isOwner && members.length > 1 ? (
                 <Button label={managesMembers ? 'Done' : 'Manage members'} variant="secondary"
-                  disabled={actionBusy} onPress={() => setManageMembersFor(managesMembers ? null : squad.id)} />
+                  disabledReason={actionDisabledReason} onPress={() => setManageMembersFor(managesMembers ? null : squad.id)} />
               ) : null}
             </View>
             {leaderboard.map((member, index) => {
@@ -325,9 +330,9 @@ export default function SquadScreen() {
                   {managesMembers && member.id !== myId ? (
                     <>
                       {!member.isBot ? <Button label={`Transfer ownership to ${name}`} variant="secondary"
-                        disabled={actionBusy} onPress={() => confirmAction('Transfer ownership?',
+                        disabledReason={actionDisabledReason} onPress={() => confirmAction('Transfer ownership?',
                           `${name} will manage this squad. You can then leave.`, 'Transfer', () => transferOwnership(member.id))} /> : null}
-                      <Button label={`Remove ${name}`} variant="secondary" disabled={actionBusy}
+                      <Button label={`Remove ${name}`} variant="secondary" disabledReason={actionDisabledReason}
                         onPress={() => confirmAction('Remove squad member?',
                           `${name} will lose access to this squad.`, 'Remove', () => removeMember(member.id))} />
                     </>
@@ -336,11 +341,11 @@ export default function SquadScreen() {
               );
             })}
             {isOwner && members.length === 1 ? (
-              <Button label="Archive squad" variant="secondary" disabled={actionBusy}
+              <Button label="Archive squad" variant="secondary" disabledReason={actionDisabledReason}
                 onPress={() => confirmAction('Archive this squad?',
                   'It will leave your switcher and remain available in Archived squads.', 'Archive', archive)} />
             ) : (
-              <Button label="Leave squad" variant="secondary" disabled={actionBusy}
+              <Button label="Leave squad" variant="secondary" disabledReason={actionDisabledReason}
                 onPress={() => {
                   if (isOwner) {
                     setManageMembersFor(squad.id);
@@ -358,12 +363,12 @@ export default function SquadScreen() {
           <>
             <Text accessibilityRole="header" style={styles.sectionLabel}>Pending reviews for you</Text>
             {pendingReviews.map((request) => (
-              <Pressable key={request.id} style={styles.row} onPress={() => router.push(`/review/${request.id}`)}>
+              <AccessiblePressable key={request.id} style={styles.row} onPress={() => router.push(`/review/${request.id}`)}>
                 <Text style={styles.rowTitle}>
                   {requesterName(request.requesterId)} · {reviewTitle(request.userMissionId, request.requesterId)}
                 </Text>
                 <Text style={styles.rowAction}>Review</Text>
-              </Pressable>
+              </AccessiblePressable>
             ))}
           </>
         ) : null}
@@ -475,6 +480,8 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.textMuted,
     fontSize: fontSizes.sm,
   },
+  missionLabel: { flex: 1, gap: spacing.xs },
+  disabledRow: { backgroundColor: colors.disabledSurface, borderColor: colors.disabledBorder },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

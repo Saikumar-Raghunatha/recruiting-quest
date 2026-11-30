@@ -2,8 +2,9 @@
 // while available. Tappable unless the mission is still locked.
 
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, Text } from 'react-native';
+import { Animated, Text } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import type { MissionStatus } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing, type ThemeColors } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -19,6 +20,13 @@ const STATUS_ICON: Record<MissionStatus, string> = {
   available: '●',
   pending_approval: '⏳',
   completed: '✅',
+};
+
+const STATUS_LABEL: Record<MissionStatus, string> = {
+  locked: 'Locked',
+  available: 'Available',
+  pending_approval: 'Waiting for review',
+  completed: 'Completed',
 };
 
 const STATUS_COLOR: Record<MissionStatus, keyof ThemeColors> = {
@@ -48,8 +56,10 @@ export function MissionNode({ title, status, onPress }: Props) {
   }, [status, pulse]);
 
   return (
-    <Pressable
+    <AccessiblePressable
       accessibilityRole="button"
+      accessibilityLabel={`${title}. ${STATUS_LABEL[status]}`}
+      accessibilityHint={isLocked ? 'Complete the previous stage to unlock this mission.' : undefined}
       accessibilityState={{ disabled: isLocked }}
       disabled={isLocked}
       onPress={onPress}
@@ -59,7 +69,7 @@ export function MissionNode({ title, status, onPress }: Props) {
         {STATUS_ICON[status]}
       </Animated.Text>
       <Text style={[styles.title, isLocked && styles.titleLocked]}>{title}</Text>
-    </Pressable>
+    </AccessiblePressable>
   );
 }
 
@@ -74,7 +84,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.surfaceAlt,
   },
   pressed: {
-    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
   },
   icon: {
     fontSize: fontSizes.lg,

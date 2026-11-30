@@ -1,8 +1,9 @@
 // Settings for appearance, AI personalization, sample history, account progress, and sign-out.
 
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, View } from 'react-native';
 
+import { AccessibleSwitch } from '@/components/AccessibleSwitch';
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { Card } from '@/components/Card';
@@ -133,6 +134,15 @@ export default function SettingsScreen() {
     }
   }
 
+  const busyReason = isSaving ? 'Wait while the AI preference is saved.'
+    : isSigningOut ? 'Wait while you are signed out.'
+    : progressAction ? 'Wait for the progress update to finish.' : null;
+  const accountReason = busyReason ?? (!profile
+    ? profileError ? 'Your profile is unavailable.' : 'Wait for your profile to load.'
+    : null);
+  const loadReason = accountReason ?? (sampleLoaded === null ? 'Checking for sample history.'
+    : sampleLoaded ? 'Sample history is already loaded.' : null);
+
   return (
     <StackScrollView contentContainerStyle={styles.content}>
       <Card>
@@ -148,16 +158,8 @@ export default function SettingsScreen() {
       {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
       {profileError ? <Text style={styles.error} accessibilityRole="alert">{profileError}</Text> : null}
       <Card>
-        <View style={styles.row}>
-          <Text style={styles.label}>AI personalization</Text>
-          <Switch
-            accessibilityLabel="AI personalization"
-            value={profile?.aiEnabled ?? false}
-            onValueChange={changePreference}
-            disabled={!profile || isSaving || isSigningOut || progressAction !== null}
-            trackColor={{ false: colors.surfaceAlt, true: colors.accent }}
-          />
-        </View>
+        <AccessibleSwitch label="AI personalization" value={profile?.aiEnabled ?? false}
+          onValueChange={changePreference} disabledReason={accountReason} />
         <Text style={styles.status}>
           {config.ai.isConfigured
             ? `Provider: ${config.ai.provider} · ✓ key found`
@@ -177,15 +179,14 @@ export default function SettingsScreen() {
             label="Load sample history"
             onPress={confirmLoad}
             loading={progressAction === 'load'}
-            disabled={!profile || isSaving || isSigningOut || progressAction !== null || sampleLoaded !== false}
+            disabledReason={loadReason}
           />
-          {sampleLoaded && !success ? <Text style={styles.status}>Sample history is already loaded.</Text> : null}
           <Button
             label="Reset my progress"
             variant="secondary"
             onPress={confirmReset}
             loading={progressAction === 'reset'}
-            disabled={!profile || isSaving || isSigningOut || progressAction !== null}
+            disabledReason={accountReason}
           />
           {success ? <Text style={styles.status} accessibilityRole="alert">{success}</Text> : null}
         </View>
@@ -195,7 +196,7 @@ export default function SettingsScreen() {
         variant="secondary"
         onPress={logOut}
         loading={isSigningOut}
-        disabled={isSaving || progressAction !== null}
+        disabledReason={busyReason}
       />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </StackScrollView>
@@ -205,7 +206,6 @@ export default function SettingsScreen() {
 const useStyles = createThemedStyles((colors) => ({
   content: { padding: spacing.xl, gap: spacing.lg },
   appearanceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   progressActions: { gap: spacing.md },
   label: { flex: 1, color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.semibold },
   status: { color: colors.textMuted, fontSize: fontSizes.sm },

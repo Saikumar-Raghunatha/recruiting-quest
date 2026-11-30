@@ -36,7 +36,7 @@ export default function ArchivedSquadsScreen() {
     <ScrollView contentContainerStyle={styles.content}>
       {archived.length === 0 ? <Text style={styles.body}>You have no archived squads.</Text> : null}
       {archived.map(({ id, name }) => (
-        <Button key={id} label={name} variant="secondary" disabled={loading !== null}
+        <Button key={id} label={name} variant="secondary" disabledReason={loading !== null ? 'Wait for the archive to open.' : null}
           loading={loading === id} onPress={() => void openArchive(id)} />
       ))}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}

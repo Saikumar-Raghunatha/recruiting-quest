@@ -5,8 +5,9 @@
 
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { useGame } from '@/context/GameContext';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles } from '@/theme/ThemeProvider';
@@ -39,7 +40,9 @@ export function RewardOverlay() {
   if (!rewardPayload) return null;
 
   return (
-    <Pressable style={styles.backdrop} onPress={dismissReward} accessibilityRole="button" accessibilityLabel="Dismiss">
+    <AccessiblePressable style={styles.backdrop} onPress={dismissReward} accessibilityRole="button"
+      accessibilityLabel={`Reward: ${rewardPayload.xpAwarded} XP${rewardPayload.leveledUp ? `, level ${rewardPayload.newLevel}` : ''}${rewardPayload.badges.length > 0 ? `, ${rewardPayload.badges.map(({ name }) => name).join(', ')}` : ''}`}
+      accessibilityHint="Dismiss reward notification">
       <Animated.View style={[styles.card, { opacity, transform: [{ scale }] }]}>
         <Text style={styles.xpText}>+{rewardPayload.xpAwarded} XP</Text>
 
@@ -56,7 +59,7 @@ export function RewardOverlay() {
           </View>
         ))}
       </Animated.View>
-    </Pressable>
+    </AccessiblePressable>
   );
 }
 

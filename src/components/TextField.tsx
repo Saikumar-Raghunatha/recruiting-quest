@@ -1,29 +1,42 @@
 // Reusable labeled text input, with an optional inline error line underneath.
 
+import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
-import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, minTapTarget, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 type Props = TextInputProps & {
   label: string;
   /** Shown under the field in red when set; also outlines the field in red. */
   error?: string | null;
+  disabledReason?: string | null;
 };
 
-export function TextField({ label, error, style, ...inputProps }: Props) {
+export function TextField({
+  label, error, disabledReason, style, onFocus, onBlur, accessibilityLabel, accessibilityHint, ...inputProps
+}: Props) {
   const styles = useStyles();
   const { colors, scheme } = useAppTheme();
+  const [focused, setFocused] = useState(false);
+  const disabled = Boolean(disabledReason) || inputProps.editable === false;
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         keyboardAppearance={scheme}
-        placeholderTextColor={colors.textFaint}
-        style={[styles.input, Boolean(error) && styles.inputError, style]}
+        placeholderTextColor={disabled ? colors.disabledText : colors.textFaint}
         {...inputProps}
+        editable={!disabled}
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityHint={error ?? disabledReason ?? accessibilityHint}
+        accessibilityState={{ ...inputProps.accessibilityState, disabled }}
+        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
+        style={[styles.input, Boolean(error) && styles.inputError, disabled && styles.disabled, style, focused && styles.focus]}
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+      {disabledReason ? <Text style={styles.helper}>{disabledReason}</Text> : null}
     </View>
   );
 }
@@ -38,15 +51,19 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.medium,
   },
   input: {
+    minHeight: minTapTarget,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     color: colors.text,
     fontSize: fontSizes.md,
   },
+  disabled: { backgroundColor: colors.disabledSurface, color: colors.disabledText, borderColor: colors.disabledBorder },
+  focus: { outlineColor: colors.focus, outlineWidth: 2, outlineOffset: 2, outlineStyle: 'solid' },
+  helper: { color: colors.textMuted, fontSize: fontSizes.sm },
   inputError: {
     borderColor: colors.danger,
   },
