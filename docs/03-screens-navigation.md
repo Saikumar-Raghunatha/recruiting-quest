@@ -183,6 +183,7 @@ flowchart TD
 - Should item: on an approved request, other squadmates see **Challenge ⚠**, which takes a comment and marks the approval as challenged in the feed.
 
 **14. Settings** (stack, from Me)
+- **Appearance:** Light, Dark, or System. System is selected by default. The choice applies immediately and stays saved on this device.
 - **AI personalization:** an on/off toggle (the live demo switch), plus a status line: "Provider: Gemini · ✓ key found" or "No key – using built-in missions".
 - **Load sample history:** fills your account with about 4 weeks of past applications, chats and XP (spec in topic 6). It asks for confirmation first.
 - **Reset my progress:** deletes your missions, logs, XP and badges, and keeps your account and squad. It asks for confirmation first.

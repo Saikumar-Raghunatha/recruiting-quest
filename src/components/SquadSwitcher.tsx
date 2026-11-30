@@ -1,16 +1,18 @@
 // Lets the user switch squads and open squad setup or the archive.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 export function SquadSwitcher() {
+  const styles = useStyles();
   const router = useRouter();
   const { profile } = useGame();
   const { squads, switchSquad, refreshMemberships } = useSquad();
@@ -69,7 +71,7 @@ export function SquadSwitcher() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   overlay: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.background },
   panel: { maxHeight: '85%' },
   list: { flexGrow: 0 },
@@ -77,4 +79,4 @@ const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   link: { color: colors.accentSoft, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, paddingVertical: spacing.xs },
   error: { color: colors.danger, fontSize: fontSizes.sm },
-});
+}));

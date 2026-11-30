@@ -22,7 +22,8 @@ import {
   type InterviewOutcome,
   type LogEntryKind,
 } from '@/repo/logsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing, type ThemeColors } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { parseLocalDateString } from '@/utils/dates';
 import { userFacingMessage } from '@/utils/userFacingError';
 
@@ -32,12 +33,12 @@ const SEGMENTS: { key: LogEntryKind; label: string }[] = [
   { key: 'interview', label: 'Interviews' },
 ];
 
-const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
-  applied: colors.locked,
-  responded: colors.accent,
-  interviewing: colors.warning,
-  offer: colors.success,
-  rejected: colors.danger,
+const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, keyof ThemeColors> = {
+  applied: 'locked',
+  responded: 'accent',
+  interviewing: 'statusWarning',
+  offer: 'statusSuccess',
+  rejected: 'statusDanger',
 };
 
 const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
@@ -48,10 +49,10 @@ const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
   rejected: 'Rejected',
 };
 
-const INTERVIEW_OUTCOME_COLOR: Record<InterviewOutcome, string> = {
-  pending: colors.locked,
-  passed: colors.success,
-  failed: colors.danger,
+const INTERVIEW_OUTCOME_COLOR: Record<InterviewOutcome, keyof ThemeColors> = {
+  pending: 'locked',
+  passed: 'statusSuccess',
+  failed: 'statusDanger',
 };
 
 function capitalize(value: string): string {
@@ -63,6 +64,8 @@ function formatDate(dateString: string): string {
 }
 
 export default function LogScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { session } = useAuth();
   const router = useRouter();
 
@@ -140,7 +143,7 @@ export default function LogScreen() {
                     {application.role} · {formatDate(application.appliedOn)}
                   </Text>
                 </View>
-                <View style={[styles.chip, { backgroundColor: APPLICATION_STATUS_COLOR[application.status] }]}>
+                <View style={[styles.chip, { backgroundColor: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>
                   <Text style={styles.chipLabel}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
                 </View>
               </Pressable>
@@ -177,7 +180,7 @@ export default function LogScreen() {
                     {capitalize(interview.round)} · {formatDate(interview.interviewDate)}
                   </Text>
                 </View>
-                <View style={[styles.chip, { backgroundColor: INTERVIEW_OUTCOME_COLOR[interview.outcome] }]}>
+                <View style={[styles.chip, { backgroundColor: colors[INTERVIEW_OUTCOME_COLOR[interview.outcome]] }]}>
                   <Text style={styles.chipLabel}>{capitalize(interview.outcome)}</Text>
                 </View>
               </Pressable>
@@ -199,7 +202,7 @@ export default function LogScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -289,10 +292,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.3,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-});
+}));

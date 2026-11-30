@@ -2,7 +2,8 @@
 
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 type Props = {
   label: string;
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export function Chip({ label, selected, onPress }: Props) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,7 +24,7 @@ export function Chip({ label, selected, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   base: {
     maxWidth: '100%',
     paddingHorizontal: spacing.md,
@@ -48,6 +50,6 @@ const styles = StyleSheet.create({
     color: colors.textOnAccent,
     fontWeight: fontWeights.semibold,
   },
-});
+}));
 
 export default Chip;

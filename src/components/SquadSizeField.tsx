@@ -1,9 +1,10 @@
 // Shows the optional squad size limit and its input when enabled.
 
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 
 import { TextField } from '@/components/TextField';
-import { colors, fontSizes, spacing } from '@/theme';
+import { fontSizes, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 type Props = {
   value: string | null;
@@ -12,6 +13,8 @@ type Props = {
 };
 
 export function SquadSizeField({ value, onChange, disabled }: Props) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   return (
     <>
       <View style={styles.row}>
@@ -38,7 +41,7 @@ export function SquadSizeField({ value, onChange, disabled }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -49,4 +52,4 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSizes.sm,
   },
-});
+}));

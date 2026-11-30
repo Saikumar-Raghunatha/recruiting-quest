@@ -2,7 +2,8 @@
 
 import { ActivityIndicator, Pressable, StyleSheet, Text, type GestureResponderEvent } from 'react-native';
 
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 type Variant = 'primary' | 'secondary';
 
@@ -16,6 +17,8 @@ type Props = {
 };
 
 export function Button({ label, onPress, variant = 'primary', disabled = false, loading = false }: Props) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const isDisabled = disabled || loading;
   const isPrimary = variant === 'primary';
 
@@ -40,7 +43,7 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   base: {
     minHeight: 48,
     borderRadius: radii.md,
@@ -52,7 +55,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   secondary: {
-    backgroundColor: 'transparent',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
@@ -72,6 +74,6 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.semibold,
   },
-});
+}));
 
 export default Button;

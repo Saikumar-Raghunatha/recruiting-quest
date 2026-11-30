@@ -1,13 +1,15 @@
 // Gives new users a direct path to the application form and the first badge.
 
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { colors, fontSizes, fontWeights } from '@/theme';
+import { fontSizes, fontWeights } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 export function FirstApplicationCard() {
+  const styles = useStyles();
   const router = useRouter();
 
   return (
@@ -24,7 +26,7 @@ export function FirstApplicationCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   title: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   description: { color: colors.textMuted, fontSize: fontSizes.md },
-});
+}));

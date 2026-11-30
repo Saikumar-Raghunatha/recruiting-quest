@@ -73,7 +73,7 @@ flowchart TB
 ### 4.1 Screens (UI layer)
 - Built with **Expo Router**. It's "file-based routing": each file in the `app/` folder becomes a screen. That keeps navigation easy to see and explain.
 - Screens only display data and react to taps. They never talk to Supabase or the AI directly. They call hooks and services instead.
-- Theme: a dark game-style UI with **UT burnt orange (#BF5700)** as the accent color.
+- Theme: Light, Dark, and System appearances share the **UT burnt orange (#BF5700)** accent. Settings stores the choice on the device. System follows the device’s appearance.
 
 ### 4.2 App state (React Context + hooks)
 - **State** is the data the screen is currently showing.

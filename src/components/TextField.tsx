@@ -2,7 +2,8 @@
 
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 type Props = TextInputProps & {
   label: string;
@@ -11,10 +12,13 @@ type Props = TextInputProps & {
 };
 
 export function TextField({ label, error, style, ...inputProps }: Props) {
+  const styles = useStyles();
+  const { colors, scheme } = useAppTheme();
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        keyboardAppearance={scheme}
         placeholderTextColor={colors.textFaint}
         style={[styles.input, Boolean(error) && styles.inputError, style]}
         {...inputProps}
@@ -24,7 +28,7 @@ export function TextField({ label, error, style, ...inputProps }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     gap: spacing.xs,
   },
@@ -50,6 +54,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.xs,
   },
-});
+}));
 
 export default TextField;

@@ -2,7 +2,8 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 type Props = {
   /** Screen name, e.g. "Journey". */
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export function PlaceholderScreen({ name, route, comingIn }: Props) {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <Text style={styles.name}>{name}</Text>
@@ -25,7 +27,7 @@ export function PlaceholderScreen({ name, route, comingIn }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -55,6 +57,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fontSizes.sm,
   },
-});
+}));
 
 export default PlaceholderScreen;

@@ -6,7 +6,7 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
@@ -34,7 +34,8 @@ import {
   type InterviewRound,
   type LogEntryKind,
 } from '@/repo/logsRepo';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
 import { fetchJobPosting, jobLinkUrl } from '@/utils/fetchJobPosting';
 import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
@@ -58,6 +59,8 @@ function formatDate(date: Date): string {
 }
 
 export default function LogEntryScreen() {
+  const styles = useStyles();
+  const { colors, scheme } = useAppTheme();
   const { kind, id } = useLocalSearchParams<{ kind: LogEntryKind; id?: string }>();
   const router = useRouter();
   const { session } = useAuth();
@@ -370,6 +373,7 @@ export default function LogEntryScreen() {
       value={date}
       mode="date"
       display={Platform.OS === 'ios' ? 'inline' : 'default'}
+      themeVariant={scheme}
       onChange={handleDateChange}
       style={styles.datePicker}
     />
@@ -510,7 +514,7 @@ export default function LogEntryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   spinner: {
     flex: 1,
   },
@@ -550,4 +554,4 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.sm,
   },
-});
+}));

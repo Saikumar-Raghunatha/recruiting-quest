@@ -7,7 +7,8 @@ import { MissionNode } from '@/components/MissionNode';
 import type { Stage } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 type Props = {
   stage: Stage;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Props) {
+  const styles = useStyles();
   const isStageLocked = missions.length > 0 && missions.every((mission) => mission.status === 'locked');
 
   return (
@@ -42,7 +44,7 @@ export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Prop
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   island: {
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -73,6 +75,6 @@ const styles = StyleSheet.create({
   nodes: {
     gap: spacing.sm,
   },
-});
+}));
 
 export default StageIsland;

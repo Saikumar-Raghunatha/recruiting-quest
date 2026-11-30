@@ -1,15 +1,17 @@
 // Read-only snapshots of squads the signed-in user archived.
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate } from '@/game/catalog';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 export default function ArchivedSquadsScreen() {
+  const styles = useStyles();
   const { squads, viewArchive } = useSquad();
   const [archive, setArchive] = useState<Awaited<ReturnType<typeof viewArchive>>>(null);
   const [loading, setLoading] = useState<string | null>(null);
@@ -55,9 +57,9 @@ export default function ArchivedSquadsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: { padding: spacing.lg, gap: spacing.md },
   heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   body: { color: colors.textMuted, fontSize: fontSizes.md },
   error: { color: colors.danger, fontSize: fontSizes.sm },
-});
+}));

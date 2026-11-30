@@ -20,7 +20,8 @@ import { useSquad } from '@/context/SquadContext';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import type { UserMission } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 const VISIBLE_MS = 6000;
 
@@ -31,6 +32,7 @@ type BannerPayload =
 const ApprovalBannerContext = createContext<ReactNode>(null);
 
 export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   const router = useRouter();
   const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, refreshMissions } = useGame();
   const { members, myRequests: requests } = useSquad();
@@ -144,6 +146,7 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
 }
 
 export function ApprovalBanner({ overlay = false }: { overlay?: boolean }) {
+  const styles = useStyles();
   const banner = useContext(ApprovalBannerContext);
   const isFocused = useIsFocused();
   if (!banner || !isFocused) return null;
@@ -155,7 +158,7 @@ export function ApprovalBanner({ overlay = false }: { overlay?: boolean }) {
   ) : banner;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     position: 'absolute',
     top: 0,
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
     borderRadius: radii.md,
     padding: spacing.md,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.3,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
@@ -180,4 +183,4 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
   },
-});
+}));

@@ -133,6 +133,13 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Appearance (2026-11-29)
+**What changed:** **Me → Settings → Appearance** offers Light, Dark, and System. System is the default and updates with the device. Explicit choices are saved locally with the existing Expo SQLite storage and restored when the app opens. Screens, navigation, status bars, controls, and Expo branding use shared semantic palette tokens.
+**Packages and schema:** No changes.
+**Checks:** TypeScript, 140 Jest tests, Expo Doctor (20/20), and the Android bundle passed. The iOS simulator displayed Settings in both palettes and updated the open screen when its system appearance changed. The provider test covered storing and restoring each preference across fresh mounts. The color audit found runtime and configuration color literals only in `src/theme/palettes.json`.
+**Phone checks:** Choose Light and Dark in **Me → Settings → Appearance** and check Settings, tab and stack navigation, inputs, and dialogs. Close and reopen the app to verify the explicit option persists. Choose System, change the phone’s appearance, and verify Recruiting Quest updates. See the [build plan](docs/08-build-plan.md).
+**Next step:** Run the appearance checks on both demo phones.
+
 ### Step 12 follow-up – Multiple squads (2026-11-29)
 **What changed:** One account can create and join several squads and switch the active squad from the header. The Squad tab shows the selected squad’s catalog missions, weekly goal, weekly application leaderboard, members, and activity. The owner can transfer ownership and remove members. An owner with remaining members transfers before leaving. A sole owner can archive, and **Archived squads** shows its read-only snapshot. Account deletion promotes the longest-standing current human member or archives the squad if none remains.
 **Mission credit:** The server writes one credit per active, eligible squad and one personal XP award per verified mission completion. A reviewed mission completes when its reviewer approves. The same personal completion appears once with its credited squads in **My week**. Past assignments and credits are preserved.

@@ -5,7 +5,7 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -14,7 +14,8 @@ import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { createBaseMissions } from '@/repo/missionsRepo';
 import { createProfile, type NewProfileInput } from '@/repo/profilesRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { toLocalDateString } from '@/utils/dates';
 import { userFacingMessage } from '@/utils/userFacingError';
 
@@ -40,6 +41,8 @@ function formatDate(date: Date): string {
 }
 
 export default function OnboardingScreen() {
+  const styles = useStyles();
+  const { scheme } = useAppTheme();
   const router = useRouter();
   const { session } = useAuth();
 
@@ -132,6 +135,7 @@ export default function OnboardingScreen() {
               value={targetDate ?? tomorrow()}
               mode="date"
               display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              themeVariant={scheme}
               style={styles.datePicker}
               minimumDate={tomorrow()}
               onChange={handleDateChange}
@@ -166,7 +170,7 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -213,4 +217,4 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.sm,
   },
-});
+}));

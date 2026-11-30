@@ -25,7 +25,8 @@ recruiting-quest/
 ├── .env                     ← real secrets — NEVER committed (in .gitignore)
 ├── .env.example             ← same keys, blank values — committed
 ├── .gitignore
-├── app.json                 ← Expo config (name, icon, theme color)
+├── app.json                 ← Expo config (name, icon, system appearance)
+├── app.config.js            ← Shared palette tokens for native accent, icon and splash
 ├── package.json
 ├── tsconfig.json
 │
@@ -60,7 +61,10 @@ recruiting-quest/
     ├── lib/
     │   └── supabase.ts      ← creates the single Supabase client
     ├── theme/
-    │   └── index.ts         ← colors (burnt orange #BF5700), spacing, font sizes, radii
+    │   ├── palettes.json    ← Light and Dark color tokens, including burnt orange
+    │   ├── ThemeProvider.tsx ← device preference and palette-aware styles
+    │   ├── preference.ts    ← preference and system appearance resolution
+    │   └── index.ts         ← palette exports, spacing, font sizes, radii
     ├── components/          ← reusable UI pieces, no data fetching
     │   ├── Button.tsx · TextField.tsx · Card.tsx · Chip.tsx · EmptyState.tsx
     │   ├── HeaderBar.tsx    ← level, XP bar, streaks
@@ -156,7 +160,7 @@ All of these run inside **Expo Go**, so nothing needs a custom native build.
 - **File names:** components `PascalCase.tsx`, everything else `camelCase.ts`. Route files follow Expo Router (`kebab-case.tsx`).
 - **Database names** are `snake_case` (e.g. `user_id`). TypeScript names are `camelCase` (e.g. `userId`). The repo layer converts between them.
 - **Errors:** repo functions throw. Context catches the error and shows a friendly message (a toast or inline text). The app should never show a blank or crashed screen.
-- **Styling:** `StyleSheet.create` + values from `theme/index.ts`. No hard-coded colors in screens.
+- **Styling:** Use `createThemedStyles` for palette-dependent style sheets, `useAppTheme` for runtime color props, and scales from `theme/index.ts`. Define color values in `theme/palettes.json`.
 - **Commands:**
   - `npx expo start` (add `--tunnel` if the phone can't connect)
   - `npm test` (unit tests)

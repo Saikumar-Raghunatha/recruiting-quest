@@ -3,21 +3,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router/js-tabs';
 
-import { colors, fontSizes, fontWeights } from '@/theme';
+import { fontSizes, fontWeights, type ThemeColors } from '@/theme';
+import { useAppTheme } from '@/theme/ThemeProvider';
 
 /** One icon factory per tab, so each screen below stays a single line. */
-function tabIcon(name: keyof typeof Ionicons.glyphMap) {
+function tabIcon(name: keyof typeof Ionicons.glyphMap, colors: ThemeColors) {
   return ({ focused }: { focused: boolean }) => (
-    <Ionicons name={name} size={24} color={focused ? colors.accent : colors.textFaint} />
+    <Ionicons name={name} size={24} color={focused ? colors.accentSoft : colors.textFaint} />
   );
 }
 
 export default function TabsLayout() {
+  const { colors } = useAppTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: colors.accentSoft,
         tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: {
           backgroundColor: colors.surface,
@@ -29,11 +31,11 @@ export default function TabsLayout() {
         },
         sceneStyle: { backgroundColor: colors.background },
       }}>
-      <Tabs.Screen name="journey" options={{ title: 'Journey', tabBarIcon: tabIcon('map') }} />
-      <Tabs.Screen name="log" options={{ title: 'Log', tabBarIcon: tabIcon('list') }} />
-      <Tabs.Screen name="squad" options={{ title: 'Squad', tabBarIcon: tabIcon('people') }} />
-      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: tabIcon('stats-chart') }} />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: tabIcon('person-circle') }} />
+      <Tabs.Screen name="journey" options={{ title: 'Journey', tabBarIcon: tabIcon('map', colors) }} />
+      <Tabs.Screen name="log" options={{ title: 'Log', tabBarIcon: tabIcon('list', colors) }} />
+      <Tabs.Screen name="squad" options={{ title: 'Squad', tabBarIcon: tabIcon('people', colors) }} />
+      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: tabIcon('stats-chart', colors) }} />
+      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: tabIcon('person-circle', colors) }} />
     </Tabs>
   );
 }

@@ -1,13 +1,15 @@
 // Welcome screen: logo, tagline, Create account / Log in (docs/03 #1).
 
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 export default function WelcomeScreen() {
+  const styles = useStyles();
   const router = useRouter();
 
   return (
@@ -27,7 +29,7 @@ export default function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -58,4 +60,4 @@ const styles = StyleSheet.create({
   actions: {
     gap: spacing.md,
   },
-});
+}));

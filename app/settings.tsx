@@ -1,19 +1,30 @@
-// Settings for AI personalization, sample history, account progress, and sign-out.
+// Settings for appearance, AI personalization, sample history, account progress, and sign-out.
 
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { Card } from '@/components/Card';
+import { Chip } from '@/components/Chip';
 import { config } from '@/config';
 import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
+import type { ThemePreference } from '@/theme/preference';
 import { userFacingMessage } from '@/utils/userFacingError';
 
+const APPEARANCE_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+];
+
 export default function SettingsScreen() {
+  const styles = useStyles();
+  const { colors, preference, setPreference } = useAppTheme();
   const { signOut } = useAuth();
   const { profile, isLoading, error: profileError, aiKeyRejected, setAiEnabled, hasSampleHistory, loadSampleHistory, resetMyProgress } = useGame();
   const { refresh: refreshSquad } = useSquad();
@@ -23,6 +34,7 @@ export default function SettingsScreen() {
   const actionInFlight = useRef(false);
   const sampleCheck = useRef(0);
   const [success, setSuccess] = useState<string | null>(null);
+  const [appearanceError, setAppearanceError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +100,15 @@ export default function SettingsScreen() {
     ]);
   }
 
+  function changeAppearance(next: ThemePreference) {
+    setAppearanceError(null);
+    try {
+      setPreference(next);
+    } catch {
+      setAppearanceError('Could not save the appearance setting. Try again.');
+    }
+  }
+
   async function changePreference(enabled: boolean) {
     setError(null);
     setIsSaving(true);
@@ -114,6 +135,16 @@ export default function SettingsScreen() {
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
+      <Card>
+        <Text accessibilityRole="header" style={styles.label}>Appearance</Text>
+        <View style={styles.appearanceOptions}>
+          {APPEARANCE_OPTIONS.map(({ value, label }) => (
+            <Chip key={value} label={label} selected={preference === value}
+              onPress={() => changeAppearance(value)} />
+          ))}
+        </View>
+        {appearanceError ? <Text style={styles.error} accessibilityRole="alert">{appearanceError}</Text> : null}
+      </Card>
       {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
       {profileError ? <Text style={styles.error} accessibilityRole="alert">{profileError}</Text> : null}
       <Card>
@@ -171,11 +202,12 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: { padding: spacing.xl, gap: spacing.lg },
+  appearanceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   progressActions: { gap: spacing.md },
   label: { flex: 1, color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.semibold },
   status: { color: colors.textMuted, fontSize: fontSizes.sm },
   error: { color: colors.danger, fontSize: fontSizes.sm },
-});
+}));

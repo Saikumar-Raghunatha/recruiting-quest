@@ -19,7 +19,8 @@ import { APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogPr
 import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 function difficultyStars(difficulty: number): string {
@@ -34,6 +35,8 @@ const LOG_KIND_LABEL: Record<string, string> = {
 };
 
 export default function MissionDetailScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const {
@@ -318,7 +321,7 @@ export default function MissionDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   spinner: {
     flex: 1,
   },
@@ -405,4 +408,4 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.md,
     padding: spacing.xl,
   },
-});
+}));

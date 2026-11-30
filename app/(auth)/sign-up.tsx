@@ -2,17 +2,19 @@
 
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignUpScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { signUp } = useAuth();
 
@@ -89,7 +91,7 @@ export default function SignUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -112,4 +114,4 @@ const styles = StyleSheet.create({
   fields: {
     gap: spacing.md,
   },
-});
+}));

@@ -3,13 +3,15 @@
 
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
-import { colors, radii, spacing } from '@/theme';
+import { radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 export function Card({ style, ...viewProps }: ViewProps) {
+  const styles = useStyles();
   return <View style={[styles.card, style]} {...viewProps} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -18,6 +20,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.md,
   },
-});
+}));
 
 export default Card;

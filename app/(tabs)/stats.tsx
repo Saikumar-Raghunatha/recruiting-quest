@@ -1,6 +1,6 @@
 // Stats tab: personal recruiting totals and a comparison of this week with last week.
 
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
@@ -8,9 +8,12 @@ import { FirstApplicationCard } from '@/components/FirstApplicationCard';
 import { HeaderBar } from '@/components/HeaderBar';
 import { StatTile } from '@/components/StatTile';
 import { useDashboardStats } from '@/context/useDashboardStats';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 export default function StatsScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { stats, weekMissions, weekLogs, weekError, isLoading, error } = useDashboardStats();
   const isEmpty = stats && stats.totalApplications === 0 && stats.interviews === 0
     && stats.coffeeChats === 0 && stats.missionsCompleted === 0 && stats.totalXp === 0;
@@ -70,11 +73,11 @@ export default function StatsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: { flex: 1, backgroundColor: colors.background },
   content: { gap: spacing.md, padding: spacing.lg, paddingBottom: spacing.xxxl },
   row: { flexDirection: 'row', gap: spacing.md },
   heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   comparison: { color: colors.textMuted, fontSize: fontSizes.md },
   error: { color: colors.danger, fontSize: fontSizes.sm },
-});
+}));

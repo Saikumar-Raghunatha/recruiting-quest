@@ -136,6 +136,13 @@ Apply [the multiple squads migration](../supabase/migrations/20261129_squads_mul
 - A cannot leave with B still enrolled until A transfers ownership. Confirm B can then update the squad and remove a member. A can leave while keeping other memberships.
 - Archive a squad as its sole owner. It disappears from the switcher, opens read-only from **Archived squads**, and rejects invite joins. Delete a creator test account in Supabase and verify the longest-standing current human member becomes owner.
 
+### Step 12 follow-up – Appearance
+
+✅ Accept on the demo phones:
+- In **Me → Settings → Appearance**, choose **Light** and **Dark**. Check that Settings, tab and stack navigation, inputs, and dialogs use the selected palette.
+- Close and reopen the app. Check that the explicit selection remains in effect.
+- Choose **System** and switch the phone’s appearance. Check that Recruiting Quest updates while open or when returning from the device settings.
+
 ---
 
 ## 3. Time summary

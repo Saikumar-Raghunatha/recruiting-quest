@@ -8,9 +8,11 @@ import { SquadSwitcher } from '@/components/SquadSwitcher';
 import { useGame } from '@/context/GameContext';
 import { displayStreaks } from '@/game/streaks';
 import { progressWithinLevel } from '@/game/xp';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 export function HeaderBar() {
+  const styles = useStyles();
   const { profile } = useGame();
 
   if (!profile) return null;
@@ -58,7 +60,7 @@ export function HeaderBar() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     gap: spacing.xs,
     paddingHorizontal: spacing.xl,
@@ -104,6 +106,6 @@ const styles = StyleSheet.create({
     color: colors.textFaint,
     fontSize: fontSizes.xs,
   },
-});
+}));
 
 export default HeaderBar;

@@ -5,7 +5,7 @@
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
@@ -15,12 +15,15 @@ import { useSquad } from '@/context/SquadContext';
 import { APPROVAL_CHECKLISTS } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 const MIN_COMMENT_LENGTH = 10;
 
 export default function ReviewRequestScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
   const { profile, aiEnabled, getMissionById, processEvent } = useGame();
@@ -207,7 +210,7 @@ export default function ReviewRequestScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   spinner: {
     flex: 1,
   },
@@ -256,4 +259,4 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.sm,
   },
-});
+}));

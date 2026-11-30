@@ -6,7 +6,7 @@
 
 import { useLinkingURL } from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
-import { DarkTheme, Stack, ThemeProvider, useGlobalSearchParams, useRouter, useSegments, type Theme } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSearchParams, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,23 +19,10 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
-import { colors, fontSizes, spacing } from '@/theme';
+import { fontSizes, spacing } from '@/theme';
+import { AppThemeProvider, createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { squadInviteCode } from '@/utils/squadInvite';
 import { userFacingMessage } from '@/utils/userFacingError';
-
-/** React Navigation's dark theme, repainted with our palette so headers match the screens. */
-const navigationTheme: Theme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.accent,
-    background: colors.background,
-    card: colors.surface,
-    text: colors.text,
-    border: colors.border,
-    notification: colors.accent,
-  },
-};
 
 /**
  * Watches auth + profile state and redirects to the first unfinished step.
@@ -43,6 +30,8 @@ const navigationTheme: Theme = {
  * on the route Expo Router opens first, until a redirect below moves on.
  */
 function LaunchGate({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { session, isLoading: isSessionLoading, sessionError, retrySession } = useAuth();
   const userId = session?.user.id;
   const [profileAttempt, setProfileAttempt] = useState(0);
@@ -149,7 +138,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   scene: { flex: 1 },
   launchStatus: {
     ...StyleSheet.absoluteFill,
@@ -160,9 +149,10 @@ const styles = StyleSheet.create({
   },
   launchError: { color: colors.text, fontSize: fontSizes.md },
   modalClose: { padding: spacing.sm },
-});
+}));
 
 function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: boolean }) {
+  const styles = useStyles();
   if (hasHeader) {
     // The opaque native header already places this scene below its measured height.
     return (
@@ -182,6 +172,8 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
 }
 
 function RootNavigator() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const modalOptions = {
     presentation: 'modal',
@@ -233,22 +225,45 @@ function RootNavigator() {
   );
 }
 
+function AppNavigation() {
+  const { colors, scheme } = useAppTheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navigationTheme: Theme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.accent,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.text,
+      border: colors.border,
+      notification: colors.accent,
+    },
+  };
+
+  return (
+    <NavigationThemeProvider value={navigationTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <ApprovalBannerProvider>
+        <LaunchGate>
+          <RootNavigator />
+        </LaunchGate>
+      </ApprovalBannerProvider>
+      <RewardOverlay />
+    </NavigationThemeProvider>
+  );
+}
+
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <GameProvider>
-        <SquadProvider>
-          <ThemeProvider value={navigationTheme}>
-            <StatusBar style="light" />
-            <ApprovalBannerProvider>
-              <LaunchGate>
-                <RootNavigator />
-              </LaunchGate>
-            </ApprovalBannerProvider>
-            <RewardOverlay />
-          </ThemeProvider>
-        </SquadProvider>
-      </GameProvider>
-    </AuthProvider>
+    <AppThemeProvider>
+      <AuthProvider>
+        <GameProvider>
+          <SquadProvider>
+            <AppNavigation />
+          </SquadProvider>
+        </GameProvider>
+      </AuthProvider>
+    </AppThemeProvider>
   );
 }

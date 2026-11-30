@@ -16,7 +16,8 @@ import { useSquad } from '@/context/SquadContext';
 import { ALL_MISSION_TEMPLATES, getMissionTemplate } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { parseLocalDateString } from '@/utils/dates';
 import { squadInviteMessage } from '@/utils/squadInvite';
 import { parseSquadSettings } from '@/utils/squadSettings';
@@ -33,6 +34,8 @@ function timeAgo(iso: string): string {
 }
 
 export default function SquadScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const { profile, aiEnabled, getMissionById } = useGame();
   const {
@@ -381,7 +384,7 @@ export default function SquadScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -510,4 +513,4 @@ const styles = StyleSheet.create({
     color: colors.textFaint,
     fontSize: fontSizes.xs,
   },
-});
+}));

@@ -4,7 +4,7 @@
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
@@ -14,9 +14,12 @@ import { StageIsland } from '@/components/StageIsland';
 import { useGame } from '@/context/GameContext';
 import { STAGES } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 export default function JourneyScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const { profile, missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
   const [isRefreshing, setIsRefreshing] = useState(true);
@@ -89,7 +92,7 @@ export default function JourneyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -129,4 +132,4 @@ const styles = StyleSheet.create({
     color: colors.accentSoft,
     fontSize: fontSizes.sm,
   },
-});
+}));

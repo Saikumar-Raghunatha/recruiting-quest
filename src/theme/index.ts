@@ -1,38 +1,9 @@
-// Single source of truth for colors, spacing, radii and font sizes. No screen hard-codes a color.
+// Exports the app palettes and shared spacing, radius, and typography scales.
 
-/** Dark game-style palette. Accent is UT burnt orange. */
-export const colors = {
-  /** App background (near-black with a slight blue cast). */
-  background: '#0E0F12',
-  /** Cards and raised panels. */
-  surface: '#191B20',
-  /** A pressed or selected panel. */
-  surfaceAlt: '#23262D',
-  /** Hairline borders. */
-  border: '#2E323A',
+import palettes from './palettes.json';
 
-  /** UT burnt orange — the accent for active tabs, buttons and progress. */
-  accent: '#BF5700',
-  /** Lighter orange for pressed states and glows. */
-  accentSoft: '#E2762A',
-  /** Very dim orange wash behind accented content. */
-  accentWash: '#2A1708',
-
-  /** Primary text. */
-  text: '#F5F6F7',
-  /** Labels and secondary lines. */
-  textMuted: '#A3A9B4',
-  /** Disabled / locked text. */
-  textFaint: '#6B7280',
-  /** Text drawn on top of the accent color. */
-  textOnAccent: '#FFFFFF',
-
-  /** Mission / status colors used on the journey map. */
-  success: '#3FB950',
-  warning: '#D9A016',
-  danger: '#E5534B',
-  locked: '#434852',
-} as const;
+export type ThemeColors = typeof palettes.light;
+export const colorsByScheme: Readonly<Record<keyof typeof palettes, ThemeColors>> = palettes;
 
 /** Spacing scale in points. Use these instead of raw numbers. */
 export const spacing = {
@@ -72,7 +43,3 @@ export const fontWeights = {
   semibold: '600',
   bold: '700',
 } as const;
-
-export const theme = { colors, spacing, radii, fontSizes, fontWeights } as const;
-
-export default theme;

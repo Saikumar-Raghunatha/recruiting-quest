@@ -8,11 +8,13 @@ import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useGame } from '@/context/GameContext';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 
 const VISIBLE_MS = 2000;
 
 export function RewardOverlay() {
+  const styles = useStyles();
   const { rewardPayload, dismissReward } = useGame();
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.85)).current;
@@ -58,7 +60,7 @@ export function RewardOverlay() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     position: 'absolute',
     top: 0,
@@ -67,7 +69,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: colors.scrim,
   },
   card: {
     minWidth: 220,
@@ -108,6 +110,6 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.semibold,
   },
-});
+}));
 
 export default RewardOverlay;

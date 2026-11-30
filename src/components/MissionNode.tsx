@@ -2,10 +2,11 @@
 // while available. Tappable unless the mission is still locked.
 
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, Pressable, Text } from 'react-native';
 
 import type { MissionStatus } from '@/repo/missionsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing, type ThemeColors } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
 type Props = {
   title: string;
@@ -20,14 +21,16 @@ const STATUS_ICON: Record<MissionStatus, string> = {
   completed: '✅',
 };
 
-const STATUS_COLOR: Record<MissionStatus, string> = {
-  locked: colors.locked,
-  available: colors.accent,
-  pending_approval: colors.warning,
-  completed: colors.success,
+const STATUS_COLOR: Record<MissionStatus, keyof ThemeColors> = {
+  locked: 'locked',
+  available: 'accent',
+  pending_approval: 'warning',
+  completed: 'success',
 };
 
 export function MissionNode({ title, status, onPress }: Props) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const pulse = useRef(new Animated.Value(1)).current;
   const isLocked = status === 'locked';
 
@@ -52,7 +55,7 @@ export function MissionNode({ title, status, onPress }: Props) {
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && !isLocked && styles.pressed]}>
       <Animated.Text
-        style={[styles.icon, { color: STATUS_COLOR[status], opacity: status === 'available' ? pulse : 1 }]}>
+        style={[styles.icon, { color: colors[STATUS_COLOR[status]], opacity: status === 'available' ? pulse : 1 }]}>
         {STATUS_ICON[status]}
       </Animated.Text>
       <Text style={[styles.title, isLocked && styles.titleLocked]}>{title}</Text>
@@ -60,7 +63,7 @@ export function MissionNode({ title, status, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -87,6 +90,6 @@ const styles = StyleSheet.create({
   titleLocked: {
     color: colors.textFaint,
   },
-});
+}));
 
 export default MissionNode;

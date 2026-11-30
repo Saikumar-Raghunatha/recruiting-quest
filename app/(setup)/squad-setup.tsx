@@ -4,7 +4,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Share, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -15,7 +15,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { createSquad, joinSquad, type Squad } from '@/repo/squadsRepo';
-import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/ThemeProvider';
 import { squadInviteMessage } from '@/utils/squadInvite';
 import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
@@ -23,6 +24,7 @@ import { userFacingMessage } from '@/utils/userFacingError';
 const INVITE_CODE_LENGTH = 6;
 
 export default function SquadSetupScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { session } = useAuth();
   const { refreshProfile } = useGame();
@@ -192,7 +194,7 @@ export default function SquadSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -219,7 +221,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   code: {
-    color: colors.accent,
+    color: colors.accentSoft,
     fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
     letterSpacing: 4,
@@ -235,4 +237,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   error: { color: colors.danger, fontSize: fontSizes.sm },
-});
+}));

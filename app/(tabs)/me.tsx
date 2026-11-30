@@ -17,7 +17,8 @@ import { useGame } from '@/context/GameContext';
 import { BADGES } from '@/game/catalog';
 import { listMyBadgeKeys } from '@/repo/badgesRepo';
 import { createTestApplications } from '@/repo/logsRepo';
-import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { daysUntil, parseLocalDateString } from '@/utils/dates';
 import { userFacingMessage } from '@/utils/userFacingError';
 
@@ -30,6 +31,8 @@ function formatTargetDate(dateString: string): string {
 }
 
 export default function MeScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const { session } = useAuth();
   const {
@@ -184,7 +187,7 @@ export default function MeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -289,4 +292,4 @@ const styles = StyleSheet.create({
   badgeNameUnearned: {
     color: colors.textFaint,
   },
-});
+}));
