@@ -7,7 +7,7 @@
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. Apply [the squad settings migration](supabase/migrations/20261129_squad_settings.sql) before running the new squad settings flow against hosted Supabase.
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads.
 
 ## Environment
 | Item | Value |
@@ -40,7 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
-- [Step 12, squad settings] Hosted migration and authenticated two-phone checks are pending. The simulator reached Journey, and the hosted API confirmed the new settings RPC is missing until the migration is applied.
+- [Step 12, optional squad size] The hosted migration and authenticated two-phone create, cap, and join checks are pending. The simulator reached the Squad tab and still showed the legacy limit.
 - [Step 12, application tailoring] The hosted migration and the phone check for saving notes and earning the mission reward are pending.
 - [Step 12] The user confirmed the header fix on iPhone. Xcode 27.2 and its iOS 27.2 runtime are installed. One core run passed in two simulators. Full small-iPhone checks and two consecutive runs on physical phones are pending.
 - [Step 11] Authenticated sample load and reset passed in the simulators using the live Supabase project. The physical-phone checks remain pending.
@@ -131,6 +131,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Optional squad size (2026-11-29)
+**What changed:** Squad creation defaults to unlimited members. The creator can turn on **Limit squad size** during creation or in squad settings. When enabled, the size must be a whole number of at least 2 and fit the live roster. Joining enforces enabled limits and shows “Squad is full.” The Squad tab shows the member count and any enabled limit. Invite sharing, raid progress, and weekly goal scheduling use the existing flows.
+**Packages installed:** None.
+**Schema changes:** Run the entire [optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) in the Supabase SQL Editor after the squad settings migration. The old schema did not distinguish saved limits of four from the preset, so the migration clears them once. Other saved limits, membership, and goals are preserved.
+**Checks:** TypeScript passed, all 130 Jest tests passed, and Expo Doctor passed 20/20. Local SQL tests passed on a fresh schema and upgrades from both earlier schemas. The tests cover the five-member unlimited roster, enforcement and removal of the cap, the live roster floor, existing goals, and migration replay. The updated app opened the Squad tab in iOS Expo Go.
+**Phone checks:** On Phone A, create a squad with a weekly goal and the toggle off, then copy its invite. Turn on the switch before creating another test squad to confirm the number input appears and rejects 1. On Phone B, first try a wrong code, then use the copied invite and confirm Journey opens. On A, enable a limit of 2 and schedule a new goal. Confirm B sees the limit and upcoming goal but lacks the edit button. A third account should see “Squad is full.” Turn the limit off and verify the same invite works. With three members, verify setting a limit of 2 fails. Log an application on B and verify raid progress syncs to A. Confirm the current goal stays the same and the Stats response rate matches the logs.
+**Next step:** Apply the optional-size migration to hosted Supabase and run the phone checks.
 
 ### Step 12 follow-up – Creator-managed squad settings (2026-11-29)
 **What changed:** Squad setup requires a positive whole-number weekly application goal and a capacity of at least 2. Only the creator can edit either setting. Capacity changes immediately and the database checks the live member count under the same lock as joins. The active goal and past goals stay in place when an edit schedules a new target for the next shared Austin week. Members see upcoming changes through Realtime.

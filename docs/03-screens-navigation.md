@@ -105,8 +105,8 @@ flowchart TD
 
 **5. Squad setup**
 - Two cards:
-  - **Create a squad:** squad name, weekly application goal (positive whole number), and max squad size (whole number of at least 2), then **Create**. The screen then shows the big invite code (e.g. `K7QX2M`) with a **Copy** button and a "Continue" button.
-  - **Join a squad:** a 6-character code box, then **Join**. Errors: "Code not found", "Squad is full (n/n)" with the squad’s configured size.
+  - **Create a squad:** enter a squad name and a positive whole-number weekly application goal. **Limit squad size** is off by default. Turning it on reveals a max-size input that accepts whole numbers of at least 2. Tap **Create**. The screen then shows the big invite code (e.g. `K7QX2M`) with a **Copy** button and a "Continue" button.
+  - **Join a squad:** a 6-character code box, then **Join**. Errors: "Code not found", "Squad is full" when an enabled limit has been reached.
 - Goes to: Journey tab.
 
 ### Main tabs
@@ -128,7 +128,7 @@ flowchart TD
 - The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
 **8. Squad**
-- **Squad card:** name, invite code (tap to copy), member count and configured capacity. The creator can edit both settings here. A new capacity applies immediately and must still fit the roster.
+- **Squad card:** name, invite code (tap to copy), member count and any enabled size limit. The creator can edit the goal or turn the size limit on or off. A new limit applies immediately and must fit the roster.
 - **Weekly raid:** the current week’s goal, progress, and days left. A scheduled change shows its new goal and effective date.
 - At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
 - **Members list:** avatar, name, level, applications this week, 🔥 streak.

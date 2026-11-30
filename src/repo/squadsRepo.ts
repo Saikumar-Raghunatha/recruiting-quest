@@ -14,7 +14,7 @@ export type Squad = {
   id: string;
   name: string;
   inviteCode: string;
-  maxSize: number;
+  maxSize: number | null;
   weeklyRaidTarget: number;
   nextWeeklyGoal: { weekStart: string; target: number } | null;
   createdBy: string;
@@ -26,7 +26,7 @@ type SquadRow = {
   id: string;
   name: string;
   invite_code: string;
-  max_size: number;
+  max_size: number | null;
   weekly_raid_target: number;
   next_weekly_goal?: { week_start: string; target: number } | null;
   created_by: string;
@@ -69,7 +69,7 @@ async function postJoinedSquadActivity(squadId: string, actorId: string): Promis
  * caller's squad_id, and posts the "started the squad" feed item — with elevated rights,
  * so RLS never blocks it. docs/03 #5: "Create a squad".
  */
-export async function createSquad(name: string, weeklyGoal: number, maxSize: number): Promise<Squad> {
+export async function createSquad(name: string, weeklyGoal: number, maxSize: number | null): Promise<Squad> {
   const { data, error } = await supabase.rpc('create_squad', {
     squad_name: name, weekly_goal: weeklyGoal, squad_max_size: maxSize,
   });
@@ -88,7 +88,7 @@ export async function createSquad(name: string, weeklyGoal: number, maxSize: num
 /**
  * Joins an existing squad by its invite code via the join_squad() RPC (docs/02 §6 — a
  * user with no squad yet can't SELECT any squad row, so this runs with elevated rights
- * on the database side instead). Throws "Code not found." / "Squad is full (n/n)." for
+ * on the database side instead). Throws "Code not found." / "Squad is full." for
  * the two named errors the RPC raises, or a generic message for anything else.
  */
 export async function joinSquad(code: string, userId: string): Promise<Squad> {
@@ -98,9 +98,8 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
     if (error.message === 'CODE_NOT_FOUND') {
       throw new UserFacingError('Code not found.');
     }
-    if (error.message.startsWith('SQUAD_FULL')) {
-      const maxSize = error.message.split(':')[1] ?? '?';
-      throw new UserFacingError(`Squad is full (${maxSize}/${maxSize}).`);
+    if (error.message === 'SQUAD_FULL' || error.message.startsWith('SQUAD_FULL:')) {
+      throw new UserFacingError('Squad is full.');
     }
     logSupabaseError('squadsRepo.joinSquad', error);
     throw new UserFacingError('Could not join that squad. Check your connection and try again.');
@@ -126,7 +125,7 @@ export async function getSquad(squadId: string, raidToday = raidCalendarDay()): 
 }
 
 /** Saves capacity immediately and optionally schedules a new goal. */
-export async function updateSquadSettings(squadId: string, maxSize: number, weeklyGoal: number | null) {
+export async function updateSquadSettings(squadId: string, maxSize: number | null, weeklyGoal: number | null) {
   const { error } = await supabase.rpc('update_squad_settings', {
     squad_id: squadId, squad_max_size: maxSize, weekly_goal: weeklyGoal,
   });

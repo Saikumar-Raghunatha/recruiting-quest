@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { createSquad, joinSquad, type Squad } from '@/repo/squadsRepo';
@@ -28,7 +29,7 @@ export default function SquadSetupScreen() {
 
   const [squadName, setSquadName] = useState('');
   const [weeklyGoalInput, setWeeklyGoalInput] = useState('');
-  const [maxSizeInput, setMaxSizeInput] = useState('');
+  const [maxSizeInput, setMaxSizeInput] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -111,7 +112,7 @@ export default function SquadSetupScreen() {
           <Text style={styles.title}>Your squad's invite code</Text>
           <Text style={styles.code}>{createdSquad.inviteCode}</Text>
           <Text style={styles.codeHint}>
-            Share this with up to {createdSquad.maxSize - 1} teammates so they can join.
+            Share this code with teammates so they can join.
           </Text>
           <View style={styles.codeActions}>
             <Button label={copyLabel} variant="secondary" onPress={handleCopyCode} />
@@ -146,13 +147,7 @@ export default function SquadSetupScreen() {
             onChangeText={setWeeklyGoalInput}
             keyboardType="number-pad"
           />
-          <TextField
-            accessibilityLabel="Max squad size"
-            label="Max squad size"
-            value={maxSizeInput}
-            onChangeText={setMaxSizeInput}
-            keyboardType="number-pad"
-          />
+          <SquadSizeField value={maxSizeInput} onChange={setMaxSizeInput} disabled={isCreating} />
           {createError ? <Text accessibilityRole="alert" style={styles.error}>{createError}</Text> : null}
           <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabled={isJoining} />
         </Card>

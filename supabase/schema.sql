@@ -47,7 +47,7 @@ create table if not exists squads (
   name text not null,
   -- 6 uppercase letters/digits, e.g. K7QX2M.
   invite_code text not null unique check (invite_code ~ '^[A-Z0-9]{6}$'),
-  max_size int not null,
+  max_size int,
   weekly_raid_target int not null,
   created_by uuid not null references profiles(id),
   created_at timestamptz not null default now()
@@ -270,6 +270,20 @@ alter table public.squads
   drop constraint if exists squads_max_size_check,
   add constraint squads_max_size_check check (max_size >= 2);
 
+-- Convert the old preset once. Later opt-ins to a limit of four stay in place.
+do $$
+begin
+  lock table public.squads in access exclusive mode;
+  if exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.squads'::regclass and attname = 'max_size' and attnotnull
+  ) then
+    alter table public.squads alter column max_size drop not null;
+    update public.squads set max_size = null where max_size = 4;
+  end if;
+end;
+$$;
+
 drop function if exists public.create_squad(text);
 
 create or replace function public.create_squad(squad_name text, weekly_goal int, squad_max_size int)
@@ -292,7 +306,7 @@ begin
   if weekly_goal is null or weekly_goal < 1 then
     raise exception 'INVALID_WEEKLY_GOAL';
   end if;
-  if squad_max_size is null or squad_max_size < 2 then
+  if squad_max_size < 2 then
     raise exception 'INVALID_MAX_SIZE';
   end if;
 
@@ -366,10 +380,11 @@ begin
     raise insufficient_privilege using message = 'PROFILE_REQUIRED';
   end if;
 
-  select count(*) into member_count from profiles where squad_id = target_squad.id;
-
-  if member_count >= target_squad.max_size then
-    raise exception 'SQUAD_FULL:%', target_squad.max_size;
+  if target_squad.max_size is not null then
+    select count(*) into member_count from profiles where squad_id = target_squad.id;
+    if member_count >= target_squad.max_size then
+      raise exception 'SQUAD_FULL';
+    end if;
   end if;
 
   update profiles set squad_id = target_squad.id where id = auth.uid();
@@ -439,16 +454,18 @@ begin
   if squad.created_by is distinct from auth.uid() or auth.uid() is null then
     raise insufficient_privilege using message = 'SQUAD_CREATOR_REQUIRED';
   end if;
-  if squad_max_size is null or squad_max_size < 2 then
+  if squad_max_size < 2 then
     raise exception 'INVALID_MAX_SIZE';
   end if;
   if weekly_goal is not null and weekly_goal < 1 then
     raise exception 'INVALID_WEEKLY_GOAL';
   end if;
 
-  select count(*) into member_count from public.profiles p where p.squad_id = squad.id;
-  if squad_max_size < member_count then
-    raise exception 'MAX_SIZE_BELOW_MEMBERS:%', member_count;
+  if squad_max_size is not null then
+    select count(*) into member_count from public.profiles p where p.squad_id = squad.id;
+    if squad_max_size < member_count then
+      raise exception 'MAX_SIZE_BELOW_MEMBERS:%', member_count;
+    end if;
   end if;
 
   if weekly_goal is not null then

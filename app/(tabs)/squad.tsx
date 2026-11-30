@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { HeaderBar } from '@/components/HeaderBar';
+import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
@@ -42,7 +43,7 @@ export default function SquadScreen() {
     squadId: string;
     initialGoal: number;
     goalInput: string;
-    sizeInput: string;
+    sizeInput: string | null;
   } | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -97,7 +98,7 @@ export default function SquadScreen() {
       squadId: squad.id,
       initialGoal,
       goalInput: String(initialGoal),
-      sizeInput: String(squad.maxSize),
+      sizeInput: squad.maxSize === null ? null : String(squad.maxSize),
     });
     setSettingsError(null);
   }
@@ -151,7 +152,10 @@ export default function SquadScreen() {
             <Card>
               <View style={styles.cardHeader}>
                 <Text accessibilityRole="header" style={styles.cardTitle}>{squad.name}</Text>
-                <Text style={styles.cardSubtitle}>{stats.membersCount}/{squad.maxSize} members</Text>
+                <Text style={styles.cardSubtitle}>
+                  {stats.membersCount} {stats.membersCount === 1 ? 'member' : 'members'}
+                  {squad.maxSize === null ? '' : ` · Limit ${squad.maxSize}`}
+                </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -167,7 +171,7 @@ export default function SquadScreen() {
               {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the invite code. Try again.</Text> : null}
               {myId === squad.createdBy && settings?.squadId === squad.id ? (
                 <>
-                  <Text style={styles.cardSubtitle}>Goal changes start next week. Max size changes immediately.</Text>
+                  <Text style={styles.cardSubtitle}>Goal changes start next week. Size limit changes apply immediately.</Text>
                   <TextField
                     accessibilityLabel="Weekly goal (applications)"
                     label="Weekly goal (applications)"
@@ -176,13 +180,10 @@ export default function SquadScreen() {
                     editable={!isSavingSettings}
                     onChangeText={(goalInput) => setSettings({ ...settings, goalInput })}
                   />
-                  <TextField
-                    accessibilityLabel="Max squad size"
-                    label="Max squad size"
-                    keyboardType="number-pad"
+                  <SquadSizeField
                     value={settings.sizeInput}
-                    editable={!isSavingSettings}
-                    onChangeText={(sizeInput) => setSettings({ ...settings, sizeInput })}
+                    onChange={(sizeInput) => setSettings({ ...settings, sizeInput })}
+                    disabled={isSavingSettings}
                   />
                   {settingsError ? <Text accessibilityRole="alert" style={styles.error}>{settingsError}</Text> : null}
                   <Button label="Save squad settings" loading={isSavingSettings} onPress={handleSaveSettings} />

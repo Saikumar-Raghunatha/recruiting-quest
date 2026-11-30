@@ -32,7 +32,7 @@ type SquadContextValue = {
   isLoading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  saveSettings: (maxSize: number, weeklyGoal: number | null) => Promise<void>;
+  saveSettings: (maxSize: number | null, weeklyGoal: number | null) => Promise<void>;
   /** Records the reviewer's decision, then refreshes immediately (docs/08 Step 7). */
   respondToRequest: (
     requestId: string,
@@ -272,7 +272,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     [squadId, loadAll],
   );
 
-  const saveSettings = useCallback(async (maxSize: number, weeklyGoal: number | null) => {
+  const saveSettings = useCallback(async (maxSize: number | null, weeklyGoal: number | null) => {
     if (!squadId) throw new Error('You need to be in a squad to do this.');
     await updateSquadSettings(squadId, maxSize, weeklyGoal);
     await loadAll();
