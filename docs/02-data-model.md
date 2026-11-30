@@ -53,17 +53,19 @@ erDiagram
 ## 4. Tables (database)
 
 ### 4.1 `squads`
-A small group of 3–5 people recruiting together.
+A group of people recruiting together.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
 | name | text | e.g. "Longhorn Analysts" |
 | invite_code | text, unique | 6 characters, uppercase, e.g. `K7QX2M`. Others type it to join. |
-| max_size | int | default 4, allowed 3–5 |
-| weekly_raid_target | int | default 40 (applications per week, as a squad) |
+| max_size | int | creator-supplied capacity, at least 2 and at least the current roster size when edited |
+| weekly_raid_target | int | starting applications-per-week goal, supplied by the creator at creation |
 | created_by | uuid FK → profiles.id | |
 | created_at | timestamptz | default now() |
+
+**Weekly goal history:** `squad_weekly_goals` records each scheduled change. Its primary key is `(squad_id, week_start)`. `squad_id` references `squads`, `week_start` is a Monday, and `target` is a positive integer. A week uses the latest goal effective on or before that Monday, falling back to the squad’s starting target. Existing squads keep their stored starting target and capacity. Multiple edits for the same upcoming Monday replace that upcoming entry.
 
 ### 4.2 `profiles`
 One row per user. Created right after sign-up. `id` is the same as the Supabase Auth user id.
@@ -251,11 +253,11 @@ One row per squad and Monday-start week. The primary key `(squad_id, week_start)
 |---|---|
 | Response rate | see 4.6 |
 | Applications this week | count of `applications.applied_on` from this Monday through Sunday |
-| Squad raid progress | sum of "applications this week" over all human squad members, ÷ `weekly_raid_target` |
+| Squad raid progress | sum of "applications this week" over all human squad members, ÷ the goal effective for that week |
 | Interviews without offer | count of interviews where the user has 0 offers |
 | Dashboard numbers | simple counts from the log tables |
 
-A **week** starts on Monday, using the phone's local date (Austin time on the demo phones).
+Weeks start on Monday. Personal stats use the phone’s local date. Squad raid progress and payouts use the shared Austin week.
 
 ---
 
@@ -263,7 +265,8 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 
 | Table | Read | Write |
 |---|---|---|
-| squads | members of that squad | creator can update; **creating and joining both go through dedicated functions (below) — there is no direct INSERT policy** |
+| squads | members of that squad | create, join, and edit through dedicated functions |
+| squad_weekly_goals | members of that squad | creator schedules changes through the settings function |
 | profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
 | user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
@@ -271,15 +274,17 @@ A **week** starts on Monday, using the phone's local date (Austin time on the de
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
 | weekly_raid_payouts | database only | database only |
 
-**Creating a squad:** `squads`' own SELECT policy only lets a member read a squad they're already in, and right after a plain client-side INSERT the creator's own `squad_id` isn't set yet — so the app's follow-up read of the row it just created would see nothing. Creating uses a small database function, `create_squad(name)`, that runs with elevated rights: it generates a unique invite code, inserts the squad, sets the caller's `squad_id`, and posts the "joined_squad" activity feed item, all in one step. There is no client-facing INSERT policy on `squads` — this function is the only way a squad gets created.
+**Creating a squad:** `squads`' own SELECT policy only lets a member read a squad they're already in, and right after a plain client-side INSERT the creator's own `squad_id` isn't set yet — so the app's follow-up read of the row it just created would see nothing. Creating uses a small database function, `create_squad(squad_name, weekly_goal, squad_max_size)`, that runs with elevated rights: it validates the name, positive whole-number goal, and capacity of at least 2, generates a unique invite code, inserts the squad, sets the caller's `squad_id`, and posts the "joined_squad" activity feed item, all in one step. There is no client-facing INSERT policy on `squads` — this function is the only way a squad gets created.
 
 **Joining a squad by code:** a user who isn't in a squad yet can't read any squad (RLS blocks it) either. So joining uses a second database function, `join_squad(code)`, that also runs with elevated rights. It checks that the code exists and that the squad isn't full, then sets the caller's `squad_id`. Supabase calls these **RPCs** (remote procedure calls), which is just "call a function in the database from the app."
 
-**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the stored target, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
+**Editing squad settings:** `update_squad_settings(squad_id, squad_max_size, weekly_goal)` verifies the caller is the creator and locks the squad row, which also serializes invite joins against capacity changes. Capacity changes immediately after the server verifies the roster fits. A non-null goal schedules the change for next Monday in Austin time. `get_squad_settings(squad_id, week_start)` returns the active goal for the requested week and the first upcoming change through the member read policies.
+
+**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql). The migrations preserve existing rows.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql). The migrations preserve existing rows.
 
 ---
 

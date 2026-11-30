@@ -105,8 +105,8 @@ flowchart TD
 
 **5. Squad setup**
 - Two cards:
-  - **Create a squad:** squad name, then **Create**. The screen then shows the big invite code (e.g. `K7QX2M`) with a **Copy** button and a "Continue" button.
-  - **Join a squad:** a 6-character code box, then **Join**. Errors: "Code not found", "Squad is full (4/4)".
+  - **Create a squad:** squad name, weekly application goal (positive whole number), and max squad size (whole number of at least 2), then **Create**. The screen then shows the big invite code (e.g. `K7QX2M`) with a **Copy** button and a "Continue" button.
+  - **Join a squad:** a 6-character code box, then **Join**. Errors: "Code not found", "Squad is full (n/n)" with the squad’s configured size.
 - Goes to: Journey tab.
 
 ### Main tabs
@@ -128,8 +128,8 @@ flowchart TD
 - The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
 **8. Squad**
-- **Squad card:** name, invite code (tap to copy), members count (e.g. 2/4).
-- **Weekly raid:** "Squad goal: 40 applications this week", a progress bar (e.g. 23/40), and days left.
+- **Squad card:** name, invite code (tap to copy), member count and configured capacity. The creator can edit both settings here. A new capacity applies immediately and must still fit the roster.
+- **Weekly raid:** the current week’s goal, progress, and days left. A scheduled change shows its new goal and effective date.
 - At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
 - **Members list:** avatar, name, level, applications this week, 🔥 streak.
 - **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.

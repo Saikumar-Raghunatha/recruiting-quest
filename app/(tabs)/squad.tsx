@@ -6,13 +6,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { HeaderBar } from '@/components/HeaderBar';
+import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
+import { parseLocalDateString } from '@/utils/dates';
+import { parseSquadSettings } from '@/utils/squadSettings';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -27,12 +32,20 @@ function timeAgo(iso: string): string {
 export default function SquadScreen() {
   const router = useRouter();
   const { profile, aiEnabled, getMissionById } = useGame();
-  const { squad, members, stats, feed, requests, isLoading, error, refresh } = useSquad();
+  const { squad, members, stats, feed, requests, isLoading, error, refresh, saveSettings } = useSquad();
 
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copyError, setCopyError] = useState(false);
+  const [settings, setSettings] = useState<{
+    squadId: string;
+    initialGoal: number;
+    goalInput: string;
+    sizeInput: string;
+  } | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
 
   const myId = profile?.id;
@@ -77,6 +90,33 @@ export default function SquadScreen() {
     }
   }
 
+  function openSettings() {
+    if (!squad) return;
+    const initialGoal = squad.nextWeeklyGoal?.target ?? squad.weeklyRaidTarget;
+    setSettings({
+      squadId: squad.id,
+      initialGoal,
+      goalInput: String(initialGoal),
+      sizeInput: String(squad.maxSize),
+    });
+    setSettingsError(null);
+  }
+
+  async function handleSaveSettings() {
+    if (!settings || settings.squadId !== squad?.id) return;
+    setSettingsError(null);
+    setIsSavingSettings(true);
+    try {
+      const { weeklyGoal, maxSize } = parseSquadSettings(settings.goalInput, settings.sizeInput);
+      await saveSettings(maxSize, weeklyGoal === settings.initialGoal ? null : weeklyGoal);
+      setSettings(null);
+    } catch (err) {
+      setSettingsError(userFacingMessage(err, 'Could not save squad settings. Try again.'));
+    } finally {
+      setIsSavingSettings(false);
+    }
+  }
+
   async function copyInviteCode(code: string) {
     setCopyError(false);
     try {
@@ -95,6 +135,8 @@ export default function SquadScreen() {
       <HeaderBar />
       <ScrollView
         contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
         }>
@@ -123,11 +165,45 @@ export default function SquadScreen() {
                 </Text>
               </Pressable>
               {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the invite code. Try again.</Text> : null}
+              {myId === squad.createdBy && settings?.squadId === squad.id ? (
+                <>
+                  <Text style={styles.cardSubtitle}>Goal changes start next week. Max size changes immediately.</Text>
+                  <TextField
+                    accessibilityLabel="Weekly goal (applications)"
+                    label="Weekly goal (applications)"
+                    keyboardType="number-pad"
+                    value={settings.goalInput}
+                    editable={!isSavingSettings}
+                    onChangeText={(goalInput) => setSettings({ ...settings, goalInput })}
+                  />
+                  <TextField
+                    accessibilityLabel="Max squad size"
+                    label="Max squad size"
+                    keyboardType="number-pad"
+                    value={settings.sizeInput}
+                    editable={!isSavingSettings}
+                    onChangeText={(sizeInput) => setSettings({ ...settings, sizeInput })}
+                  />
+                  {settingsError ? <Text accessibilityRole="alert" style={styles.error}>{settingsError}</Text> : null}
+                  <Button label="Save squad settings" loading={isSavingSettings} onPress={handleSaveSettings} />
+                  <Button label="Cancel" variant="secondary" disabled={isSavingSettings} onPress={() => setSettings(null)} />
+                </>
+              ) : myId === squad.createdBy ? (
+                <Button label="Edit squad settings" variant="secondary" onPress={openSettings} />
+              ) : null}
             </Card>
 
             <Card>
               <Text accessibilityRole="header" style={styles.cardTitle}>Weekly raid</Text>
               <Text style={styles.cardSubtitle}>Squad goal: {squad.weeklyRaidTarget} applications this week</Text>
+              {squad.nextWeeklyGoal && squad.nextWeeklyGoal.target !== squad.weeklyRaidTarget ? (
+                <Text style={styles.cardSubtitle}>
+                  Upcoming goal: {squad.nextWeeklyGoal.target} applications starting{' '}
+                  {parseLocalDateString(squad.nextWeeklyGoal.weekStart).toLocaleDateString(undefined, {
+                    month: 'short', day: 'numeric',
+                  })}
+                </Text>
+              ) : null}
               {stats.raid && stats.raid.current === 0 ? (
                 <Text style={styles.cardSubtitle}>Log an application dated this week to start your squad’s progress.</Text>
               ) : stats.raid ? (

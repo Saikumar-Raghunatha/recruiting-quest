@@ -41,14 +41,14 @@ create table if not exists profiles (
   created_at timestamptz not null default now()
 );
 
--- 1.2 squads — a group of 3–5 people recruiting together.
+-- 1.2 squads — a group of people recruiting together.
 create table if not exists squads (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   -- 6 uppercase letters/digits, e.g. K7QX2M.
   invite_code text not null unique check (invite_code ~ '^[A-Z0-9]{6}$'),
-  max_size int not null default 4 check (max_size between 3 and 5),
-  weekly_raid_target int not null default 40,
+  max_size int not null,
+  weekly_raid_target int not null,
   created_by uuid not null references profiles(id),
   created_at timestamptz not null default now()
 );
@@ -261,19 +261,18 @@ $$;
 grant execute on function my_squad_id() to authenticated;
 
 -- ============================================================================
--- 3. RPCs: create_squad(name) and join_squad(code) — docs/02 §6
+-- 3. Squad RPCs and weekly goal history (docs/02 §6)
 -- ============================================================================
--- Squads are created and joined ONLY through these two SECURITY DEFINER
--- functions — there is no client-facing INSERT policy on `squads` (see
--- section 5). Reason: squads_select only lets a member read a squad
--- (`id = my_squad_id()`), and right after a plain client-side INSERT the
--- creator's own profiles.squad_id is still null, so the client's own
--- follow-up SELECT (needed to hand the new row back to the app) would see
--- zero rows. These functions do the whole create/join flow — generate the
--- code, insert/find the squad, set the caller's squad_id, post the
--- "joined_squad" feed item, return the row — in one elevated-rights step,
--- so RLS never has to let the client read a row it isn't a member of yet.
-create or replace function create_squad(squad_name text)
+-- The create and join RPCs attach the caller before returning a squad row.
+alter table public.squads
+  alter column max_size drop default,
+  alter column weekly_raid_target drop default,
+  drop constraint if exists squads_max_size_check,
+  add constraint squads_max_size_check check (max_size >= 2);
+
+drop function if exists public.create_squad(text);
+
+create or replace function public.create_squad(squad_name text, weekly_goal int, squad_max_size int)
 returns squads
 language plpgsql
 security definer
@@ -287,6 +286,20 @@ declare
   max_attempts int := 5;
   actor_name text;
 begin
+  if nullif(btrim(squad_name), '') is null then
+    raise exception 'INVALID_SQUAD_NAME';
+  end if;
+  if weekly_goal is null or weekly_goal < 1 then
+    raise exception 'INVALID_WEEKLY_GOAL';
+  end if;
+  if squad_max_size is null or squad_max_size < 2 then
+    raise exception 'INVALID_MAX_SIZE';
+  end if;
+
+  perform 1 from profiles where id = auth.uid() for no key update;
+  if not found then
+    raise insufficient_privilege using message = 'PROFILE_REQUIRED';
+  end if;
   if exists (select 1 from profiles where id = auth.uid() and squad_id is not null) then
     raise exception 'ALREADY_IN_SQUAD';
   end if;
@@ -299,8 +312,8 @@ begin
     end loop;
 
     begin
-      insert into squads (name, invite_code, created_by)
-      values (squad_name, code, auth.uid())
+      insert into squads (name, invite_code, created_by, weekly_raid_target, max_size)
+      values (btrim(squad_name), code, auth.uid(), weekly_goal, squad_max_size)
       returning * into new_squad;
       exit;
     exception when unique_violation then
@@ -328,9 +341,10 @@ begin
 end;
 $$;
 
-grant execute on function create_squad(text) to authenticated;
+revoke all on function public.create_squad(text, int, int) from public, anon, authenticated;
+grant execute on function public.create_squad(text, int, int) to authenticated;
 
-create or replace function join_squad(code text)
+create or replace function public.join_squad(code text)
 returns squads
 language plpgsql
 security definer
@@ -340,18 +354,21 @@ declare
   target_squad squads;
   member_count int;
 begin
-  select * into target_squad from squads where invite_code = upper(code);
+  -- Serialize joins, capacity edits and raid claims on the squad row.
+  select * into target_squad from squads where invite_code = upper(btrim(code)) for no key update;
 
   if target_squad.id is null then
     raise exception 'CODE_NOT_FOUND';
   end if;
 
+  perform 1 from profiles where id = auth.uid() for no key update;
+  if not found then
+    raise insufficient_privilege using message = 'PROFILE_REQUIRED';
+  end if;
+
   select count(*) into member_count from profiles where squad_id = target_squad.id;
 
   if member_count >= target_squad.max_size then
-    -- The client can't SELECT squads it isn't a member of (same reason this whole
-    -- function exists), so it has no way to know max_size on its own. Carry it in the
-    -- message (docs/03 #5 wants "Squad is full (4/4)") rather than adding another RPC.
     raise exception 'SQUAD_FULL:%', target_squad.max_size;
   end if;
 
@@ -361,7 +378,99 @@ begin
 end;
 $$;
 
-grant execute on function join_squad(text) to authenticated;
+revoke all on function public.join_squad(text) from public, anon, authenticated;
+grant execute on function public.join_squad(text) to authenticated;
+
+-- A goal takes effect on its Monday and remains active until a later edit takes effect.
+create table if not exists public.squad_weekly_goals (
+  squad_id uuid not null references public.squads(id),
+  week_start date not null check (extract(isodow from week_start) = 1),
+  target int not null check (target >= 1),
+  primary key (squad_id, week_start)
+);
+alter table public.squad_weekly_goals enable row level security;
+revoke all on public.squad_weekly_goals from public, anon, authenticated;
+grant select on public.squad_weekly_goals to authenticated;
+drop policy if exists squad_weekly_goals_select on public.squad_weekly_goals;
+create policy squad_weekly_goals_select on public.squad_weekly_goals
+  for select to authenticated using (squad_id = public.my_squad_id());
+
+create or replace function public.squad_goal_for_week(squad uuid, week date, starting_goal int)
+returns int
+language sql stable
+set search_path = public
+as $$
+  select coalesce((
+    select g.target from public.squad_weekly_goals g
+    where g.squad_id = squad and g.week_start <= week
+    order by g.week_start desc limit 1
+  ), starting_goal);
+$$;
+
+-- Resolve both goal values for the requested raid week in one read.
+create or replace function public.get_squad_settings(squad_id uuid, week_start date)
+returns jsonb
+language sql stable
+set search_path = public
+as $$
+  select to_jsonb(s) || jsonb_build_object(
+    'weekly_raid_target', public.squad_goal_for_week(s.id, $2, s.weekly_raid_target),
+    'next_weekly_goal', (
+      select to_jsonb(g) - 'squad_id' from public.squad_weekly_goals g
+      where g.squad_id = s.id and g.week_start > $2
+      order by g.week_start limit 1
+    )
+  )
+  from public.squads s where s.id = $1;
+$$;
+
+create or replace function public.update_squad_settings(squad_id uuid, squad_max_size int, weekly_goal int)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  squad public.squads;
+  member_count int;
+  next_monday date;
+begin
+  select * into squad from public.squads s where s.id = $1 for no key update;
+  if squad.created_by is distinct from auth.uid() or auth.uid() is null then
+    raise insufficient_privilege using message = 'SQUAD_CREATOR_REQUIRED';
+  end if;
+  if squad_max_size is null or squad_max_size < 2 then
+    raise exception 'INVALID_MAX_SIZE';
+  end if;
+  if weekly_goal is not null and weekly_goal < 1 then
+    raise exception 'INVALID_WEEKLY_GOAL';
+  end if;
+
+  select count(*) into member_count from public.profiles p where p.squad_id = squad.id;
+  if squad_max_size < member_count then
+    raise exception 'MAX_SIZE_BELOW_MEMBERS:%', member_count;
+  end if;
+
+  if weekly_goal is not null then
+    -- Match the shared raid cutoff. Use the clock after taking the lock so a save
+    -- that waited across midnight cannot overwrite the newly active week.
+    next_monday := date_trunc('week', clock_timestamp() at time zone 'America/Chicago')::date + 7;
+    insert into public.squad_weekly_goals as goals (squad_id, week_start, target)
+    values (squad.id, next_monday, weekly_goal)
+    on conflict on constraint squad_weekly_goals_pkey do update set target = excluded.target;
+  end if;
+
+  -- Also publish a squad update when only the upcoming goal changed.
+  update public.squads set max_size = squad_max_size where id = squad.id;
+end;
+$$;
+
+revoke all on function public.squad_goal_for_week(uuid, date, int) from public, anon, authenticated;
+revoke all on function public.get_squad_settings(uuid, date) from public, anon, authenticated;
+revoke all on function public.update_squad_settings(uuid, int, int) from public, anon, authenticated;
+grant execute on function public.squad_goal_for_week(uuid, date, int) to authenticated;
+grant execute on function public.get_squad_settings(uuid, date) to authenticated;
+grant execute on function public.update_squad_settings(uuid, int, int) to authenticated;
 
 -- ============================================================================
 -- 4. Row Level Security (docs/02 §6)
@@ -398,7 +507,7 @@ create policy profiles_update on profiles
   using (id = auth.uid())
   with check (id = auth.uid());
 
--- --- squads: read if you're a member; only the creator can update --------
+-- --- squads: read if you're a member; edits use the creator-only RPC ----
 -- No INSERT policy: squads are created only through create_squad() (section 3),
 -- which runs with elevated rights and so doesn't need one. A client-side INSERT
 -- (even with created_by = auth.uid()) is intentionally left with no policy to
@@ -412,10 +521,6 @@ create policy squads_select on squads
 drop policy if exists squads_insert on squads;
 
 drop policy if exists squads_update on squads;
-create policy squads_update on squads
-  for update
-  using (created_by = auth.uid())
-  with check (created_by = auth.uid());
 
 -- --- user_missions: read yourself + squadmates; write only your own ------
 drop policy if exists user_missions_select on user_missions;
@@ -594,8 +699,16 @@ begin
   ) then
     alter publication supabase_realtime add table public.profiles;
   end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'squads'
+  ) then
+    alter publication supabase_realtime add table public.squads;
+  end if;
 end $$;
 
+-- ============================================================================
 -- 6. Atomic weekly squad raid rewards (docs/05 §7)
 -- Step 10 incremental migration. Run this file in the Supabase SQL editor as postgres.
 begin;
@@ -687,6 +800,7 @@ begin
 
   select weekly_raid_target into target from public.squads
   where id = raid_squad_id for no key update;
+  target := public.squad_goal_for_week(raid_squad_id, raid_monday, target);
 
   if exists (
     select 1 from public.weekly_raid_payouts where squad_id = raid_squad_id and week_start = raid_monday

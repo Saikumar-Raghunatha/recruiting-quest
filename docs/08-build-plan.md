@@ -49,7 +49,7 @@ The agent writes `supabase/schema.sql` (all tables from topic 2, RLS, `join_squa
 Build the Onboarding form (topic 3, #4), saving the profile, creating base missions, and the Squad setup screen (create with invite code + copy; join by code with errors).
 
 ✅ Accept (**two phones**):
-- Phone A: onboarding → create squad → a 6-character code shows → tap Copy works.
+- Phone A: onboarding → enter a weekly goal and max size as part of creating a squad → a 6-character code shows → tap Copy works. Invalid goals and capacities show an error.
 - Phone B: new account → onboarding → join with that code → lands on Journey.
 - A wrong code shows "Code not found". Supabase shows both profiles with the same `squad_id`.
 
@@ -110,6 +110,8 @@ Build the squad card with the invite code, the weekly raid progress bar, the mem
 ✅ Accept (**two phones**):
 - Log an application on Phone B → Phone A's raid bar goes up without refreshing.
 - The Stats numbers match what you logged (check response rate by hand once).
+- On Phone A, edit squad settings. Confirm the new capacity syncs to Phone B while the current raid goal stays in place and the upcoming goal shows its Monday date. Phone B has no edit button.
+- With both phones in one squad, try a capacity below the roster and invalid numeric inputs. Verify the form rejects them. Edit to the exact roster size and confirm the roster remains intact.
 
 ### Step 11 – Sample history + reset (~40 min)
 Build `game/sampleData.ts` (variants A/B, relative dates, XP replay), `recomputeProfile()`, and the Load sample history and Reset buttons in Settings.

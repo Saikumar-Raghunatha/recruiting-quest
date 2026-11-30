@@ -5,12 +5,13 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
+import { raidCalendarDay } from '@/game/raid';
 import { buildSquadStats } from '@/game/stats';
 import { supabase } from '@/lib/supabase';
 import { listForSquad, respond as respondRepo, type ConfirmationRequest } from '@/repo/approvalsRepo';
 import { listActivityFeed, type ActivityFeedItem } from '@/repo/feedRepo';
 import { listSquadMembers, type Profile } from '@/repo/profilesRepo';
-import { getSquad, listSquadWeekApplications, type Squad } from '@/repo/squadsRepo';
+import { getSquad, listSquadWeekApplications, updateSquadSettings, type Squad } from '@/repo/squadsRepo';
 import { toLocalDateString } from '@/utils/dates';
 import { logSupabaseError } from '@/utils/devLog';
 import { userFacingMessage } from '@/utils/userFacingError';
@@ -31,6 +32,7 @@ type SquadContextValue = {
   isLoading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  saveSettings: (maxSize: number, weeklyGoal: number | null) => Promise<void>;
   /** Records the reviewer's decision, then refreshes immediately (docs/08 Step 7). */
   respondToRequest: (
     requestId: string,
@@ -50,14 +52,15 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const squadId = profile?.id === userId ? profile.squadId : null;
   const loadVersion = useRef(0);
   const [squad, setSquad] = useState<Squad | null>(null);
+  const [raidDay, setRaidDay] = useState(raidCalendarDay);
   const [members, setMembers] = useState<Profile[]>([]);
   const [applications, setApplications] = useState<{
     squadId: string;
     dates: Awaited<ReturnType<typeof listSquadWeekApplications>>;
   } | null>(null);
   const stats = useMemo(() => squad?.id === squadId
-    ? buildSquadStats(members, applications?.squadId === squadId ? applications.dates : null, squad.weeklyRaidTarget)
-    : null, [squad, squadId, members, applications]);
+    ? buildSquadStats(members, applications?.squadId === squadId ? applications.dates : null, squad.weeklyRaidTarget, new Date(), raidDay)
+    : null, [squad, squadId, members, applications, raidDay]);
   const [raidError, setRaidError] = useState<string | null>(null);
   const [feed, setFeed] = useState<ActivityFeedItem[]>([]);
   const [requests, setRequests] = useState<ConfirmationRequest[]>([]);
@@ -92,18 +95,19 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     if (!squadId) return;
     const version = ++loadVersion.current;
-    const today = new Date();
+    const today = raidCalendarDay();
 
     // Publish the roster as soon as it loads, even if reviews or weekly applications fail.
     const loadRoster = async () => {
-      const [details, roster] = await Promise.all([getSquad(squadId), listSquadMembers(squadId)]);
+      const [details, roster] = await Promise.all([getSquad(squadId, today), listSquadMembers(squadId)]);
       if (version !== loadVersion.current) return;
       if (!details) throw new Error('Could not load your squad. Pull down to try again.');
       setSquad(details);
+      setRaidDay(today);
       setMembers(roster);
 
       try {
-        const dates = await listSquadWeekApplications(roster.map(({ id }) => id), today);
+        const dates = await listSquadWeekApplications(squadId, today);
         if (version === loadVersion.current) setApplications({ squadId, dates });
       } catch (err) {
         if (version === loadVersion.current) setApplications(null);
@@ -161,6 +165,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       .channel(`squad-${squadId}`)
       .on(
         'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'squads', filter: `id=eq.${squadId}` },
+        () => void loadAll(),
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'confirmation_requests', filter: `squad_id=eq.${squadId}` },
         () => void loadAll(),
       )
@@ -183,15 +192,17 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     };
   }, [squadId, loadAll]);
 
-  const memberIds = squad?.id === squadId ? members.map(({ id }) => id).sort().join(',') : '';
+  // Realtime limits in() filters to 100 values. Larger squads rely on application RLS.
+  const applicationFilter = squad?.id === squadId && members.length > 0 && members.length <= 100
+    ? `user_id=in.(${members.map(({ id }) => id).sort().join(',')})`
+    : undefined;
   useEffect(() => {
-    if (!squadId || !memberIds) return undefined;
+    if (!squadId) return undefined;
 
-    const filter = `user_id=in.(${memberIds})`;
     const channel = supabase
-      .channel(`raid-applications-${squadId}-${memberIds}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'applications', filter }, () => void loadAll())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'applications', filter }, () => void loadAll())
+      .channel(`raid-applications-${squadId}-${applicationFilter ?? 'visible'}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'applications', filter: applicationFilter }, () => void loadAll())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'applications', filter: applicationFilter }, () => void loadAll())
       // Delete events may carry only the primary key. Re-read only RLS-visible applications.
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'applications' }, () => void loadAll())
       .subscribe((status) => {
@@ -201,7 +212,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     return () => {
       removeChannel(channel);
     };
-  }, [squadId, memberIds, loadAll]);
+  }, [squadId, applicationFilter, loadAll]);
 
   const checkRaid = useEffectEvent((id: string) => processEvent([], id));
   useEffect(() => {
@@ -221,16 +232,20 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   // Catch events missed while backgrounded, and refresh days left across local midnight.
   useEffect(() => {
     if (!squadId) return undefined;
-    let day = toLocalDateString(new Date());
+    const calendarDays = () => {
+      const now = new Date();
+      return `${toLocalDateString(now)}/${toLocalDateString(raidCalendarDay(now))}`;
+    };
+    let day = calendarDays();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        day = toLocalDateString(new Date());
+        day = calendarDays();
         void loadAll();
         void refreshProfile();
       }
     });
     const timer = setInterval(() => {
-      const today = toLocalDateString(new Date());
+      const today = calendarDays();
       if (today !== day) {
         day = today;
         void loadAll();
@@ -257,6 +272,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     [squadId, loadAll],
   );
 
+  const saveSettings = useCallback(async (maxSize: number, weeklyGoal: number | null) => {
+    if (!squadId) throw new Error('You need to be in a squad to do this.');
+    await updateSquadSettings(squadId, maxSize, weeklyGoal);
+    await loadAll();
+  }, [squadId, loadAll]);
+
   const value = useMemo<SquadContextValue>(
     () => ({
       squad: squad?.id === squadId ? squad : null,
@@ -266,9 +287,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       requests: squad?.id === squadId ? requests : [],
       isLoading: isLoading || profileLoading,
       error: error ?? raidError ?? (squadId ? null : profileError),
-      refresh, respondToRequest,
+      refresh, respondToRequest, saveSettings,
     }),
-    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest],
+    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest, saveSettings],
   );
 
   return <SquadContext.Provider value={value}>{children}</SquadContext.Provider>;

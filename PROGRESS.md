@@ -7,7 +7,7 @@
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase.
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. Apply [the squad settings migration](supabase/migrations/20261129_squad_settings.sql) before running the new squad settings flow against hosted Supabase.
 
 ## Environment
 | Item | Value |
@@ -40,6 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 12, squad settings] Hosted migration and authenticated two-phone checks are pending. The simulator reached Journey, and the hosted API confirmed the new settings RPC is missing until the migration is applied.
 - [Step 12, application tailoring] The hosted migration and the phone check for saving notes and earning the mission reward are pending.
 - [Step 12] The user confirmed the header fix on iPhone. Xcode 27.2 and its iOS 27.2 runtime are installed. One core run passed in two simulators. Full small-iPhone checks and two consecutive runs on physical phones are pending.
 - [Step 11] Authenticated sample load and reset passed in the simulators using the live Supabase project. The physical-phone checks remain pending.
@@ -130,6 +131,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Creator-managed squad settings (2026-11-29)
+**What changed:** Squad setup requires a positive whole-number weekly application goal and a capacity of at least 2. Only the creator can edit either setting. Capacity changes immediately and the database checks the live member count under the same lock as joins. The active goal and past goals stay in place when an edit schedules a new target for the next shared Austin week. Members see upcoming changes through Realtime.
+**Packages installed:** None.
+**Schema changes:** Run the entire [squad settings migration](supabase/migrations/20261129_squad_settings.sql) in the Supabase SQL Editor after the weekly raid migration. New projects can use `supabase/schema.sql`. Existing squads keep their stored settings.
+**Checks:** `npx tsc --noEmit` passed. All 129 Jest tests passed, including the Austin cutoff checks from a Tokyo process timezone. Expo Doctor passed 20/20. Fresh and upgraded local PostgreSQL schemas passed the settings and raid SQL tests. The app opened to Journey on the iOS simulator.
+**Phone checks:** On A, create a squad with goal 5 and capacity 2 and copy its invite code. On B, try a wrong code, then join with the correct code and confirm Journey opens. Confirm the two profiles share a squad. On A, try a blank or fractional goal and a capacity of 1, then save capacity 6 and goal 12. On B, verify 2/6 members, no edit button, and the same current goal with a dated upcoming goal. Log an application on B, verify it increments A’s raid progress live, and compare the Stats response rate against the logs. At the Austin Monday rollover, verify 12 is the active target.
+**Next step:** Apply the hosted migration and run the phone checks.
 
 ### Step 12 follow-up – Tips for the selected recruiting role (2026-11-29)
 

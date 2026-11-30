@@ -97,10 +97,11 @@ export function buildSquadStats(
   applications: readonly { userId: string; appliedOn: string }[] | null,
   target: number,
   today: Date = new Date(),
+  raidToday = today,
 ) {
   const weeklyCounts = new Map<string, number>();
   for (const { userId, appliedOn } of applications ?? []) {
-    if (isThisWeek(appliedOn, today)) {
+    if (isThisWeek(appliedOn, raidToday)) {
       weeklyCounts.set(userId, (weeklyCounts.get(userId) ?? 0) + 1);
     }
   }
@@ -113,13 +114,13 @@ export function buildSquadStats(
     (count, member) => count + (member.isBot ? 0 : weeklyCounts.get(member.id) ?? 0),
     0,
   );
-  const monday = mondayOf(today);
+  const monday = mondayOf(raidToday);
   const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
   return {
     membersCount: members.length,
     memberStats,
     raid: applications === null ? null : raidProgress(current, target),
     progressPercent: target > 0 ? Math.min(100, (current / target) * 100) : 0,
-    daysLeft: daysUntil(toLocalDateString(nextMonday), today),
+    daysLeft: daysUntil(toLocalDateString(nextMonday), raidToday),
   };
 }

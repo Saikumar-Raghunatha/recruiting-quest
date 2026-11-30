@@ -11,7 +11,7 @@ Recruiting Quest helps graduate students build momentum in their job search. Com
    cp .env.example .env
    ```
 
-2. In a new Supabase project, run [supabase/schema.sql](supabase/schema.sql) in the SQL Editor. Turn off **Confirm email** in the Email provider settings so demo sign-up can open the app immediately. For an existing project, apply any pending migrations in order. Run [weekly raid](supabase/migrations/20261127_weekly_raid.sql), then [sample history](supabase/migrations/20261128_sample_history.sql), then [application tailoring](supabase/migrations/20261129_application_tailoring.sql).
+2. In a new Supabase project, run [supabase/schema.sql](supabase/schema.sql) in the SQL Editor. Turn off **Confirm email** in the Email provider settings so demo sign-up can open the app immediately. For an existing project, apply any pending migrations in order. Run [weekly raid](supabase/migrations/20261127_weekly_raid.sql), then [sample history](supabase/migrations/20261128_sample_history.sql), then [application tailoring](supabase/migrations/20261129_application_tailoring.sql) and [squad settings](supabase/migrations/20261129_squad_settings.sql).
 3. Fill in `.env` using the keys below. Keep the file local.
 
 | Key | Value |

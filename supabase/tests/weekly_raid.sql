@@ -26,8 +26,8 @@ declare
 begin
   insert into public.profiles (id, is_bot)
   values (caller, false), (offline_member, false), (legacy_member, false), (outsider, false), (bot, true);
-  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target)
-  values (squad, 'Raid test', upper(left(replace(squad::text, '-', ''), 6)), caller, 2);
+  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target, max_size)
+  values (squad, 'Raid test', upper(left(replace(squad::text, '-', ''), 6)), caller, 2, 4);
   update public.profiles set squad_id = squad where id in (caller, offline_member, legacy_member, bot);
 
   -- Last week's claim and logs must neither block nor qualify this week's raid.
@@ -82,6 +82,7 @@ begin
   if public.claim_weekly_raid(squad) is distinct from 0 then
     raise exception 'incomplete raid paid out';
   end if;
+  perform public.update_squad_settings(squad, 4, 50);
   insert into public.applications (user_id, company, role, applied_on)
   values (caller, 'Test', 'Test', week_start);
 
@@ -145,8 +146,8 @@ begin
   end if;
 
   -- Switching squads through the existing join RPC can still earn that squad’s own award.
-  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target)
-  values (second_squad, 'Second raid test', second_code, outsider, 2);
+  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target, max_size)
+  values (second_squad, 'Second raid test', second_code, outsider, 2, 2);
   update public.profiles set squad_id = second_squad where id = outsider;
   set local role authenticated;
   perform public.join_squad(second_code);

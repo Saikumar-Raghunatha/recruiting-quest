@@ -13,6 +13,7 @@ import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { createSquad, joinSquad, type Squad } from '@/repo/squadsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 const INVITE_CODE_LENGTH = 6;
@@ -26,6 +27,8 @@ export default function SquadSetupScreen() {
   const [copyError, setCopyError] = useState(false);
 
   const [squadName, setSquadName] = useState('');
+  const [weeklyGoalInput, setWeeklyGoalInput] = useState('');
+  const [maxSizeInput, setMaxSizeInput] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -48,7 +51,8 @@ export default function SquadSetupScreen() {
 
     setIsCreating(true);
     try {
-      const squad = await createSquad(trimmedName);
+      const { weeklyGoal, maxSize } = parseSquadSettings(weeklyGoalInput, maxSizeInput);
+      const squad = await createSquad(trimmedName, weeklyGoal, maxSize);
       setCreatedSquad(squad);
     } catch (err) {
       setCreateError(userFacingMessage(err, 'Something went wrong. Please try again.'));
@@ -134,8 +138,22 @@ export default function SquadSetupScreen() {
             value={squadName}
             onChangeText={setSquadName}
             placeholder="e.g. Longhorn Analysts"
-            error={createError}
           />
+          <TextField
+            accessibilityLabel="Weekly goal (applications)"
+            label="Weekly goal (applications)"
+            value={weeklyGoalInput}
+            onChangeText={setWeeklyGoalInput}
+            keyboardType="number-pad"
+          />
+          <TextField
+            accessibilityLabel="Max squad size"
+            label="Max squad size"
+            value={maxSizeInput}
+            onChangeText={setMaxSizeInput}
+            keyboardType="number-pad"
+          />
+          {createError ? <Text accessibilityRole="alert" style={styles.error}>{createError}</Text> : null}
           <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabled={isJoining} />
         </Card>
 

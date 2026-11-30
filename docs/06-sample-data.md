@@ -114,7 +114,7 @@ The exact XP comes from the replay. The numbers above are just a sanity check, s
 
 - Sample history adds 3 backdated feed items for the user, e.g. "Sai completed Log 10 applications · 9d ago", "Sai earned 🔟 10 Apps Club", "Sai reached Lv 4".
 - Raid this week after both phones load: A has 3 + B has 2 = **5 / 40**. That leaves room to show progress live: each new application on either phone moves the bar on **both** phones.
-- Optional demo trick: to show a raid completing, lower `weekly_raid_target` in the Supabase table editor to, say, 7 before the demo, then log 2 applications live.
+- Optional demo trick: to show a raid completing, create the demo squad with a weekly goal of 7 applications. A goal edit on an existing squad takes effect the following Monday.
 
 ---
 

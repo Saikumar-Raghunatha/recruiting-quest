@@ -166,8 +166,8 @@ Any squad member other than the requester and the reviewer can tap **Challenge �
 
 ## 7. Squad raid
 
-- **Target:** `squads.weekly_raid_target`, which defaults to 40 applications.
-- **Progress:** the squad’s human members’ applications dated Monday through Sunday. The app uses the phone’s local week for the display. The server uses Austin time for the shared payout cutoff.
+- **Target:** the creator sets the initial applications-per-week goal. Edits take effect the following Monday at the shared Austin cutoff. Each past week keeps its effective goal.
+- **Progress:** the squad’s human members’ applications dated Monday through Sunday. The raid display and payout use the same shared Austin week.
 - `processEvent` calls `claim_weekly_raid` after individual events or when the live squad progress reaches its target. The function verifies membership and counts eligible applications on the server.
 - The first eligible claim in a week awards **+100 XP** to every member, including members who are offline, updates their totals and levels, and writes one “🏁 Raid complete!” feed item. Awards use the reason `RAID_<year>-W<week>`. The database commits all effects together, with one claim per squad and Monday date.
 - Progress resets on Monday. The function can be retried after a failure or a lost response.

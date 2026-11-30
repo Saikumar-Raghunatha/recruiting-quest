@@ -42,7 +42,7 @@ Ordered by how likely each risk is to hurt the demo. "Owner" = who acts: **You**
 - [ ] Hotspot ready on a phone.
 - [ ] `npx expo start -c --tunnel` running; both phones loaded the app.
 - [ ] Both phones: brightness up, Do Not Disturb on, auto-lock set to "Never".
-- [ ] Optional: lower `weekly_raid_target` in Supabase if you want to show a raid completing live (docs/06 §7).
+- [ ] Optional: set a low goal when creating the demo squad if you want to show a raid completing live (docs/06 §7).
 
 **If something breaks live**
 1. Approval banner didn't appear → switch apps and come back, or pull to refresh on the Squad tab.

@@ -129,14 +129,22 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
  * any squad member read every squadmate's profile.
  */
 export async function listSquadMembers(squadId: string): Promise<Profile[]> {
-  const { data, error } = await supabase.from('profiles').select('*').eq('squad_id', squadId);
+  const members: Profile[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('profiles').select('*')
+      .eq('squad_id', squadId)
+      .order('id')
+      .range(offset, offset + pageSize - 1);
 
-  if (error) {
-    logSupabaseError('profilesRepo.listSquadMembers', error);
-    throw new UserFacingError('Could not load your squad. Check your connection and try again.');
+    if (error) {
+      logSupabaseError('profilesRepo.listSquadMembers', error);
+      throw new UserFacingError('Could not load your squad. Check your connection and try again.');
+    }
+
+    for (const row of data as ProfileRow[]) members.push(toProfile(row));
+    if (data.length < pageSize) return members;
   }
-
-  return (data as ProfileRow[]).map(toProfile);
 }
 
 /**

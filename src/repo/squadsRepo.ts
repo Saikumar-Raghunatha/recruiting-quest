@@ -1,6 +1,7 @@
 // Every Supabase call for the `squads` table (plus the activity feed posts that go with
 // creating/joining one) lives here (docs/07 §3).
 
+import { raidCalendarDay } from '@/game/raid';
 import { postActivityFeedItem } from '@/repo/xpRepo';
 import { getMyProfile } from '@/repo/profilesRepo';
 import { supabase } from '@/lib/supabase';
@@ -15,6 +16,7 @@ export type Squad = {
   inviteCode: string;
   maxSize: number;
   weeklyRaidTarget: number;
+  nextWeeklyGoal: { weekStart: string; target: number } | null;
   createdBy: string;
   createdAt: string;
 };
@@ -26,6 +28,7 @@ type SquadRow = {
   invite_code: string;
   max_size: number;
   weekly_raid_target: number;
+  next_weekly_goal?: { week_start: string; target: number } | null;
   created_by: string;
   created_at: string;
 };
@@ -37,6 +40,10 @@ function toSquad(row: SquadRow): Squad {
     inviteCode: row.invite_code,
     maxSize: row.max_size,
     weeklyRaidTarget: row.weekly_raid_target,
+    nextWeeklyGoal: row.next_weekly_goal ? {
+      weekStart: row.next_weekly_goal.week_start,
+      target: row.next_weekly_goal.target,
+    } : null,
     createdBy: row.created_by,
     createdAt: row.created_at,
   };
@@ -62,8 +69,10 @@ async function postJoinedSquadActivity(squadId: string, actorId: string): Promis
  * caller's squad_id, and posts the "started the squad" feed item — with elevated rights,
  * so RLS never blocks it. docs/03 #5: "Create a squad".
  */
-export async function createSquad(name: string): Promise<Squad> {
-  const { data, error } = await supabase.rpc('create_squad', { squad_name: name });
+export async function createSquad(name: string, weeklyGoal: number, maxSize: number): Promise<Squad> {
+  const { data, error } = await supabase.rpc('create_squad', {
+    squad_name: name, weekly_goal: weeklyGoal, squad_max_size: maxSize,
+  });
 
   if (error) {
     if (error.message === 'ALREADY_IN_SQUAD') {
@@ -103,8 +112,10 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
 }
 
 /** The signed-in user's own squad row (docs/02 §4.1) — null only if they're not in one yet. */
-export async function getSquad(squadId: string): Promise<Squad | null> {
-  const { data, error } = await supabase.from('squads').select('*').eq('id', squadId).maybeSingle();
+export async function getSquad(squadId: string, raidToday = raidCalendarDay()): Promise<Squad | null> {
+  const { data, error } = await supabase.rpc('get_squad_settings', {
+    squad_id: squadId, week_start: toLocalDateString(mondayOf(raidToday)),
+  });
 
   if (error) {
     logSupabaseError('squadsRepo.getSquad', error);
@@ -114,10 +125,27 @@ export async function getSquad(squadId: string): Promise<Squad | null> {
   return data ? toSquad(data as SquadRow) : null;
 }
 
-/** The squad's current-week application dates, visible through the existing RLS policy. */
-export async function listSquadWeekApplications(memberIds: string[], today: Date) {
-  if (memberIds.length === 0) return [];
+/** Saves capacity immediately and optionally schedules a new goal. */
+export async function updateSquadSettings(squadId: string, maxSize: number, weeklyGoal: number | null) {
+  const { error } = await supabase.rpc('update_squad_settings', {
+    squad_id: squadId, squad_max_size: maxSize, weekly_goal: weeklyGoal,
+  });
 
+  if (error) {
+    if (error.message === 'SQUAD_CREATOR_REQUIRED') {
+      throw new UserFacingError('Only the squad creator can edit settings.');
+    }
+    if (error.message.startsWith('MAX_SIZE_BELOW_MEMBERS:')) {
+      const count = error.message.split(':')[1];
+      throw new UserFacingError(`Max squad size cannot be below the current member count (${count}).`);
+    }
+    logSupabaseError('squadsRepo.updateSquadSettings', error);
+    throw new UserFacingError('Could not save squad settings. Check your connection and try again.');
+  }
+}
+
+/** The squad's current-week application dates, visible through the existing RLS policy. */
+export async function listSquadWeekApplications(squadId: string, today: Date) {
   const monday = mondayOf(today);
   const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
   const applications: { userId: string; appliedOn: string }[] = [];
@@ -125,8 +153,8 @@ export async function listSquadWeekApplications(memberIds: string[], today: Date
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from('applications')
-      .select('user_id, applied_on')
-      .in('user_id', memberIds)
+      .select('user_id, applied_on, profiles!inner(squad_id)')
+      .eq('profiles.squad_id', squadId)
       .gte('applied_on', toLocalDateString(monday))
       .lt('applied_on', toLocalDateString(nextMonday))
       .order('id')
