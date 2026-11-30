@@ -11,7 +11,7 @@ import { useDashboardStats } from '@/context/useDashboardStats';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
 
 export default function StatsScreen() {
-  const { stats, isLoading, error } = useDashboardStats();
+  const { stats, weekMissions, weekLogs, weekError, isLoading, error } = useDashboardStats();
   const isEmpty = stats && stats.totalApplications === 0 && stats.interviews === 0
     && stats.coffeeChats === 0 && stats.missionsCompleted === 0 && stats.totalXp === 0;
 
@@ -24,6 +24,21 @@ export default function StatsScreen() {
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
         {!stats && !isLoading && !error ? <Text style={styles.comparison}>Your profile is still getting ready.</Text> : null}
         {isEmpty && !error ? <FirstApplicationCard /> : null}
+        {stats ? (
+          <Card>
+            <Text accessibilityRole="header" style={styles.heading}>My week</Text>
+            {weekLogs ? <Text style={styles.comparison}>
+              {stats.applicationsThisWeek} applications · {weekLogs.coffeeChats} coffee chats · {weekLogs.interviews} interviews
+            </Text> : null}
+            {weekError ? <Text accessibilityRole="alert" style={styles.error}>{weekError}</Text> : null}
+            {weekMissions ? <Text style={styles.comparison}>{weekMissions.length} missions completed</Text> : null}
+            {weekMissions?.map((mission) => (
+              <Text key={mission.mission_id} style={styles.comparison}>
+                {mission.title}{mission.squads.length > 0 ? ` · ${mission.squads.map(({ name }) => name).join(', ')}` : ''}
+              </Text>
+            ))}
+          </Card>
+        ) : null}
         {stats && !isEmpty ? (
           <>
             <View style={styles.row}>

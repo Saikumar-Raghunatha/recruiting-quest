@@ -24,7 +24,7 @@ export default function ReviewRequestScreen() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
   const { profile, aiEnabled, getMissionById, processEvent } = useGame();
-  const { members, requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
+  const { members, myRequests: requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
   const [isLoadingMission, setIsLoadingMission] = useState(true);

@@ -2,8 +2,6 @@
 // creating/joining one) lives here (docs/07 §3).
 
 import { raidCalendarDay } from '@/game/raid';
-import { postActivityFeedItem } from '@/repo/xpRepo';
-import { getMyProfile } from '@/repo/profilesRepo';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { mondayOf, toLocalDateString } from '@/utils/dates';
@@ -18,6 +16,9 @@ export type Squad = {
   weeklyRaidTarget: number;
   nextWeeklyGoal: { weekStart: string; target: number } | null;
   createdBy: string;
+  ownerId: string | null;
+  archivedAt: string | null;
+  archiveSummary: { goal: number; members: { id: string; name: string | null; applications: number }[] } | null;
   createdAt: string;
 };
 
@@ -30,6 +31,9 @@ type SquadRow = {
   weekly_raid_target: number;
   next_weekly_goal?: { week_start: string; target: number } | null;
   created_by: string;
+  owner_id: string | null;
+  archived_at: string | null;
+  archive_summary: Squad['archiveSummary'];
   created_at: string;
 };
 
@@ -45,19 +49,11 @@ function toSquad(row: SquadRow): Squad {
       target: row.next_weekly_goal.target,
     } : null,
     createdBy: row.created_by,
+    ownerId: row.owner_id,
+    archivedAt: row.archived_at,
+    archiveSummary: row.archive_summary,
     createdAt: row.created_at,
   };
-}
-
-/**
- * Posts "<name> joined the squad 🎉" to the feed after joinSquad(). Best-effort: a
- * failure here shouldn't undo an already-successful join, so it's logged, not thrown.
- * (createSquad's own feed post is done inside the create_squad() RPC itself, below.)
- */
-async function postJoinedSquadActivity(squadId: string, actorId: string): Promise<void> {
-  const profile = await getMyProfile(actorId).catch(() => null);
-  const name = profile?.displayName?.trim() || 'A new squadmate';
-  await postActivityFeedItem(squadId, actorId, 'joined_squad', `${name} joined the squad 🎉`);
 }
 
 /**
@@ -91,7 +87,7 @@ export async function createSquad(name: string, weeklyGoal: number, maxSize: num
  * on the database side instead). Throws "Code not found." / "Squad is full." for
  * the two named errors the RPC raises, or a generic message for anything else.
  */
-export async function joinSquad(code: string, userId: string): Promise<Squad> {
+export async function joinSquad(code: string): Promise<Squad> {
   const { data, error } = await supabase.rpc('join_squad', { code });
 
   if (error) {
@@ -105,9 +101,7 @@ export async function joinSquad(code: string, userId: string): Promise<Squad> {
     throw new UserFacingError('Could not join that squad. Check your connection and try again.');
   }
 
-  const squad = toSquad(data as SquadRow);
-  await postJoinedSquadActivity(squad.id, userId);
-  return squad;
+  return toSquad(data as SquadRow);
 }
 
 /** The signed-in user's own squad row (docs/02 §4.1) — null only if they're not in one yet. */
@@ -132,7 +126,7 @@ export async function updateSquadSettings(squadId: string, maxSize: number | nul
 
   if (error) {
     if (error.message === 'SQUAD_CREATOR_REQUIRED') {
-      throw new UserFacingError('Only the squad creator can edit settings.');
+      throw new UserFacingError('Only the squad owner can edit settings.');
     }
     if (error.message.startsWith('MAX_SIZE_BELOW_MEMBERS:')) {
       const count = error.message.split(':')[1];
@@ -152,8 +146,8 @@ export async function listSquadWeekApplications(squadId: string, today: Date) {
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from('applications')
-      .select('user_id, applied_on, profiles!inner(squad_id)')
-      .eq('profiles.squad_id', squadId)
+      .select('user_id, applied_on, profiles!inner(squad_members!inner(squad_id))')
+      .eq('profiles.squad_members.squad_id', squadId)
       .gte('applied_on', toLocalDateString(monday))
       .lt('applied_on', toLocalDateString(nextMonday))
       .order('id')
@@ -176,4 +170,90 @@ export async function claimWeeklyRaid(squadId: string): Promise<number> {
     throw new UserFacingError('Could not check the raid reward. Pull down to try again.');
   }
   return data;
+}
+
+export type SquadSummary = { id: string; name: string; archivedAt: string | null };
+
+export async function listMySquads(userId: string): Promise<SquadSummary[]> {
+  const { data, error } = await supabase.from('squad_members')
+    .select('squad:squads!inner(id,name,archived_at)')
+    .eq('user_id', userId)
+    .order('joined_at');
+  if (error) {
+    logSupabaseError('squadsRepo.listMySquads', error);
+    throw new UserFacingError('Could not load your squads. Pull down to try again.');
+  }
+  return (data as unknown as { squad: Pick<SquadRow, 'id' | 'name' | 'archived_at'> }[])
+    .map(({ squad }) => ({ id: squad.id, name: squad.name, archivedAt: squad.archived_at }));
+}
+
+export type SquadMission = { templateKey: string; credited: boolean; completions: number };
+
+export async function listSquadMissions(squadId: string): Promise<SquadMission[]> {
+  const { data, error } = await supabase.rpc('squad_mission_progress', { target_squad: squadId });
+  if (error) {
+    logSupabaseError('squadsRepo.listSquadMissions', error);
+    throw new UserFacingError('Could not load squad missions. Pull down to try again.');
+  }
+  return (data as { template_key: string; credited: boolean; completions: number }[])
+    .map(({ template_key, credited, completions }) => ({ templateKey: template_key, credited, completions }));
+}
+
+const squadErrors: Partial<Record<string, string>> = {
+  TRANSFER_REQUIRED: 'Transfer ownership before leaving this squad.',
+  ARCHIVE_REQUIRED: 'Archive this squad to leave it as the sole member.',
+  SQUAD_OWNER_REQUIRED: 'Only the squad owner can do that.',
+  OWNER_MUST_BE_MEMBER: 'Choose a current squad member as the new owner.',
+  SQUAD_MEMBERSHIP_REQUIRED: 'You are no longer an active member of this squad.',
+  MISSION_NOT_ASSIGNED: 'This mission is no longer assigned to your squad.',
+};
+
+async function squadAction(rpc: string, args: Record<string, string | boolean>) {
+  const { data, error } = await supabase.rpc(rpc, args);
+  if (error) {
+    logSupabaseError(`squadsRepo.${rpc}`, error);
+    throw new UserFacingError(squadErrors[error.message] ?? 'Could not update your squad. Try again.');
+  }
+  return data;
+}
+
+export async function selectActiveSquad(squadId: string) {
+  await squadAction('select_active_squad', { target_squad: squadId });
+}
+
+export async function leaveSquad(squadId: string) {
+  await squadAction('leave_squad', { target_squad: squadId });
+}
+
+export async function archiveSquad(squadId: string) {
+  await squadAction('archive_squad', { target_squad: squadId });
+}
+
+export async function removeSquadMember(squadId: string, member: string) {
+  await squadAction('remove_squad_member', { target_squad: squadId, member });
+}
+
+export async function transferSquadOwnership(squadId: string, newOwner: string) {
+  await squadAction('transfer_squad_ownership', { target_squad: squadId, new_owner: newOwner });
+}
+
+export async function setSquadMission(squadId: string, missionKey: string, assigned: boolean) {
+  await squadAction('set_squad_mission', { target_squad: squadId, mission_key: missionKey, assigned });
+}
+
+export async function openSquadMission(squadId: string, missionKey: string): Promise<string> {
+  return squadAction('open_squad_mission', { target_squad: squadId, mission_key: missionKey });
+}
+
+export type WeekMission = { mission_id: string; title: string; completed_at: string; squads: { id: string; name: string }[] };
+
+export async function listMyWeekMissions(start: Date, end: Date): Promise<WeekMission[]> {
+  const { data, error } = await supabase.rpc('my_week_missions', {
+    week_from: start.toISOString(), week_until: end.toISOString(),
+  });
+  if (error) {
+    logSupabaseError('squadsRepo.listMyWeekMissions', error);
+    throw new UserFacingError('Could not load this week’s missions. Try again.');
+  }
+  return data as WeekMission[];
 }

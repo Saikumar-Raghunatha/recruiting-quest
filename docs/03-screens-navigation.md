@@ -112,7 +112,7 @@ flowchart TD
 ### Main tabs
 
 **6. Journey** (home tab)
-- **Header** (also shown on every tab): avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
+- **Header** (also shown on every tab): active squad switcher with create/join and archived squads, avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
 - With 0 XP, the header shows the starting rank and Journey offers a shortcut to log an application and earn the First Application badge. The progress bar and streak counters appear after XP is earned.
 - **"Recommended for you"** section, shown only when the engine has suggestions:
   - Cards with the mission title, a ✨ tag if the wording came from AI, and the reason line (e.g. "Your response rate is 6%, below 10%").
@@ -128,17 +128,19 @@ flowchart TD
 - The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
 **8. Squad**
-- **Squad card:** name, invite code (tap to copy), member count and any enabled size limit. The creator can edit the goal or turn the size limit on or off. A new limit applies immediately and must fit the roster.
+- **Squad card:** name, invite code (tap to copy), member count and any enabled size limit. The current owner can edit the goal or turn the size limit on or off. A new limit applies immediately and must fit the roster.
 - **Weekly raid:** the current week’s goal, progress, and days left. A scheduled change shows its new goal and effective date.
 - At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
-- **Members list:** avatar, name, level, applications this week, 🔥 streak.
+- **Squad missions:** the current owner can assign or remove missions from the existing catalog. Members open the personal mission from this list and see their credit and the squad’s completion count.
+- **Leaderboard:** members ranked by weekly applications in the shared Austin week, with level and daily streak.
+- **Membership:** share an invite link, leave the active squad, or manage members as owner. An owner transfers ownership before leaving with teammates remaining. A sole owner archives the squad and can view it from **Archived squads**.
 - **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.
 - **Activity feed:** live list, newest first, e.g. "Priya approved Sai's résumé feedback ✅ · 2m ago". New items slide in automatically through Realtime.
 
 **9. Stats** (dashboard)
 - Stat tiles (2×3 grid): Applications sent · Response rate % · Interviews · Coffee chats · Missions completed · Total XP.
 - A fresh account sees a shortcut to log an application. Once activity exists, a response rate and weekly comparison appear when there is at least one application. Other totals can appear earlier.
-- "This week" row: applications this week vs last week (↑ or ↓ arrow).
+- **My week:** personal applications, coffee chats, interviews, and mission completions for the phone’s current local week. A completion displays once with its credited squads. The applications comparison still shows this week vs last week.
 - Should item: a simple XP-over-time line chart (last 4 weeks).
 - These are also the "metrics we can show" for the course deliverable.
 

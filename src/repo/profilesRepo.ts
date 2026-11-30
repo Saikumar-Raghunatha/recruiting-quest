@@ -132,9 +132,9 @@ export async function listSquadMembers(squadId: string): Promise<Profile[]> {
   const members: Profile[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase.from('profiles').select('*')
+    const { data, error } = await supabase.from('squad_members').select('profile:profiles!inner(*)')
       .eq('squad_id', squadId)
-      .order('id')
+      .order('user_id')
       .range(offset, offset + pageSize - 1);
 
     if (error) {
@@ -142,7 +142,7 @@ export async function listSquadMembers(squadId: string): Promise<Profile[]> {
       throw new UserFacingError('Could not load your squad. Check your connection and try again.');
     }
 
-    for (const row of data as ProfileRow[]) members.push(toProfile(row));
+    for (const { profile } of data as unknown as { profile: ProfileRow }[]) members.push(toProfile(profile));
     if (data.length < pageSize) return members;
   }
 }

@@ -173,6 +173,10 @@ Any squad member other than the requester and the reviewer can tap **Challenge â
 - Progress resets on Monday. The function can be retried after a failure or a lost response.
 ---
 
+### Shared mission XP
+
+A verified personal mission instance pays its catalog XP once, even when several squads receive credit. The completion transaction snapshots active memberships with a matching assignment and writes one squad credit per match. An approved mission completes when the reviewer approves. Squad credit never supplies a second personal award. The server writes mission XP in the same transaction. **My week** counts the personal completion once and shows each credited squad. Raid rewards still apply to each squadâ€™s own raid.
+
 ## 8. Order of operations (one function: `processEvent`)
 
 Whenever something XP-worthy happens:

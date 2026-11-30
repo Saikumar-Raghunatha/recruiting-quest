@@ -285,26 +285,6 @@ export async function getMissionById(id: string): Promise<UserMission | null> {
 }
 
 /**
- * Flips a mission to `pending_approval` right after its confirmation_request is created
- * (approvalsRepo.createRequest, docs/03 #11).
- */
-export async function markMissionPendingApproval(missionId: string): Promise<UserMission> {
-  const { data, error } = await supabase
-    .from('user_missions')
-    .update({ status: 'pending_approval' satisfies MissionStatus })
-    .eq('id', missionId)
-    .select('*')
-    .single();
-
-  if (error) {
-    logSupabaseError('missionsRepo.markMissionPendingApproval', error);
-    throw new UserFacingError('Could not update this mission. Check your connection and try again.');
-  }
-
-  return toUserMission(data as UserMissionRow);
-}
-
-/**
  * Completes an `approval` mission once the reviewer approves it (docs/03 #11, docs/08
  * Step 7): saves the attachment link + reviewer's comment as evidence, marks the mission
  * completed, and — for a base mission — checks the stage-unlock rule, same as
@@ -316,6 +296,10 @@ export async function completeApprovalMission(
   evidence: { url: string | null; note: string | null },
 ): Promise<UserMission | null> {
   const current = await getMissionById(mission.id);
+  if (current?.status === 'completed') {
+    if (current.source === 'base') await unlockNextStageIfComplete(current.userId, current.stage);
+    return current;
+  }
   if (current?.status !== 'pending_approval') return null;
 
   // Save evidence before completion. Replays use the same evidence ID, so two
@@ -351,27 +335,6 @@ export async function completeApprovalMission(
 
   if (mission.source === 'base') {
     await unlockNextStageIfComplete(mission.userId, mission.stage);
-  }
-
-  return toUserMission(data as UserMissionRow);
-}
-
-/**
- * Reverts an `approval` mission back to `available` after a rejection, so the requester can
- * edit their evidence and ask again (docs/03 #11). No evidence row, no XP, no stage check —
- * nothing was actually completed.
- */
-export async function revertApprovalMission(missionId: string): Promise<UserMission> {
-  const { data, error } = await supabase
-    .from('user_missions')
-    .update({ status: 'available' satisfies MissionStatus })
-    .eq('id', missionId)
-    .select('*')
-    .single();
-
-  if (error) {
-    logSupabaseError('missionsRepo.revertApprovalMission', error);
-    throw new UserFacingError('Could not update this mission. Check your connection and try again.');
   }
 
   return toUserMission(data as UserMissionRow);

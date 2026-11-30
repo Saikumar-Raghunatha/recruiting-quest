@@ -2,7 +2,7 @@
 
 import { pickReviewer, type ReviewHistoryEntry, type ReviewerCandidate } from '@/game/reviewer';
 import { supabase } from '@/lib/supabase';
-import { markMissionPendingApproval, type UserMission } from '@/repo/missionsRepo';
+import { type UserMission } from '@/repo/missionsRepo';
 import { listSquadMembers } from '@/repo/profilesRepo';
 import { postActivityFeedItem, type ActivityFeedType } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
@@ -57,6 +57,22 @@ function toConfirmationRequest(row: ConfirmationRequestRow): ConfirmationRequest
  * Squad tab's pending-reviews list, and what the ApprovalBanner diffs against), and the
  * history `createRequest` needs for the reviewer rotation rule (docs/05 §6.1).
  */
+export async function listMySquadRequests(userId: string): Promise<ConfirmationRequest[]> {
+  const pageSize = 500;
+  const requests: ConfirmationRequest[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('confirmation_requests').select('*')
+      .or(`requester_id.eq.${userId},reviewer_id.eq.${userId}`)
+      .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize - 1);
+    if (error) {
+      logSupabaseError('approvalsRepo.listMySquadRequests', error);
+      throw new UserFacingError('Could not load your review requests. Try again.');
+    }
+    for (const row of data as ConfirmationRequestRow[]) requests.push(toConfirmationRequest(row));
+    if (data.length < pageSize) return requests;
+  }
+}
+
 export async function listForSquad(squadId: string): Promise<ConfirmationRequest[]> {
   const { data, error } = await supabase
     .from('confirmation_requests')
@@ -128,8 +144,6 @@ export async function createRequest(
     logSupabaseError('approvalsRepo.createRequest', error);
     throw new UserFacingError('Could not ask your squad to confirm. Check your connection and try again.');
   }
-
-  await markMissionPendingApproval(mission.id);
 
   const requesterName = members.find((member) => member.id === requesterId)?.displayName?.trim() || 'A squadmate';
   await postActivityFeedItem(

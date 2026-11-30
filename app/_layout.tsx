@@ -4,8 +4,9 @@
 // changes: logged in? -> profile filled in? -> in a squad? It sends the user to the first
 // one that isn't done, so a half-finished sign-up never gets stuck (docs/03 §3).
 
+import { useLinkingURL } from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
-import { DarkTheme, Stack, ThemeProvider, useRouter, useSegments, type Theme } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useGlobalSearchParams, useRouter, useSegments, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,6 +20,7 @@ import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { colors, fontSizes, spacing } from '@/theme';
+import { squadInviteCode } from '@/utils/squadInvite';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 /** React Navigation's dark theme, repainted with our palette so headers match the screens. */
@@ -46,6 +48,18 @@ function LaunchGate({ children }: { children: ReactNode }) {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [lookup, setLookup] = useState<{ key: string; profile: Profile | null; error: string | null } | null>(null);
   const segments = useSegments();
+  const { code } = useGlobalSearchParams<{ code?: string }>();
+  const linkingUrl = useLinkingURL();
+  const [pendingInvite, setPendingInvite] = useState<string | null>(null);
+  const incomingInvite = segments[0] as string === 'join-squad' && typeof code === 'string' && /^[A-Z0-9]{6}$/i.test(code)
+    ? code.toUpperCase() : null;
+  useEffect(() => {
+    const linkCode = squadInviteCode(linkingUrl);
+    if (linkCode) setPendingInvite(linkCode);
+  }, [linkingUrl]);
+  useEffect(() => {
+    if (incomingInvite) setPendingInvite(incomingInvite);
+  }, [incomingInvite]);
   const router = useRouter();
 
   // Load (or clear) the profile whenever who's logged in changes, and also whenever we
@@ -105,18 +119,16 @@ function LaunchGate({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (!profile.squadId) {
-      if (!(group === '(setup)' && screen === 'squad-setup')) {
-        router.replace('/(setup)/squad-setup');
-      }
+    if (incomingInvite || pendingInvite) {
+      setPendingInvite(null);
+      router.replace({ pathname: '/(setup)/squad-setup', params: { code: incomingInvite ?? pendingInvite! } });
       return;
     }
 
-    // Logged in, profile filled in, in a squad: leave auth/setup for the tabs.
-    if (group === '(auth)' || group === '(setup)' || group === undefined) {
-      router.replace('/(tabs)/journey');
+    if (group === '(auth)' || group === undefined || group === 'join-squad') {
+      router.replace(profile.squadId ? '/(tabs)/journey' : '/(setup)/squad-setup');
     }
-  }, [isSessionLoading, sessionError, userId, currentLookup, segments, router]);
+  }, [isSessionLoading, sessionError, userId, currentLookup, segments, router, incomingInvite, pendingInvite]);
 
   const error = sessionError ?? currentLookup?.error;
   const isRetrying = isSessionLoading || (userId && !currentLookup);
@@ -206,6 +218,8 @@ function RootNavigator() {
       <Stack.Screen name="(setup)" />
       <Stack.Screen name="(tabs)" options={{ title: 'Recruiting Quest' }} />
       <Stack.Screen name="mission/[id]" options={{ headerShown: true, title: 'Mission' }} />
+      <Stack.Screen name="archived-squads" options={{ headerShown: true, title: 'Archived squads' }} />
+      <Stack.Screen name="join-squad" />
       <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
       <Stack.Screen
         name="log-entry"

@@ -4,6 +4,7 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 
+import { SquadSwitcher } from '@/components/SquadSwitcher';
 import { useGame } from '@/context/GameContext';
 import { displayStreaks } from '@/game/streaks';
 import { progressWithinLevel } from '@/game/xp';
@@ -19,6 +20,7 @@ export function HeaderBar() {
     return (
       <View style={styles.container}>
         <Text style={styles.levelLabel}>{levelProgress.title}</Text>
+        <SquadSwitcher />
       </View>
     );
   }
@@ -46,6 +48,7 @@ export function HeaderBar() {
         <View style={[styles.barFill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} />
       </View>
 
+      <SquadSwitcher />
       <Text style={styles.xpLabel}>
         {levelProgress.nextLevelTitle
           ? `${levelProgress.xpIntoLevel} / ${levelProgress.xpSpanToNext} XP to Lv ${levelProgress.level + 1}`

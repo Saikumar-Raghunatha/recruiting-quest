@@ -51,7 +51,7 @@ Build the Onboarding form (topic 3, #4), saving the profile, creating base missi
 ✅ Accept (**two phones**):
 - Phone A: onboarding → create with a weekly goal and the size toggle off → copy the 6-character invite code. Enable the toggle to verify it reveals the max-size input and rejects invalid sizes.
 - Phone B: new account → onboarding → join with that code → lands on Journey.
-- A wrong code shows "Code not found". Supabase shows both profiles with the same `squad_id`.
+- A wrong code shows "Code not found". Supabase shows both accounts in the same `squad_members` roster.
 
 ### Step 4 – Catalog, Journey map, Mission detail with link evidence (~50 min)
 Build `game/catalog.ts` (all templates, checklists, allowed sites, badges, levels), `game/links.ts` + tests, the Journey screen (stage islands, mission nodes, status colors), and the Mission detail screen with **link** evidence and stage unlocking. Also add a **Dev tools** section on the Me tab, shown only when `EXPO_PUBLIC_DEV_TOOLS=true`, with an **Unlock all stages** button. Approval missions can't be completed until Step 7, so this is how later steps get tested. Set it to `false` before the demo.
@@ -125,6 +125,16 @@ Build `game/sampleData.ts` (variants A/B, relative dates, XP replay), `recompute
 Loading spinners, friendly error toasts, app name and icon color in `app.json`, and a README with run instructions. Then run the full demo script (topic 3, section 5) twice on both phones and fix anything that breaks.
 
 ✅ Accept: the full 4-minute two-phone demo runs twice in a row with no crash and no red screen. `EXPO_PUBLIC_DEV_TOOLS=false`, and the Dev tools section is gone.
+
+### Step 12 follow-up – Multiple squads
+
+Apply [the multiple squads migration](../supabase/migrations/20261129_squads_multiple.sql) after the earlier migrations.
+
+✅ Accept (**two phones, a third test account for succession**):
+- A creates two squads. B opens a shared invite link and confirms the prefilled join on each. Switch between squads and verify their missions, goals, leaderboards, and rosters differ.
+- Assign the same available catalog mission in both squads. B completes it once. Check one credit in each squad, one XP award, and one mission under **My week** with both squad names. An assignment made later does not earn retroactive credit.
+- A cannot leave with B still enrolled until A transfers ownership. Confirm B can then update the squad and remove a member. A can leave while keeping other memberships.
+- Archive a squad as its sole owner. It disappears from the switcher, opens read-only from **Archived squads**, and rejects invite joins. Delete a creator test account in Supabase and verify the longest-standing current human member becomes owner.
 
 ---
 

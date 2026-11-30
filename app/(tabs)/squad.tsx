@@ -3,7 +3,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -13,10 +13,12 @@ import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
+import { ALL_MISSION_TEMPLATES, getMissionTemplate } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { colors, fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { parseLocalDateString } from '@/utils/dates';
+import { squadInviteMessage } from '@/utils/squadInvite';
 import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
 
@@ -33,7 +35,10 @@ function timeAgo(iso: string): string {
 export default function SquadScreen() {
   const router = useRouter();
   const { profile, aiEnabled, getMissionById } = useGame();
-  const { squad, members, stats, feed, requests, isLoading, error, refresh, saveSettings } = useSquad();
+  const {
+    squad, members, squadMissions, stats, feed, requests, isLoading, error, refresh, saveSettings,
+    leave, archive, removeMember, transferOwnership, changeMission, openMission,
+  } = useSquad();
 
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -47,9 +52,19 @@ export default function SquadScreen() {
   } | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [manageMembersFor, setManageMembersFor] = useState<string | null>(null);
+  const [manageMissionsFor, setManageMissionsFor] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
 
   const myId = profile?.id;
+  const isOwner = Boolean(squad && squad.ownerId === myId);
+  const managesMembers = isOwner && manageMembersFor === squad?.id;
+  const managesMissions = isOwner && manageMissionsFor === squad?.id;
+  const leaderboard = [...members].sort((a, b) =>
+    (stats?.memberStats[b.id]?.applicationsThisWeek ?? 0) - (stats?.memberStats[a.id]?.applicationsThisWeek ?? 0)
+      || (a.displayName ?? '').localeCompare(b.displayName ?? '') || a.id.localeCompare(b.id));
   const pendingReviews = requests
     .filter((request) => request.reviewerId === myId && request.status === 'pending')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -131,6 +146,25 @@ export default function SquadScreen() {
     }
   }
 
+  async function runAction(action: () => Promise<unknown>) {
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setActionError(userFacingMessage(err, 'Could not finish that squad action. Try again.'));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function confirmAction(title: string, message: string, label: string, action: () => Promise<unknown>) {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: label, style: 'destructive', onPress: () => void runAction(action) },
+    ]);
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
@@ -143,8 +177,9 @@ export default function SquadScreen() {
         }>
         {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
         {!squad && !isLoading && !error ? (
-          <Text style={styles.empty}>Could not load your squad. Pull down to try again.</Text>
+          <Button label="Create or join a squad" onPress={() => router.push('/(setup)/squad-setup')} />
         ) : null}
 
         {squad && stats ? (
@@ -168,8 +203,10 @@ export default function SquadScreen() {
                   {copiedCode === squad.inviteCode ? 'Copied!' : 'Tap to copy'}
                 </Text>
               </Pressable>
+              <Button label="Share invite link" variant="secondary" disabled={actionBusy}
+                onPress={() => void runAction(() => Share.share({ message: squadInviteMessage(squad.inviteCode) }))} />
               {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the invite code. Try again.</Text> : null}
-              {myId === squad.createdBy && settings?.squadId === squad.id ? (
+              {isOwner && settings?.squadId === squad.id ? (
                 <>
                   <Text style={styles.cardSubtitle}>Goal changes start next week. Size limit changes apply immediately.</Text>
                   <TextField
@@ -189,7 +226,7 @@ export default function SquadScreen() {
                   <Button label="Save squad settings" loading={isSavingSettings} onPress={handleSaveSettings} />
                   <Button label="Cancel" variant="secondary" disabled={isSavingSettings} onPress={() => setSettings(null)} />
                 </>
-              ) : myId === squad.createdBy ? (
+              ) : isOwner ? (
                 <Button label="Edit squad settings" variant="secondary" onPress={openSettings} />
               ) : null}
             </Card>
@@ -226,30 +263,91 @@ export default function SquadScreen() {
               )}
             </Card>
 
-            <Text accessibilityRole="header" style={styles.sectionLabel}>Members</Text>
-            {members.map((member) => {
+            <Card>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Squad missions</Text>
+              {squadMissions.length === 0 ? <Text style={styles.cardSubtitle}>No missions assigned yet.</Text> : null}
+              {squadMissions.map(({ templateKey, credited, completions }) => (
+                <Pressable key={templateKey} accessibilityRole="button" disabled={actionBusy} style={styles.row}
+                  onPress={() => void runAction(async () => {
+                    const id = await openMission(templateKey);
+                    router.push(`/mission/${id}`);
+                  })}>
+                  <Text style={styles.rowTitle}>{getMissionTemplate(templateKey)?.title ?? templateKey}</Text>
+                  <Text style={styles.cardSubtitle}>{credited ? 'Credited · ' : ''}{completions} completed</Text>
+                </Pressable>
+              ))}
+              {isOwner ? (
+                <Button label={managesMissions ? 'Done' : 'Manage squad missions'} variant="secondary"
+                  disabled={actionBusy}
+                  onPress={() => setManageMissionsFor(managesMissions ? null : squad.id)} />
+              ) : null}
+              {managesMissions ? ALL_MISSION_TEMPLATES.map((template) => {
+                const assigned = squadMissions.some(({ templateKey }) => templateKey === template.key);
+                return <Button key={template.key} label={`${assigned ? 'Remove' : 'Assign'} · ${template.title}`}
+                  variant="secondary" disabled={actionBusy}
+                  onPress={() => void runAction(() => changeMission(template.key, !assigned))} />;
+              }) : null}
+            </Card>
+
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.sectionLabel}>Leaderboard · This week</Text>
+              {isOwner && members.length > 1 ? (
+                <Button label={managesMembers ? 'Done' : 'Manage members'} variant="secondary"
+                  disabled={actionBusy} onPress={() => setManageMembersFor(managesMembers ? null : squad.id)} />
+              ) : null}
+            </View>
+            {leaderboard.map((member, index) => {
               const name = member.displayName?.trim() || 'A squadmate';
               const { applicationsThisWeek, dailyStreak } = stats.memberStats[member.id];
               return (
-                <View key={member.id} style={styles.memberRow}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarInitial}>{Array.from(name)[0].toUpperCase()}</Text>
+                <View key={member.id} style={styles.leaderboardEntry}>
+                  <View style={styles.memberRow}>
+                    <Text style={styles.cardSubtitle}>{index + 1}</Text>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarInitial}>{Array.from(name)[0].toUpperCase()}</Text>
+                    </View>
+                    <View style={styles.memberDetails}>
+                      <Text style={styles.rowTitle}>{name}{squad.ownerId === member.id ? ' · Owner' : ''}</Text>
+                      <Text style={styles.cardSubtitle}>
+                        Lv {member.level}
+                        {applicationsThisWeek === null
+                          ? isLoading ? ' · Loading weekly count…' : ' · Weekly count unavailable'
+                          : ` · ${applicationsThisWeek} applications this week`}
+                      </Text>
+                    </View>
+                    {dailyStreak > 0 ? (
+                      <Text accessibilityLabel={`${dailyStreak}-day streak`} style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
+                    ) : null}
                   </View>
-                  <View style={styles.memberDetails}>
-                    <Text style={styles.rowTitle}>{name}</Text>
-                    <Text style={styles.cardSubtitle}>
-                      Lv {member.level}
-                      {applicationsThisWeek === null
-                        ? isLoading ? ' · Loading weekly count…' : ' · Weekly count unavailable'
-                        : stats.raid?.current === 0 ? '' : ` · ${applicationsThisWeek} applications this week`}
-                    </Text>
-                  </View>
-                  {dailyStreak > 0 ? (
-                    <Text accessibilityLabel={`${dailyStreak}-day streak`} style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
+                  {managesMembers && member.id !== myId ? (
+                    <>
+                      {!member.isBot ? <Button label={`Transfer ownership to ${name}`} variant="secondary"
+                        disabled={actionBusy} onPress={() => confirmAction('Transfer ownership?',
+                          `${name} will manage this squad. You can then leave.`, 'Transfer', () => transferOwnership(member.id))} /> : null}
+                      <Button label={`Remove ${name}`} variant="secondary" disabled={actionBusy}
+                        onPress={() => confirmAction('Remove squad member?',
+                          `${name} will lose access to this squad.`, 'Remove', () => removeMember(member.id))} />
+                    </>
                   ) : null}
                 </View>
               );
             })}
+            {isOwner && members.length === 1 ? (
+              <Button label="Archive squad" variant="secondary" disabled={actionBusy}
+                onPress={() => confirmAction('Archive this squad?',
+                  'It will leave your switcher and remain available in Archived squads.', 'Archive', archive)} />
+            ) : (
+              <Button label="Leave squad" variant="secondary" disabled={actionBusy}
+                onPress={() => {
+                  if (isOwner) {
+                    setManageMembersFor(squad.id);
+                    setActionError('Transfer ownership to a squad member before leaving.');
+                    return;
+                  }
+                  confirmAction('Leave this squad?', 'You will lose access to this squad.', 'Leave', leave);
+                }} />
+            )}
+
           </>
         ) : null}
 
@@ -340,6 +438,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.surface,
   },
+  leaderboardEntry: { gap: spacing.xs },
   memberDetails: { flex: 1, gap: spacing.xs },
   avatar: {
     width: spacing.xxl,

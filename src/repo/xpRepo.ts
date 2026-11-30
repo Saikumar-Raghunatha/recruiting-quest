@@ -68,6 +68,16 @@ async function hasXpEvent(
   return data !== null;
 }
 
+/** Claims the display receipt for a completed personal mission already paid by the database. */
+export async function awardMissionXp(missionId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('award_mission_xp', { mission: missionId });
+  if (error) {
+    logSupabaseError('xpRepo.awardMissionXp', error);
+    throw new UserFacingError('Could not save mission XP. Try again.');
+  }
+  return data as number;
+}
+
 export async function syncMyXp(): Promise<number> {
   const { data, error } = await supabase.rpc('sync_my_xp');
 

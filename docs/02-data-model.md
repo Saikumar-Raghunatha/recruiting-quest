@@ -34,7 +34,10 @@ Status: DRAFT for review (Round 1, topic 2 of 8)
 
 ```mermaid
 erDiagram
-  SQUADS ||--o{ PROFILES : "has members"
+  SQUADS ||--o{ SQUAD_MEMBERS : "has roster"
+  PROFILES ||--o{ SQUAD_MEMBERS : "joins"
+  SQUADS ||--o{ SQUAD_MISSIONS : "assigns catalog templates"
+  SQUADS ||--o{ SQUAD_MISSION_CREDITS : "receives credit"
   PROFILES ||--o{ USER_MISSIONS : "works on"
   USER_MISSIONS ||--o{ EVIDENCE : "proved by"
   USER_MISSIONS ||--o{ CONFIRMATION_REQUESTS : "needs approval"
@@ -62,7 +65,10 @@ A group of people recruiting together.
 | invite_code | text, unique | 6 characters, uppercase, e.g. `K7QX2M`. Others type it to join. |
 | max_size | int nullable | `null` allows unlimited members. A creator-set limit must be at least 2 and fit the current roster. |
 | weekly_raid_target | int | starting applications-per-week goal, supplied by the creator at creation |
-| created_by | uuid FK → profiles.id | |
+| created_by | uuid FK → profiles.id | original creator |
+| owner_id | uuid FK → profiles.id, nullable | current owner. An archived squad can have no owner after account deletion. |
+| archived_at | timestamptz nullable | archive time |
+| archive_summary | jsonb nullable | frozen weekly goal and member application counts |
 | created_at | timestamptz | default now() |
 
 **Weekly goal history:** `squad_weekly_goals` records each scheduled change. Its primary key is `(squad_id, week_start)`. `squad_id` references `squads`, `week_start` is a Monday, and `target` is a positive integer. A week uses the latest goal effective on or before that Monday, falling back to the squad’s starting target. Existing squads keep their stored starting target. Multiple edits for the same upcoming Monday replace that upcoming entry.
@@ -77,7 +83,7 @@ One row per user. Created right after sign-up. `id` is the same as the Supabase 
 | target_role | text | `Data Analyst` \| `Data Scientist` \| `Product Analyst` \| `Other` |
 | target_date | date | when they want an offer by |
 | weekly_hours | int | hours per week available (1–40) |
-| squad_id | uuid FK → squads.id, nullable | null until they create or join a squad |
+| squad_id | uuid FK → squads.id, nullable | active squad selection. Roster membership comes from `squad_members`. |
 | current_stage | int | 1–5, default 1 |
 | xp_total | int | default 0 (sum of xp_events, stored for fast display) |
 | level | int | default 1 (derived from xp_total, stored for display) |
@@ -210,6 +216,7 @@ Every XP gain is a row. This drives the level, the streaks, and the XP-over-time
 | reason | text | e.g. "Completed: Log 10 applications" |
 | user_mission_id | uuid, nullable | |
 | raid_squad_id | uuid FK → squads.id, nullable | squad credited by the raid RPC |
+| mission_receipt_claimed | boolean | the client can display a server-paid mission reward once |
 | created_at | timestamptz | the day used for streaks on individual XP events |
 
 A partial unique index allows one `SAMPLE_LOADED` event per account. The load RPC owns this zero-XP marker. It marks a successful load, carries no reward, and never counts toward a streak. Reset deletes it with the caller's XP history.
@@ -245,6 +252,17 @@ One row per squad and Monday-start week. The primary key `(squad_id, week_start)
 | squad_id | uuid FK → squads.id | PK part 1 |
 | week_start | date | PK part 2, Monday in Austin |
 
+### 4.14 Multi-squad membership and mission credit
+
+| Table | Key and purpose |
+|---|---|
+| `squad_members` | `(squad_id, user_id)` with `joined_at` for ownership succession. Active rosters are independent of the profile’s active-squad selection. |
+| `squad_catalog` | Server copy of the existing app catalog. `template_key` identifies the template, evidence rules, and mission XP. |
+| `squad_missions` | `(squad_id, template_key)` with `assigned_at`. Only the current owner can assign or remove catalog missions. |
+| `squad_mission_credits` | `(squad_id, mission_id)` with the member, template, and server completion time. A credit is a historical receipt. Removing an assignment or membership preserves it. |
+
+A verified personal mission completion resolves against the active squads the user belongs to and their assignments at the time the server accepts completion. For a reviewed mission that time is the approval transaction. Each eligible squad receives one credit. The same transaction writes one personal mission XP event keyed by the personal mission ID and updates the profile totals. The app can display that reward once. The combined **My week** view returns one row per personal completion with the names of its credited squads. Later assignments, joins, and squad switches leave past credits in place. The existing demo sample loader supplies synthetic history and skips squad credit.
+
 ---
 
 ## 5. Things the app calculates (not stored)
@@ -265,8 +283,11 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 | Table | Read | Write |
 |---|---|---|
-| squads | members of that squad | create, join, and edit through dedicated functions |
-| squad_weekly_goals | members of that squad | creator schedules changes through the settings function |
+| squads | members of that squad, including its archive | mutate through active-squad RPCs |
+| squad_members | members of that squad | through membership RPCs |
+| squad_missions | members of that squad | owner through the assignment RPC |
+| squad_mission_credits | the credited member and squad members | written by the completion transaction |
+| squad_weekly_goals | members of that squad | current owner schedules changes through the settings function |
 | profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
 | user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
@@ -274,17 +295,17 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
 | weekly_raid_payouts | database only | database only |
 
-**Creating a squad:** `squads`' own SELECT policy only lets a member read a squad they're already in, and right after a plain client-side INSERT the creator's own `squad_id` isn't set yet — so the app's follow-up read of the row it just created would see nothing. Creating uses a small database function, `create_squad(squad_name, weekly_goal, squad_max_size)`, that runs with elevated rights: it validates the name, positive whole-number goal, and any supplied capacity of at least 2, generates a unique invite code, inserts the squad, sets the caller's `squad_id`, and posts the "joined_squad" activity feed item, all in one step. There is no client-facing INSERT policy on `squads` — this function is the only way a squad gets created.
+**Creating, joining, and switching.** `create_squad` adds a squad and its creator’s membership. `join_squad` checks the invite and capacity, then adds another membership. Both select the resulting squad and leave other memberships in place. Repeat joins select an existing membership. `select_active_squad` selects an active membership. An invite link opens the join form with its code filled in and follows the same capacity check.
 
-**Joining a squad by code:** a user who isn't in a squad yet can't read any squad (RLS blocks it) either. So joining uses a second database function, `join_squad(code)`, that also runs with elevated rights. It checks that the code exists and enforces any enabled size limit, then sets the caller’s `squad_id`. Supabase calls these **RPCs** (remote procedure calls), which is just "call a function in the database from the app."
+**Ownership and archives.** The current owner can change settings, remove another member, and transfer ownership to a current human member. An owner with remaining members transfers before leaving. A sole owner can archive the squad. It keeps a read-only snapshot accessible from **Archived squads** and drops out of the switcher. Deleting a login through Supabase promotes the earliest current human member, breaking equal join times by user ID. If none remain, the database archives the squad. Remaining members with another membership retain access to their other squads.
 
-**Editing squad settings:** `update_squad_settings(squad_id, squad_max_size, weekly_goal)` verifies the caller is the creator and locks the squad row, which also serializes invite joins against capacity changes. A supplied limit takes effect immediately after the server verifies the roster fits. Passing `null` removes the limit. A non-null goal schedules the change for next Monday in Austin time. `get_squad_settings(squad_id, week_start)` returns the active goal for the requested week and the first upcoming change through the member read policies.
+**Editing squad settings.** `update_squad_settings` locks the squad alongside joins. A limit applies immediately if it fits the roster, and `null` removes it. Goals still take effect the following Monday in Austin time.
 
 **Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
 
 ---
 
@@ -319,6 +340,6 @@ type BadgeDef = { key: string; name: string; icon: string; description: string }
 | User | `profiles` | Supabase Auth already has a users table; profiles holds our game fields |
 | Stage, Badge | catalog in code | same for every user (section 2) |
 | Mission | catalog template + `user_missions` | template = definition; user_missions = one user's copy and progress |
-| SquadMember | `profiles.squad_id` | a user is in one squad, so no extra table is needed |
+| SquadMember | `squad_members` | a user can have several memberships |
 | Offer | `applications.status = 'offer'` | fewer tables |
 | (new) | `confirmation_requests`, `activity_feed` | needed for real two-phone approval and the live feed |

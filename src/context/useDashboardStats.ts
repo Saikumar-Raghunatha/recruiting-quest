@@ -6,16 +6,19 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
-import { buildDashboardStats, type StatsRows } from '@/game/stats';
-import { listMyApplications, listMyCoffeeChats, listMyInterviews } from '@/repo/logsRepo';
-import { toLocalDateString } from '@/utils/dates';
+import { buildDashboardStats } from '@/game/stats';
+import { listMyApplications, listMyCoffeeChats, listMyInterviews, type Application, type CoffeeChat, type Interview } from '@/repo/logsRepo';
+import { listMyWeekMissions, type WeekMission } from '@/repo/squadsRepo';
+import { isThisWeek, mondayOf, toLocalDateString } from '@/utils/dates';
 import { userFacingMessage } from '@/utils/userFacingError';
 
 export function useDashboardStats() {
   const { session } = useAuth();
   const userId = session?.user.id;
   const { profile, missions, refresh, isLoading: gameLoading, error: gameError } = useGame();
-  const [loaded, setLoaded] = useState<{ userId: string; rows: StatsRows } | null>(null);
+  const [loaded, setLoaded] = useState<{ userId: string; rows: { applications: Application[]; coffeeChats: CoffeeChat[]; interviews: Interview[] } } | null>(null);
+  const [week, setWeek] = useState<{ userId: string; monday: string; rows: WeekMission[] }>();
+  const [weekError, setWeekError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(() => new Date());
 
@@ -58,9 +61,29 @@ export function useDashboardStats() {
     };
   }, [userId, refresh]));
 
+  const currentMonday = toLocalDateString(mondayOf(today));
+  useFocusEffect(useCallback(() => {
+    if (!userId) return undefined;
+    let current = true;
+    const start = mondayOf(new Date());
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+    setWeekError(null);
+    void listMyWeekMissions(start, end).then((rows) => {
+      if (current) setWeek({ userId, monday: currentMonday, rows });
+    }).catch((err) => {
+      if (current) setWeekError(userFacingMessage(err, 'Could not load this week’s missions. Try again.'));
+    });
+    return () => { current = false; };
+  }, [userId, currentMonday, missions]));
+
   const stats = loaded && loaded.userId === userId && profile && profile.id === userId
     ? buildDashboardStats(loaded.rows, profile, missions, today)
     : null;
   const isLoading = Boolean(userId && (gameLoading || loaded?.userId !== userId) && !error && !gameError);
-  return { stats, isLoading, error: error ?? gameError };
+  const weekMissions = week?.userId === userId && week?.monday === currentMonday ? week.rows : null;
+  const weekLogs = loaded?.userId === userId && loaded ? {
+    coffeeChats: loaded.rows.coffeeChats.filter(({ chatDate }) => isThisWeek(chatDate, today)).length,
+    interviews: loaded.rows.interviews.filter(({ interviewDate }) => isThisWeek(interviewDate, today)).length,
+  } : null;
+  return { stats, weekMissions, weekLogs, weekError, isLoading, error: error ?? gameError };
 }

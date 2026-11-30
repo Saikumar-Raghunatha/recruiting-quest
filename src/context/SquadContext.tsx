@@ -8,10 +8,14 @@ import { useGame } from '@/context/GameContext';
 import { raidCalendarDay } from '@/game/raid';
 import { buildSquadStats } from '@/game/stats';
 import { supabase } from '@/lib/supabase';
-import { listForSquad, respond as respondRepo, type ConfirmationRequest } from '@/repo/approvalsRepo';
+import { listForSquad, listMySquadRequests, respond as respondRepo, type ConfirmationRequest } from '@/repo/approvalsRepo';
 import { listActivityFeed, type ActivityFeedItem } from '@/repo/feedRepo';
 import { listSquadMembers, type Profile } from '@/repo/profilesRepo';
-import { getSquad, listSquadWeekApplications, updateSquadSettings, type Squad } from '@/repo/squadsRepo';
+import {
+  archiveSquad, getSquad, leaveSquad, listMySquads, listSquadMissions, listSquadWeekApplications,
+  openSquadMission, removeSquadMember, selectActiveSquad, setSquadMission, transferSquadOwnership,
+  updateSquadSettings, type Squad, type SquadMission, type SquadSummary,
+} from '@/repo/squadsRepo';
 import { toLocalDateString } from '@/utils/dates';
 import { logSupabaseError } from '@/utils/devLog';
 import { userFacingMessage } from '@/utils/userFacingError';
@@ -24,6 +28,18 @@ type RespondContext = { reviewerId: string; reviewerName: string; requesterName:
 
 type SquadContextValue = {
   squad: Squad | null;
+  squads: SquadSummary[];
+  squadMissions: SquadMission[];
+  myRequests: ConfirmationRequest[];
+  switchSquad: (id: string) => Promise<void>;
+  refreshMemberships: () => Promise<void>;
+  leave: () => Promise<void>;
+  archive: () => Promise<void>;
+  removeMember: (id: string) => Promise<void>;
+  transferOwnership: (id: string) => Promise<void>;
+  changeMission: (key: string, assigned: boolean) => Promise<void>;
+  openMission: (key: string) => Promise<string>;
+  viewArchive: (id: string) => Promise<{ squad: Squad; missions: SquadMission[] } | null>;
   members: Profile[];
   stats: ReturnType<typeof buildSquadStats> | null;
   feed: ActivityFeedItem[];
@@ -51,6 +67,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const { profile, processEvent, refreshProfile, isLoading: profileLoading, error: profileError } = useGame();
   const squadId = profile?.id === userId ? profile.squadId : null;
   const loadVersion = useRef(0);
+  const membershipsRead = useRef(0);
+  const personalRequestsRead = useRef(0);
+  const [allSquads, setAllSquads] = useState<{ userId: string; squads: SquadSummary[] }>();
+  const [personalRequests, setPersonalRequests] = useState<{ userId: string; rows: ConfirmationRequest[] }>();
+  const [membershipsError, setMembershipsError] = useState<string | null>(null);
+  const [squadMissions, setSquadMissions] = useState<{ squadId: string; rows: SquadMission[] }>();
   const [squad, setSquad] = useState<Squad | null>(null);
   const [raidDay, setRaidDay] = useState(raidCalendarDay);
   const [members, setMembers] = useState<Profile[]>([]);
@@ -66,6 +88,71 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<ConfirmationRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshMemberships = useCallback(async () => {
+    if (!userId) return;
+    const version = ++membershipsRead.current;
+    try {
+      const squads = await listMySquads(userId);
+      if (version === membershipsRead.current) {
+        setAllSquads({ userId, squads });
+        setMembershipsError(null);
+      }
+    } catch (err) {
+      if (version === membershipsRead.current) {
+        setMembershipsError(userFacingMessage(err, 'Could not load your squads. Pull down to try again.'));
+      }
+    }
+  }, [userId]);
+
+  const refreshMyRequests = useCallback(async () => {
+    if (!userId) return;
+    const version = ++personalRequestsRead.current;
+    try {
+      const rows = await listMySquadRequests(userId);
+      if (version === personalRequestsRead.current) setPersonalRequests({ userId, rows });
+    } catch (err) {
+      logSupabaseError('Refresh personal review requests', err);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void refreshMemberships();
+    void refreshMyRequests();
+    if (!userId) return undefined;
+    const channel = supabase.channel(`my-squads-${userId}`)
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'squad_members', filter: `user_id=eq.${userId}` },
+        () => void refreshMemberships())
+      .on('postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'squad_members' },
+        () => void refreshMemberships())
+      .on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'squads' },
+        () => void refreshMemberships())
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'confirmation_requests', filter: `requester_id=eq.${userId}` },
+        () => void refreshMyRequests())
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'confirmation_requests', filter: `reviewer_id=eq.${userId}` },
+        () => void refreshMyRequests())
+      .subscribe(() => {
+        void refreshMemberships();
+        void refreshMyRequests();
+      });
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshMemberships();
+        void refreshMyRequests();
+      }
+    });
+    return () => {
+      membershipsRead.current += 1;
+      personalRequestsRead.current += 1;
+      subscription.remove();
+      removeChannel(channel);
+    };
+  }, [userId, refreshMemberships, refreshMyRequests]);
 
   // Follow the current user's membership even if they leave this squad.
   useEffect(() => {
@@ -93,7 +180,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   }, [userId, squadId, refreshProfile]);
 
   const loadAll = useCallback(async () => {
-    if (!squadId) return;
+    if (!squadId || !userId) return;
     const version = ++loadVersion.current;
     const today = raidCalendarDay();
 
@@ -101,7 +188,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     const loadRoster = async () => {
       const [details, roster] = await Promise.all([getSquad(squadId, today), listSquadMembers(squadId)]);
       if (version !== loadVersion.current) return;
-      if (!details) throw new Error('Could not load your squad. Pull down to try again.');
+      if (!details || details.archivedAt) throw new Error('Could not load your squad. Pull down to try again.');
       setSquad(details);
       setRaidDay(today);
       setMembers(roster);
@@ -117,6 +204,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
 
     const results = await Promise.allSettled([
       loadRoster(),
+      listSquadMissions(squadId).then((rows) => {
+        if (version === loadVersion.current) setSquadMissions({ squadId, rows });
+      }),
       listActivityFeed(squadId).then((items) => {
         if (version === loadVersion.current) setFeed(items);
       }),
@@ -128,11 +218,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     const failure = results.find((result) => result.status === 'rejected');
     setError(failure ? userFacingMessage(failure.reason, 'Could not load all squad data. Pull down to try again.') : null);
     setIsLoading(false);
-  }, [squadId]);
+  }, [squadId, userId]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([refreshProfile(), loadAll()]);
-  }, [refreshProfile, loadAll]);
+    await Promise.all([refreshProfile(), loadAll(), refreshMemberships(), refreshMyRequests()]);
+  }, [refreshProfile, loadAll, refreshMemberships, refreshMyRequests]);
 
   // Initial load whenever squadId changes; clears everything on sign-out or "no squad yet".
   useEffect(() => {
@@ -168,6 +258,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         { event: 'UPDATE', schema: 'public', table: 'squads', filter: `id=eq.${squadId}` },
         () => void loadAll(),
       )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'squad_members', filter: `squad_id=eq.${squadId}` },
+        () => void loadAll())
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'squad_members' },
+        () => void loadAll())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'squad_mission_credits', filter: `squad_id=eq.${squadId}` },
+        () => void loadAll())
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'confirmation_requests', filter: `squad_id=eq.${squadId}` },
@@ -264,12 +360,13 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       comment: string,
       context: RespondContext,
     ): Promise<ConfirmationRequest> => {
-      if (!squadId) throw new Error('You need to be in a squad to do this.');
-      const updated = await respondRepo(requestId, decision, comment, { squadId, ...context });
-      await loadAll();
+      const request = personalRequests?.rows.find((row) => row.id === requestId);
+      if (!request) throw new Error('This review request is no longer available.');
+      const updated = await respondRepo(requestId, decision, comment, { squadId: request.squadId, ...context });
+      await Promise.all([loadAll(), refreshMyRequests()]);
       return updated;
     },
-    [squadId, loadAll],
+    [personalRequests, loadAll, refreshMyRequests],
   );
 
   const saveSettings = useCallback(async (maxSize: number | null, weeklyGoal: number | null) => {
@@ -278,18 +375,69 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     await loadAll();
   }, [squadId, loadAll]);
 
+  const switchSquad = useCallback(async (id: string) => {
+    await selectActiveSquad(id);
+    await refreshProfile();
+  }, [refreshProfile]);
+
+  const leave = useCallback(async () => {
+    if (!squadId) return;
+    await leaveSquad(squadId);
+    await Promise.all([refreshProfile(), refreshMemberships()]);
+  }, [squadId, refreshProfile, refreshMemberships]);
+
+  const archive = useCallback(async () => {
+    if (!squadId) return;
+    await archiveSquad(squadId);
+    await Promise.all([refreshProfile(), refreshMemberships()]);
+  }, [squadId, refreshProfile, refreshMemberships]);
+
+  const removeMember = useCallback(async (id: string) => {
+    if (!squadId) return;
+    await removeSquadMember(squadId, id);
+    await loadAll();
+  }, [squadId, loadAll]);
+
+  const transferOwnership = useCallback(async (id: string) => {
+    if (!squadId) return;
+    await transferSquadOwnership(squadId, id);
+    await loadAll();
+  }, [squadId, loadAll]);
+
+  const changeMission = useCallback(async (key: string, assigned: boolean) => {
+    if (!squadId) return;
+    await setSquadMission(squadId, key, assigned);
+    await loadAll();
+  }, [squadId, loadAll]);
+
+  const openMission = useCallback(async (key: string) => {
+    if (!squadId) throw new Error('Choose a squad first.');
+    return openSquadMission(squadId, key);
+  }, [squadId]);
+
+  const viewArchive = useCallback(async (id: string) => {
+    if (!userId) return null;
+    const [details, assignments] = await Promise.all([getSquad(id), listSquadMissions(id)]);
+    return details?.archivedAt ? { squad: details, missions: assignments } : null;
+  }, [userId]);
+
   const value = useMemo<SquadContextValue>(
     () => ({
       squad: squad?.id === squadId ? squad : null,
+      squads: allSquads?.userId === userId ? allSquads.squads : [],
+      myRequests: personalRequests?.userId === userId ? personalRequests.rows : [],
+      squadMissions: squadMissions?.squadId === squadId ? squadMissions.rows : [],
+      switchSquad, refreshMemberships, leave, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive,
       members: squad?.id === squadId ? members : [],
       stats: squad?.id === squadId ? stats : null,
       feed: squad?.id === squadId ? feed : [],
       requests: squad?.id === squadId ? requests : [],
       isLoading: isLoading || profileLoading,
-      error: error ?? raidError ?? (squadId ? null : profileError),
+      error: error ?? raidError ?? membershipsError ?? (squadId ? null : profileError),
       refresh, respondToRequest, saveSettings,
     }),
-    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest, saveSettings],
+    [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest, saveSettings, allSquads, personalRequests, userId, squadMissions,
+      switchSquad, refreshMemberships, leave, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive, membershipsError],
   );
 
   return <SquadContext.Provider value={value}>{children}</SquadContext.Provider>;

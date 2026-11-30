@@ -2,7 +2,6 @@
 // tip, and the evidence section — 'link', 'log_count' and 'approval' (docs/08 Step 7) all
 // work. No XP is awarded for 'approval' until a squadmate approves it (GameContext).
 
-import { createURL } from 'expo-linking';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, Text, View } from 'react-native';
@@ -11,6 +10,7 @@ import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
+import { squadInviteMessage } from '@/utils/squadInvite';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
@@ -47,7 +47,7 @@ export default function MissionDetailScreen() {
     getLogCountProgress,
     requestApproval,
   } = useGame();
-  const { squad, members, requests, isLoading: isSquadLoading } = useSquad();
+  const { squad, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
 
@@ -147,7 +147,7 @@ export default function MissionDetailScreen() {
     setIsSharingInvite(true);
     try {
       await Share.share({
-        message: `Join my squad in Recruiting Quest. Open ${createURL('')} and enter invite code ${squad.inviteCode} under Join a squad.`,
+        message: squadInviteMessage(squad.inviteCode),
       });
     } catch {
       setInviteError('Could not share the invite. You can copy the code on the Squad tab.');

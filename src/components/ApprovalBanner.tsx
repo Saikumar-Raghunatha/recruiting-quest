@@ -32,8 +32,8 @@ const ApprovalBannerContext = createContext<ReactNode>(null);
 
 export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, revertApprovalMission } = useGame();
-  const { members, requests } = useSquad();
+  const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, refreshMissions } = useGame();
+  const { members, myRequests: requests } = useSquad();
   const [banner, setBanner] = useState<BannerPayload | null>(null);
 
   const prevRequestsRef = useRef<Map<string, ConfirmationRequest>>(new Map());
@@ -71,15 +71,13 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
       // also shows the banner.
       if (request.requesterId === userId && request.status !== 'pending' && (!prev || prev.status === 'pending')) {
         const mission = missions.find((m) => m.id === request.userMissionId);
-        if (mission && mission.status === 'pending_approval') {
+        if (mission) {
           if (request.status === 'approved') {
             completeApprovalMission(mission, request).catch((err) => {
               if (__DEV__) console.info('[ApprovalBanner] completeApprovalMission failed:', err);
             });
           } else {
-            revertApprovalMission(mission).catch((err) => {
-              if (__DEV__) console.info('[ApprovalBanner] revertApprovalMission failed:', err);
-            });
+            void refreshMissions().catch(() => undefined);
           }
         }
 
@@ -95,9 +93,12 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    prevRequestsRef.current = new Map(requests.map((r) => [r.id, r]));
+    prevRequestsRef.current = new Map(requests.filter((request) =>
+      request.requesterId !== userId || request.status === 'pending'
+      || missions.some((mission) => mission.id === request.userMissionId)
+    ).map((request) => [request.id, request]));
     hasRunRef.current = true;
-  }, [requests, profile?.id, members, missions, getMissionById, completeApprovalMission, revertApprovalMission]);
+  }, [requests, profile?.id, members, missions, getMissionById, completeApprovalMission, refreshMissions]);
 
   useEffect(() => {
     if (!banner) return undefined;

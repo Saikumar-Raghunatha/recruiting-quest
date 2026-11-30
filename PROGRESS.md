@@ -7,7 +7,7 @@
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads.
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql).
 
 ## Environment
 | Item | Value |
@@ -40,6 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 12, multiple squads] Apply the hosted migration, then run the two-phone checks. The simulator opened the updated app and a warm invite prefilled its code. A cold Expo Go launch started on Journey in two simulator attempts. Reopening the link while the app is running prefills the form, and the shared message also includes the invite code.
 - [Step 12, optional squad size] The hosted migration and authenticated two-phone create, cap, and join checks are pending. The simulator reached the Squad tab and still showed the legacy limit.
 - [Step 12, application tailoring] The hosted migration and the phone check for saving notes and earning the mission reward are pending.
 - [Step 12] The user confirmed the header fix on iPhone. Xcode 27.2 and its iOS 27.2 runtime are installed. One core run passed in two simulators. Full small-iPhone checks and two consecutive runs on physical phones are pending.
@@ -131,6 +132,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Multiple squads (2026-11-29)
+**What changed:** One account can create and join several squads and switch the active squad from the header. The Squad tab shows the selected squad’s catalog missions, weekly goal, weekly application leaderboard, members, and activity. The owner can transfer ownership and remove members. An owner with remaining members transfers before leaving. A sole owner can archive, and **Archived squads** shows its read-only snapshot. Account deletion promotes the longest-standing current human member or archives the squad if none remains.
+**Mission credit:** The server writes one credit per active, eligible squad and one personal XP award per verified mission completion. A reviewed mission completes when its reviewer approves. The same personal completion appears once with its credited squads in **My week**. Past assignments and credits are preserved.
+**Schema changes:** Run all of [20261129_squads_multiple.sql](supabase/migrations/20261129_squads_multiple.sql) in the Supabase SQL Editor after the application tailoring, squad settings, and optional-size migrations. Existing profile squad pointers become memberships. The migration installs the Auth user deletion trigger. No new packages or SDK changes.
+**Checks:** TypeScript, 130 Jest tests, and Expo Doctor passed. The multiple-squads, weekly raid, and squad settings SQL suites passed on fresh and upgraded PostgreSQL schemas. SQL coverage includes double credit without double XP, instant offline approval, ownership transfer, owner deletion, member removal, and archive restrictions. The iOS Expo Go simulator reached Journey and opened the prefilled join form from a warm invite.
+**Phone checks:** A creates two squads and shares both invites. B joins both and switches between them. Check the selected missions, goal, leaderboard, and roster. Assign one mission in both squads and complete it once. Verify it credits both squads, pays XP once, and appears once in **My week** with both squad names. Check that a late assignment yields no retroactive credit. Transfer ownership before leaving, verify that the new owner can remove a member, then archive a one-member squad and view it read-only. Finally, delete a creator test account in Supabase and verify the longest-standing current human member becomes owner. See the [build plan](docs/08-build-plan.md) for the full checklist.
+**Next step:** Apply the hosted migration and complete the two-phone checks.
 
 ### Step 12 follow-up – Optional squad size (2026-11-29)
 **What changed:** Squad creation defaults to unlimited members. The creator can turn on **Limit squad size** during creation or in squad settings. When enabled, the size must be a whole number of at least 2 and fit the live roster. Joining enforces enabled limits and shows “Squad is full.” The Squad tab shows the member count and any enabled limit. Invite sharing, raid progress, and weekly goal scheduling use the existing flows.

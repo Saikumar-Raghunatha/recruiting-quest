@@ -26,8 +26,10 @@ declare
 begin
   insert into public.profiles (id, is_bot)
   values (caller, false), (offline_member, false), (legacy_member, false), (outsider, false), (bot, true);
-  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target, max_size)
-  values (squad, 'Raid test', upper(left(replace(squad::text, '-', ''), 6)), caller, 2, 4);
+  insert into public.squads (id, name, invite_code, created_by, owner_id, weekly_raid_target, max_size)
+  values (squad, 'Raid test', upper(left(replace(squad::text, '-', ''), 6)), caller, caller, 2, 4);
+  insert into public.squad_members (squad_id, user_id)
+    select squad, member_id from unnest(array[caller, offline_member, legacy_member, bot]) as members(member_id);
   update public.profiles set squad_id = squad where id in (caller, offline_member, legacy_member, bot);
 
   -- Last week's claim and logs must neither block nor qualify this week's raid.
@@ -145,9 +147,10 @@ begin
     raise exception 'ordinary XP sync did not persist total and level';
   end if;
 
-  -- Switching squads through the existing join RPC can still earn that squad’s own award.
-  insert into public.squads (id, name, invite_code, created_by, weekly_raid_target, max_size)
-  values (second_squad, 'Second raid test', second_code, outsider, 2, 2);
+  -- Joining another squad can also earn that squad’s own raid award.
+  insert into public.squads (id, name, invite_code, created_by, owner_id, weekly_raid_target, max_size)
+  values (second_squad, 'Second raid test', second_code, outsider, outsider, 2, 2);
+  insert into public.squad_members (squad_id, user_id) values (second_squad, outsider);
   update public.profiles set squad_id = second_squad where id = outsider;
   set local role authenticated;
   perform public.join_squad(second_code);

@@ -45,7 +45,6 @@ import {
   getMissionById as getMissionByIdRepo,
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
-  revertApprovalMission as revertApprovalMissionRepo,
   saveMissionAiCopy,
   updateMissionReasons,
   type UserMission,
@@ -56,8 +55,9 @@ import {
   loadSampleHistory as loadSampleHistoryRepo,
   resetMyProgress as resetMyProgressRepo,
 } from '@/repo/sampleHistoryRepo';
-import { claimWeeklyRaid } from '@/repo/squadsRepo';
+import { claimWeeklyRaid, listMySquads } from '@/repo/squadsRepo';
 import {
+  awardMissionXp,
   countTodayXpEventsWithReason,
   insertXpEvent,
   postActivityFeedItem,
@@ -124,8 +124,6 @@ type GameContextValue = {
   requestApproval: (mission: UserMission, attachmentUrl: string | null) => Promise<void>;
   /** Completes an `approval` mission once it's approved, then awards its XP (docs/08 Step 7). */
   completeApprovalMission: (mission: UserMission, request: ConfirmationRequest) => Promise<void>;
-  /** Reverts a rejected `approval` mission back to `available` — no XP (docs/08 Step 7). */
-  revertApprovalMission: (mission: UserMission) => Promise<void>;
   /** Set by processEvent; the global RewardOverlay reads and clears this. */
   rewardPayload: RewardPayload | null;
   dismissReward: () => void;
@@ -425,9 +423,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (source.kind === 'mission') {
           const amount = xpForMission(source.mission.templateKey);
           if (amount > 0) {
-            const awarded = await insertXpEvent(userId, amount, `Completed: ${source.mission.title}`, source.mission.id);
-            if (!awarded) continue;
-            xpAwarded += amount;
+            const awarded = await awardMissionXp(source.mission.id);
+            if (awarded === 0) continue;
+            xpAwarded += awarded;
           }
         } else if (source.kind === 'log_entry') {
           const amount = perEntryXp(source.entryKind, perEntryXpToday);
@@ -511,15 +509,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // Save ordinary XP before checking the raid so a failed claim is safe to retry.
       const xpBeforeRaid = await syncMyXp();
       let xpTotal = xpBeforeRaid;
-      if (profile.squadId) {
-        try {
-          const raidXp = await claimWeeklyRaid(profile.squadId);
-          xpAwarded += raidXp;
-          if (raidXp > 0) xpTotal = await syncMyXp();
-        } catch (error) {
-          // The live squad refresh retries the claim independently of this event.
-          if (__DEV__) console.info('[GameContext] Could not check the raid reward.', error);
-        }
+      try {
+        const squads = await listMySquads(userId);
+        const results = await Promise.allSettled(squads.filter(({ archivedAt }) => !archivedAt)
+          .map(({ id }) => claimWeeklyRaid(id)));
+        const raidXp = results.reduce((sum, result) => sum + (result.status === 'fulfilled' ? result.value : 0), 0);
+        xpAwarded += raidXp;
+        if (raidXp > 0) xpTotal = await syncMyXp();
+      } catch (error) {
+        // The live squad refresh retries the claim independently of this event.
+        if (__DEV__) console.info('[GameContext] Could not check the raid reward.', error);
       }
       const finalLevel = levelFor(xpTotal);
 
@@ -641,18 +640,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await processEvent([{ kind: 'mission', mission: updated }]);
       } catch (err) {
         if (__DEV__) console.info('[GameContext] processEvent failed after completeApprovalMission:', err);
+      } finally {
         await refreshMissions();
       }
     },
     [processEvent, refreshMissions],
-  );
-
-  const revertApprovalMission = useCallback(
-    async (mission: UserMission) => {
-      await revertApprovalMissionRepo(mission.id);
-      await refreshMissions();
-    },
-    [refreshMissions],
   );
 
   const value = useMemo<GameContextValue>(
@@ -679,7 +671,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getMissionById,
       requestApproval,
       completeApprovalMission,
-      revertApprovalMission,
       rewardPayload,
       dismissReward,
     }),
@@ -705,7 +696,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       getMissionById,
       requestApproval,
       completeApprovalMission,
-      revertApprovalMission,
       rewardPayload,
       dismissReward,
     ],

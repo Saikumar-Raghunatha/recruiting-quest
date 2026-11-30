@@ -2,9 +2,9 @@
 // by code. Either path goes to the Journey tab.
 
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -12,8 +12,11 @@ import { Card } from '@/components/Card';
 import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
+import { useGame } from '@/context/GameContext';
+import { useSquad } from '@/context/SquadContext';
 import { createSquad, joinSquad, type Squad } from '@/repo/squadsRepo';
 import { colors, fontSizes, fontWeights, spacing } from '@/theme';
+import { squadInviteMessage } from '@/utils/squadInvite';
 import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
 
@@ -22,6 +25,9 @@ const INVITE_CODE_LENGTH = 6;
 export default function SquadSetupScreen() {
   const router = useRouter();
   const { session } = useAuth();
+  const { refreshProfile } = useGame();
+  const { refreshMemberships } = useSquad();
+  const { code } = useLocalSearchParams<{ code?: string }>();
 
   const [createdSquad, setCreatedSquad] = useState<Squad | null>(null);
   const [copyLabel, setCopyLabel] = useState('Copy code');
@@ -33,7 +39,10 @@ export default function SquadSetupScreen() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(code ?? '');
+  useEffect(() => {
+    if (code) setJoinCode(code);
+  }, [code]);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
 
@@ -55,6 +64,7 @@ export default function SquadSetupScreen() {
       const { weeklyGoal, maxSize } = parseSquadSettings(weeklyGoalInput, maxSizeInput);
       const squad = await createSquad(trimmedName, weeklyGoal, maxSize);
       setCreatedSquad(squad);
+      await Promise.all([refreshProfile(), refreshMemberships()]);
     } catch (err) {
       setCreateError(userFacingMessage(err, 'Something went wrong. Please try again.'));
     } finally {
@@ -96,7 +106,8 @@ export default function SquadSetupScreen() {
 
     setIsJoining(true);
     try {
-      await joinSquad(trimmedCode, session.user.id);
+      await joinSquad(trimmedCode);
+      await Promise.all([refreshProfile(), refreshMemberships()]);
       router.replace('/(tabs)/journey');
     } catch (err) {
       setJoinError(userFacingMessage(err, 'Something went wrong. Please try again.'));
@@ -104,6 +115,23 @@ export default function SquadSetupScreen() {
       setIsJoining(false);
     }
   }
+
+  const joinCard = (
+    <Card>
+      <Text style={styles.cardTitle}>Join a squad</Text>
+      <TextField
+        label="Invite code"
+        value={joinCode}
+        onChangeText={setJoinCode}
+        placeholder="K7QX2M"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={INVITE_CODE_LENGTH}
+        error={joinError}
+      />
+      <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} disabled={isCreating} />
+    </Card>
+  );
 
   if (createdSquad) {
     return (
@@ -116,6 +144,9 @@ export default function SquadSetupScreen() {
           </Text>
           <View style={styles.codeActions}>
             <Button label={copyLabel} variant="secondary" onPress={handleCopyCode} />
+            <Button label="Share invite link" variant="secondary" onPress={() => {
+              void Share.share({ message: squadInviteMessage(createdSquad.inviteCode) }).catch(() => setCopyError(true));
+            }} />
             {copyError ? <Text accessibilityRole="alert" style={styles.error}>Could not copy the code. You can share it from this screen.</Text> : null}
             <Button label="Continue" onPress={handleContinue} />
           </View>
@@ -131,6 +162,8 @@ export default function SquadSetupScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Join forces</Text>
+
+        {code ? joinCard : null}
 
         <Card>
           <Text style={styles.cardTitle}>Create a squad</Text>
@@ -152,20 +185,8 @@ export default function SquadSetupScreen() {
           <Button label="Create" onPress={handleCreateSquad} loading={isCreating} disabled={isJoining} />
         </Card>
 
-        <Card>
-          <Text style={styles.cardTitle}>Join a squad</Text>
-          <TextField
-            label="Invite code"
-            value={joinCode}
-            onChangeText={setJoinCode}
-            placeholder="K7QX2M"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={INVITE_CODE_LENGTH}
-            error={joinError}
-          />
-          <Button label="Join" variant="secondary" onPress={handleJoinSquad} loading={isJoining} disabled={isCreating} />
-        </Card>
+        {!code ? joinCard : null}
+        <Button label="Back to Journey" variant="secondary" onPress={handleContinue} />
       </ScrollView>
     </SafeAreaView>
   );
