@@ -37,7 +37,7 @@ export function SquadSwitcher() {
 
   return (
     <>
-      <AccessiblePressable accessibilityRole="button" accessibilityLabel={active ? `Switch squad. Active squad: ${active.name}` : 'Switch squad'} onPress={() => {
+      <AccessiblePressable style={styles.trigger} accessibilityRole="button" accessibilityLabel={active ? `Switch squad. Active squad: ${active.name}` : 'Switch squad'} onPress={() => {
         setError(null);
         setVisible(true);
         void refreshMemberships();
@@ -78,6 +78,7 @@ const useStyles = createThemedStyles((colors) => ({
   list: { flexGrow: 0 },
   listContent: { gap: spacing.sm },
   heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
-  link: { color: colors.accentSoft, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, paddingVertical: spacing.xs },
+  trigger: { flexShrink: 1, alignSelf: 'flex-start' },
+  link: { color: colors.text, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold, paddingVertical: spacing.xs },
   error: { color: colors.danger, fontSize: fontSizes.sm },
 }));

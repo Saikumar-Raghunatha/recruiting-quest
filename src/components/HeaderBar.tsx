@@ -4,7 +4,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SquadSwitcher } from '@/components/SquadSwitcher';
@@ -15,7 +15,7 @@ import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
-export function HeaderBar() {
+export function HeaderBar({ onJourney = false, hasApplicationHero = false }: { onJourney?: boolean; hasApplicationHero?: boolean }) {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const router = useRouter();
@@ -51,43 +51,48 @@ ${STREAK_FREEZE_RULE}`, [
       accessibilityLabel={hasStreak ? `${streaks.dailyStreak}-day streak. Show streak rules` : 'Start your streak today. Show streak rules'}
       onPress={showStreakInfo}
       style={styles.flame}>
-      <Text style={styles.streakText}>🔥 {hasStreak ? streaks.dailyStreak : 'Start your streak today'}</Text>
+      <Ionicons name="flame-outline" size={fontSizes.lg} color={colors.warning} />
+      <Text style={styles.streakText}>{hasStreak ? `${streaks.dailyStreak}-day streak` : 'Start your streak today'}</Text>
       <Ionicons name="information-circle-outline" size={fontSizes.md} color={colors.textMuted} />
     </AccessiblePressable>
   );
 
+  const streakLine = (
+    <View style={styles.streakLine}>
+      {flame}
+      {streaks.weeklyStreak > 0 ? (
+        <Text style={styles.streakText}>{streaks.weeklyStreak}-week streak</Text>
+      ) : null}
+    </View>
+  );
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, onJourney && styles.journeyContainer]}>
+      {streakLine}
       <View style={styles.topRow}>
         <Text style={styles.levelLabel}>
           {hasXp ? `Lv ${levelProgress.level} ${levelProgress.title}` : levelProgress.title}
         </Text>
-        <View style={styles.streaks}>
-          {hasStreak ? flame : null}
-          {streaks.weeklyStreak > 0 ? <Text accessibilityLabel={`${streaks.weeklyStreak}-week streak`} style={styles.streakText}>📅 {streaks.weeklyStreak}</Text> : null}
-        </View>
+        <SquadSwitcher />
       </View>
       {hasXp ? (
-        <View style={styles.barTrack}>
-          <View style={[styles.barFill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} />
-        </View>
+        <>
+          <View style={styles.barTrack}>
+            <View style={[styles.barFill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} />
+          </View>
+          <Text style={styles.xpLabel}>
+            {levelProgress.nextLevelTitle
+              ? `${levelProgress.xpIntoLevel} / ${levelProgress.xpSpanToNext} XP to Lv ${levelProgress.level + 1}`
+              : `${profile.xpTotal} XP · max level`}
+          </Text>
+        </>
       ) : null}
-      {!hasStreak ? (
-        <View style={styles.startStreak}>
-          {flame}
-          <AccessiblePressable accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/log-entry', params: { kind: 'application' } })}>
-            <Text style={styles.actionLabel}>Log an application</Text>
-          </AccessiblePressable>
-        </View>
-      ) : null}
-      <SquadSwitcher />
-      {hasXp ? (
-        <Text style={styles.xpLabel}>
-          {levelProgress.nextLevelTitle
-            ? `${levelProgress.xpIntoLevel} / ${levelProgress.xpSpanToNext} XP to Lv ${levelProgress.level + 1}`
-            : `${profile.xpTotal} XP · max level`}
-        </Text>
+      {!hasStreak && !hasApplicationHero ? (
+        <AccessiblePressable
+          style={styles.action}
+          onPress={() => router.push({ pathname: '/log-entry', params: { kind: 'application' } })}>
+          <Text style={styles.actionLabel}>Log an application</Text>
+        </AccessiblePressable>
       ) : null}
     </View>
   );
@@ -99,10 +104,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
     borderBottomColor: colors.border,
     backgroundColor: colors.background,
   },
+  journeyContainer: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, borderBottomWidth: 0 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -115,17 +121,18 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
   },
-  streaks: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  flame: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  startStreak: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
-  actionLabel: { color: colors.accentSoft, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
+  streakLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.md },
+  flame: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%' },
+  action: { alignSelf: 'flex-start' },
+  actionLabel: { color: colors.text, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
   streakText: {
+    flexShrink: 1,
     color: colors.textMuted,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
   },
   barTrack: {
-    height: 8,
+    height: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',
@@ -136,7 +143,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.accent,
   },
   xpLabel: {
-    color: colors.textFaint,
+    color: colors.textMuted,
     fontSize: fontSizes.xs,
   },
 }));

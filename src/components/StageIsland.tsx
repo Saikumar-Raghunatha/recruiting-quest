@@ -1,7 +1,7 @@
 // One stage "island" on the Journey map: its name/icon header and its mission nodes
 // (docs/03 #6). Dimmed when every mission in it is still locked.
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { MissionNode } from '@/components/MissionNode';
 import type { Stage } from '@/game/catalog';
@@ -48,10 +48,10 @@ export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Prop
 const useStyles = createThemedStyles((colors) => ({
   island: {
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
+    borderRadius: radii.xl,
+    padding: spacing.xl,
     gap: spacing.md,
   },
   islandLocked: {
@@ -66,6 +66,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.xl,
   },
   name: {
+    flex: 1,
     color: colors.text,
     fontSize: fontSizes.lg,
     fontWeight: fontWeights.bold,
@@ -73,7 +74,7 @@ const useStyles = createThemedStyles((colors) => ({
   nameLocked: {
     color: colors.disabledText,
   },
-  lockedReason: { color: colors.textMuted, fontSize: fontSizes.sm },
+  lockedReason: { color: colors.disabledText, fontSize: fontSizes.sm },
   nodes: {
     gap: spacing.sm,
   },

@@ -1,15 +1,11 @@
-// Verifies saved appearance values and system theme resolution.
-import storage from 'expo-sqlite/kv-store';
+// Verifies appearance helpers, palette parity, and the active release theme.
 import { createElement, type ReactNode } from 'react';
 
 import { colorsByScheme } from '@/theme';
 import { AppThemeProvider, useAppTheme } from '@/theme/ThemeProvider';
 import { readThemePreference, resolveColorScheme } from '@/theme/preference';
 
-jest.mock('expo-sqlite/kv-store', () => ({
-  __esModule: true,
-  default: { getItemSync: jest.fn(), setItemSync: jest.fn() },
-}));
+jest.mock('expo-font', () => ({ useFonts: () => [false] }));
 jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: jest.fn() }));
 
 const { renderToStaticMarkup } = jest.requireActual<{
@@ -50,29 +46,11 @@ describe('appearance preference', () => {
   it('exposes the same semantic tokens for both palettes', () => {
     expect(Object.keys(colorsByScheme.light).sort()).toEqual(Object.keys(colorsByScheme.dark).sort());
     expect(colorsByScheme.light.background).not.toEqual(colorsByScheme.dark.background);
-    expect(colorsByScheme.light.accent).toEqual(colorsByScheme.dark.accent);
+    expect(colorsByScheme.light.accent).toBe('#D9641E');
+    expect(colorsByScheme.dark.accent).toBe('#F08A3C');
   });
 });
 
-describe('appearance settings storage', () => {
-  it('restores the last saved selection in a fresh provider', () => {
-    const stored = new Map<string, string>();
-    jest.mocked(storage.getItemSync).mockImplementation((key) => stored.get(key) ?? null);
-    jest.mocked(storage.setItemSync).mockImplementation((key, value) => {
-      if (typeof value === 'string') stored.set(key, value);
-    });
-
-    const initial = readFromFreshProvider();
-    expect(initial.preference).toBe('system');
-    initial.setPreference('dark');
-    const dark = readFromFreshProvider();
-    expect(dark.preference).toBe('dark');
-    expect(dark.colors).toBe(colorsByScheme.dark);
-    dark.setPreference('light');
-    const light = readFromFreshProvider();
-    expect(light.preference).toBe('light');
-    expect(light.colors).toBe(colorsByScheme.light);
-    light.setPreference('system');
-    expect(readFromFreshProvider().preference).toBe('system');
-  });
+it('starts in dark mode while keeping light tokens available', () => {
+  expect(readFromFreshProvider()).toMatchObject({ scheme: 'dark', colors: colorsByScheme.dark });
 });

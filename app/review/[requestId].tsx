@@ -113,7 +113,7 @@ export default function ReviewRequestScreen() {
   }
 
   if (isLoadingMission || (!request && isSquadLoading)) {
-    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
+    return <ActivityIndicator color={colors.textMuted} style={styles.spinner} />;
   }
 
   if (!request || !mission) {

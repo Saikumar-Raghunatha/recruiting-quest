@@ -20,7 +20,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
-import { fontSizes, spacing } from '@/theme';
+import { fontFamilies, fontSizes, spacing } from '@/theme';
 import { AppThemeProvider, createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { squadInviteCode } from '@/utils/squadInvite';
 import { userFacingMessage } from '@/utils/userFacingError';
@@ -132,7 +132,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
               <Text accessibilityRole="alert" style={styles.launchError}>{error}</Text>
               <Button label="Try again" onPress={sessionError ? retrySession : () => setProfileAttempt((attempt) => attempt + 1)} />
             </>
-          ) : <ActivityIndicator color={colors.accent} />}
+          ) : <ActivityIndicator color={colors.textMuted} />}
         </SafeAreaView>
       ) : null}
     </>
@@ -174,7 +174,7 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
 
 function RootNavigator() {
   const styles = useStyles();
-  const { colors } = useAppTheme();
+  const { colors, fontsLoaded } = useAppTheme();
   const router = useRouter();
   const modalOptions = {
     presentation: 'modal',
@@ -186,7 +186,7 @@ function RootNavigator() {
         accessibilityLabel="Close"
         onPress={() => router.back()}
         style={styles.modalClose}>
-        <Ionicons name="close" size={fontSizes.xl} color={colors.accent} />
+        <Ionicons name="close" size={fontSizes.xl} color={colors.text} />
       </AccessiblePressable>
     ) : null,
   } as const;
@@ -200,8 +200,8 @@ function RootNavigator() {
         headerShown: false,
         headerTransparent: false,
         headerStyle: { backgroundColor: colors.surface },
-        headerTitleStyle: { color: colors.text },
-        headerTintColor: colors.accent,
+        headerTitleStyle: { color: colors.text, fontFamily: fontsLoaded ? fontFamilies.bold : undefined },
+        headerTintColor: colors.text,
         headerBackButtonDisplayMode: 'minimal',
         scrollEdgeEffects: { top: 'hidden' },
         contentStyle: { backgroundColor: colors.background },
@@ -233,12 +233,12 @@ function AppNavigation() {
     ...base,
     colors: {
       ...base.colors,
-      primary: colors.accent,
+      primary: colors.text,
       background: colors.background,
       card: colors.surface,
       text: colors.text,
       border: colors.border,
-      notification: colors.accent,
+      notification: colors.danger,
     },
   };
 

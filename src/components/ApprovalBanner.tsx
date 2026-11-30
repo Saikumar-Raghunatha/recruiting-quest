@@ -12,7 +12,7 @@
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -169,15 +169,10 @@ const useStyles = createThemedStyles((colors) => ({
   banner: {
     margin: spacing.md,
     backgroundColor: colors.surfaceAlt,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accent,
-    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
     padding: spacing.md,
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
   },
   text: {
     color: colors.text,

@@ -5,7 +5,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -113,7 +113,7 @@ export default function MeScreen() {
       <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>Me</Text>
+          <Text accessibilityRole="header" style={styles.title}>Me</Text>
           <AccessiblePressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
@@ -124,7 +124,7 @@ export default function MeScreen() {
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
         {!profile && !error && !isLoading ? <Text style={styles.role}>Your profile is still getting ready.</Text> : null}
 
         {profile ? (
@@ -150,7 +150,7 @@ export default function MeScreen() {
         <Card>
           <Text style={styles.sectionTitle}>Badges</Text>
           {badgeError ? <Text style={styles.error} accessibilityRole="alert">{badgeError}</Text> : null}
-          {!earnedBadgeKeys && !badgeError ? <ActivityIndicator color={colors.accent} /> : null}
+          {!earnedBadgeKeys && !badgeError ? <ActivityIndicator color={colors.textMuted} /> : null}
           <View style={styles.badgeGrid}>
             {earnedBadgeKeys && BADGES.map((badge) => {
               const earned = earnedBadgeKeys.includes(badge.key);
@@ -199,16 +199,21 @@ const useStyles = createThemedStyles((colors) => ({
   },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
   },
   titleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.md,
   },
   settingsButton: {
-    padding: spacing.md,
+    padding: spacing.sm,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.pill,
   },
   error: {
     color: colors.danger,
@@ -223,14 +228,14 @@ const useStyles = createThemedStyles((colors) => ({
     width: 56,
     height: 56,
     borderRadius: radii.pill,
-    backgroundColor: colors.accentWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accent,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarLetter: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.xl,
     fontWeight: fontWeights.bold,
   },
@@ -260,7 +265,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.sm,
   },
   devToolsMessage: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.sm,
   },
   sectionTitle: {
@@ -291,6 +296,6 @@ const useStyles = createThemedStyles((colors) => ({
     textAlign: 'center',
   },
   badgeNameUnearned: {
-    color: colors.textFaint,
+    color: colors.textMuted,
   },
 }));

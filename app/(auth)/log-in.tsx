@@ -50,7 +50,7 @@ export default function LogInScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Log in</Text>
+          <Text accessibilityRole="header" style={styles.title}>Log in</Text>
 
           <View style={styles.fields}>
             <TextField
@@ -96,9 +96,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
-    marginBottom: spacing.sm,
   },
   fields: {
     gap: spacing.md,

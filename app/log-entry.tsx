@@ -363,7 +363,7 @@ export default function LogEntryScreen() {
   }
 
   if (isLoading) {
-    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
+    return <ActivityIndicator color={colors.textMuted} style={styles.spinner} />;
   }
 
   if (loadError || !Object.hasOwn(KIND_TITLE, kind)) {
@@ -467,7 +467,7 @@ export default function LogEntryScreen() {
         <>
           <View style={styles.field}>
             <Text style={styles.label}>Linked application (optional)</Text>
-            {isLoadingApplications ? <ActivityIndicator color={colors.accent} /> : null}
+            {isLoadingApplications ? <ActivityIndicator color={colors.textMuted} /> : null}
             {applicationsError ? <Text style={styles.error}>{applicationsError}</Text> : null}
             <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.applicationRow}>
               <Chip label="None" selected={applicationId === null} onPress={() => selectInterviewApplication(null)} />

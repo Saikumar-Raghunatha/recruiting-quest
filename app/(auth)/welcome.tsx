@@ -16,8 +16,8 @@ export default function WelcomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <Text style={styles.wordmark}>🎯 Recruiting Quest</Text>
-          <Text style={styles.tagline}>Recruiting, but it's a quest.</Text>
+          <Text accessibilityRole="header" style={styles.wordmark}>Recruiting Quest</Text>
+          <Text style={styles.tagline}>One small step at a time.</Text>
         </View>
 
         <View style={styles.actions}>

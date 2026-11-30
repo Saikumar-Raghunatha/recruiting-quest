@@ -1,55 +1,43 @@
-// Applies the device's saved appearance preference and provides the current design tokens.
+// Applies the active palette and loads the bundled typefaces for themed styles.
 
-import storage from 'expo-sqlite/kv-store';
+import { useFonts } from 'expo-font';
 import * as SystemUI from 'expo-system-ui';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Appearance, Platform, StyleSheet, useColorScheme, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { Appearance, Platform, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
-import { colorsByScheme, type ThemeColors } from '@/theme';
-import { readThemePreference, resolveColorScheme, type AppColorScheme, type ThemePreference } from '@/theme/preference';
+import { colorsByScheme, fontFamilies, fontWeights, type ThemeColors } from '@/theme';
+import type { AppColorScheme } from '@/theme/preference';
 
-const STORAGE_KEY = 'recruiting-quest.appearance';
+const fontAssets = {
+  [fontFamilies.regular]: require('../../assets/fonts/Nunito-Regular.ttf'),
+  [fontFamilies.semibold]: require('../../assets/fonts/Nunito-SemiBold.ttf'),
+  [fontFamilies.bold]: require('../../assets/fonts/Nunito-Bold.ttf'),
+};
 
 type AppTheme = {
   scheme: AppColorScheme;
   colors: ThemeColors;
-  preference: ThemePreference;
-  setPreference: (preference: ThemePreference) => void;
+  fontsLoaded: boolean;
 };
 
 const AppThemeContext = createContext<AppTheme | null>(null);
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const deviceScheme = useColorScheme();
-  const [preference, setSavedPreference] = useState<ThemePreference>(() => {
-    try {
-      return readThemePreference(storage.getItemSync(STORAGE_KEY));
-    } catch {
-      return 'system';
-    }
-  });
-  const scheme = resolveColorScheme(preference, deviceScheme === 'light' || deviceScheme === 'dark' ? deviceScheme : null);
+  const scheme = 'dark';
   const colors = colorsByScheme[scheme];
+  const [fontsLoaded] = useFonts(fontAssets);
 
   useEffect(() => {
     if (Platform.OS === 'ios' || Platform.OS === 'android') {
-      Appearance.setColorScheme(preference === 'system' ? 'auto' : preference);
+      Appearance.setColorScheme(scheme);
     }
-  }, [preference]);
 
-  useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {
       // Screen backgrounds still come from the active palette.
     });
   }, [colors.background]);
 
-  const setPreference = useCallback((next: ThemePreference) => {
-    storage.setItemSync(STORAGE_KEY, next);
-    setSavedPreference(next);
-  }, []);
-
-  const value = useMemo(() => ({ scheme, colors, preference, setPreference }), [scheme, colors, preference, setPreference]);
-  return <AppThemeContext.Provider value={value}>{children}</AppThemeContext.Provider>;
+  return <AppThemeContext.Provider value={{ scheme, colors, fontsLoaded }}>{children}</AppThemeContext.Provider>;
 }
 
 export function useAppTheme(): AppTheme {
@@ -58,14 +46,30 @@ export function useAppTheme(): AppTheme {
   return value;
 }
 
-/** Builds the native style sheets once and chooses the matching one on render. */
-export function createThemedStyles<T extends Record<string, ViewStyle | TextStyle | ImageStyle>>(build: (colors: ThemeColors) => T) {
-  const styles = {
-    light: StyleSheet.create(build(colorsByScheme.light)),
-    dark: StyleSheet.create(build(colorsByScheme.dark)),
-  };
+type NativeStyles = Record<string, ViewStyle | TextStyle | ImageStyle>;
+
+function withNunito<T extends NativeStyles>(styles: T): T {
+  return Object.fromEntries(Object.entries(styles).map(([name, style]) => {
+    if (!('fontWeight' in style) && !('fontSize' in style)) return [name, style];
+
+    // The bundled files encode their own weight. Applying a system weight can override the face.
+    const { fontWeight, ...rest } = style;
+    const fontFamily = fontWeight === fontWeights.bold ? fontFamilies.bold
+      : fontWeight === fontWeights.semibold || fontWeight === fontWeights.medium ? fontFamilies.semibold
+      : fontFamilies.regular;
+    return [name, { ...rest, fontFamily }];
+  })) as T;
+}
+
+/** Builds style sheets once and uses system type while the local font files load. */
+export function createThemedStyles<T extends NativeStyles>(build: (colors: ThemeColors) => T) {
+  const light = build(colorsByScheme.light);
+  const dark = build(colorsByScheme.dark);
+  const system = { light: StyleSheet.create(light), dark: StyleSheet.create(dark) };
+  const nunito = { light: StyleSheet.create(withNunito(light)), dark: StyleSheet.create(withNunito(dark)) };
 
   return function useThemedStyles(): T {
-    return styles[useAppTheme().scheme];
+    const { scheme, fontsLoaded } = useAppTheme();
+    return (fontsLoaded ? nunito : system)[scheme];
   };
 }

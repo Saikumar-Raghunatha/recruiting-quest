@@ -22,9 +22,9 @@ export default function StatsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.heading}>Stats</Text>
+        <Text accessibilityRole="header" style={styles.title}>Stats</Text>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
         {!stats && !isLoading && !error ? <Text style={styles.comparison}>Your profile is still getting ready.</Text> : null}
         {isEmpty && !error ? <FirstApplicationCard /> : null}
         {stats ? (
@@ -64,7 +64,7 @@ export default function StatsScreen() {
                 </Text>
               </Card>
             ) : (
-              <Text style={styles.comparison}>Log an application to see your response rate and weekly totals.</Text>
+              <Text style={styles.comparison}>Your response rate will appear after your first application.</Text>
             )}
           </>
         ) : null}
@@ -75,8 +75,9 @@ export default function StatsScreen() {
 
 const useStyles = createThemedStyles((colors) => ({
   safeArea: { flex: 1, backgroundColor: colors.background },
-  content: { gap: spacing.md, padding: spacing.lg, paddingBottom: spacing.xxxl },
+  content: { gap: spacing.xl, padding: spacing.xl, paddingBottom: spacing.xxxl },
   row: { flexDirection: 'row', gap: spacing.md },
+  title: { color: colors.text, fontSize: fontSizes.display, fontWeight: fontWeights.bold },
   heading: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   comparison: { color: colors.textMuted, fontSize: fontSizes.md },
   error: { color: colors.danger, fontSize: fontSizes.sm },

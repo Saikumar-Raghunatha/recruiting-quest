@@ -110,7 +110,7 @@ export default function OnboardingScreen() {
           label="Display name"
           value={displayName}
           onChangeText={setDisplayName}
-          placeholder="How your squad will see you"
+          placeholder="e.g. Sas"
           autoCapitalize="words"
         />
 
@@ -184,7 +184,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
   },
   field: {

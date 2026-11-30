@@ -3,7 +3,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, Share, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -178,13 +178,17 @@ export default function SquadScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
+          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.textMuted} />
         }>
-        {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+        <Text accessibilityRole="header" style={styles.title}>Squad</Text>
+        {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
         {!squad && !isLoading && !error ? (
-          <Button label="Create or join a squad" onPress={() => router.push('/(setup)/squad-setup')} />
+          <Card>
+            <Text style={styles.empty}>Recruiting feels a little easier with teammates.</Text>
+            <Button label="Create or join a squad" onPress={() => router.push('/(setup)/squad-setup')} />
+          </Card>
         ) : null}
 
         {squad && stats ? (
@@ -218,6 +222,7 @@ export default function SquadScreen() {
                     accessibilityLabel="Weekly goal (applications)"
                     label="Weekly goal (applications)"
                     keyboardType="number-pad"
+                    placeholder="e.g. 10 applications"
                     value={settings.goalInput}
                     disabledReason={isSavingSettings ? 'Your squad settings are being saved.' : null}
                     onChangeText={(goalInput) => setSettings({ ...settings, goalInput })}
@@ -248,7 +253,7 @@ export default function SquadScreen() {
                 </Text>
               ) : null}
               {stats.raid && stats.raid.current === 0 ? (
-                <Text style={styles.cardSubtitle}>Log an application dated this week to start your squad’s progress.</Text>
+                <Text style={styles.cardSubtitle}>One application this week gets your squad started.</Text>
               ) : stats.raid ? (
                 <>
                   <View
@@ -259,7 +264,7 @@ export default function SquadScreen() {
                     <View style={[styles.fill, stats.raid.reached && styles.fillComplete, { width: `${stats.progressPercent}%` }]} />
                   </View>
                   <View style={styles.cardHeader}>
-                    <Text style={styles.cardSubtitle}>{stats.raid.current}/{stats.raid.target} applications</Text>
+                    <Text style={styles.cardSubtitle}>{stats.raid.current} of {stats.raid.target} done. {stats.raid.reached ? 'Goal reached!' : stats.progressPercent >= 60 ? 'Almost there.' : 'Keep going.'}</Text>
                     <Text style={styles.cardSubtitle}>{stats.daysLeft} {stats.daysLeft === 1 ? 'day' : 'days'} left</Text>
                   </View>
                 </>
@@ -375,7 +380,7 @@ export default function SquadScreen() {
 
         <Text style={styles.sectionLabel}>Activity</Text>
         {feed.length === 0 && !isLoading && !error ? (
-          <Text style={styles.empty}>No activity yet.</Text>
+          <Text style={styles.empty}>Your squad’s updates will show up here.</Text>
         ) : (
           feed.map((item) => (
             <View key={item.id} style={styles.feedRow}>
@@ -395,10 +400,11 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.background,
   },
   content: {
-    gap: spacing.md,
-    padding: spacing.lg,
+    gap: spacing.xl,
+    padding: spacing.xl,
     paddingBottom: spacing.xxxl,
   },
+  title: { color: colors.text, fontSize: fontSizes.display, fontWeight: fontWeights.bold },
   error: {
     color: colors.danger,
     fontSize: fontSizes.sm,
@@ -411,7 +417,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexWrap: 'wrap',
   },
   inviteCode: {
-    backgroundColor: colors.accentWash,
+    backgroundColor: colors.surfaceAlt,
     borderRadius: radii.md,
     padding: spacing.md,
     flexDirection: 'row',
@@ -454,12 +460,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accentWash,
+    backgroundColor: colors.surfaceAlt,
   },
   avatarInitial: {
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
-    color: colors.accentSoft,
+    color: colors.text,
   },
   cardTitle: {
     color: colors.text,
@@ -488,8 +494,8 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'space-between',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accent,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: radii.md,
     padding: spacing.md,
   },
@@ -500,16 +506,16 @@ const useStyles = createThemedStyles((colors) => ({
     flex: 1,
   },
   rowAction: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.bold,
   },
   feedRow: {
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
     gap: spacing.xs,
   },
   feedMessage: {
@@ -517,7 +523,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.sm,
   },
   feedTime: {
-    color: colors.textFaint,
+    color: colors.textMuted,
     fontSize: fontSizes.xs,
   },
 }));

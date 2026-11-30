@@ -21,6 +21,7 @@ export function SquadSizeField({ value, onChange, disabledReason }: Props) {
       {value !== null ? (
         <TextField
           label="Max squad size"
+          placeholder="e.g. 5 members"
           keyboardType="number-pad"
           value={value}
           disabledReason={disabledReason}

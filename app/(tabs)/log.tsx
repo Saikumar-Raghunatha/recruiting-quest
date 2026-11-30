@@ -5,10 +5,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
@@ -35,11 +36,11 @@ const SEGMENTS: { key: LogEntryKind; label: string }[] = [
 ];
 
 const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, keyof ThemeColors> = {
-  applied: 'locked',
-  responded: 'accent',
-  interviewing: 'statusWarning',
-  offer: 'statusSuccess',
-  rejected: 'statusDanger',
+  applied: 'textMuted',
+  responded: 'info',
+  interviewing: 'info',
+  offer: 'success',
+  rejected: 'danger',
 };
 
 const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
@@ -51,9 +52,9 @@ const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
 };
 
 const INTERVIEW_OUTCOME_COLOR: Record<InterviewOutcome, keyof ThemeColors> = {
-  pending: 'locked',
-  passed: 'statusSuccess',
-  failed: 'statusDanger',
+  pending: 'textMuted',
+  passed: 'success',
+  failed: 'danger',
 };
 
 function capitalize(value: string): string {
@@ -108,6 +109,7 @@ export default function LogScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <HeaderBar />
+      <Text accessibilityRole="header" style={styles.title}>Log</Text>
       <View style={styles.segmentedControl}>
         {SEGMENTS.map((item) => (
           <AccessiblePressable
@@ -126,14 +128,14 @@ export default function LogScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <ScrollView contentContainerStyle={styles.list}>
-        {isLoading && !error ? <ActivityIndicator color={colors.accent} /> : null}
+        {isLoading && !error ? <ActivityIndicator color={colors.textMuted} /> : null}
 
         {segment === 'application' && applications ? (
           showApplicationStart ? (
-            <>
-              <Text style={styles.empty}>Save a company and role here so you can track what happens next.</Text>
+            <Card>
+              <Text style={styles.empty}>Your next step starts with one application.</Text>
               <Button label="Log an application" onPress={() => openEntry('application')} />
-            </>
+            </Card>
           ) : (
             applications.map((application) => (
               <AccessiblePressable
@@ -147,8 +149,8 @@ export default function LogScreen() {
                     {application.role} · {formatDate(application.appliedOn)}
                   </Text>
                 </View>
-                <View style={[styles.chip, { backgroundColor: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>
-                  <Text style={styles.chipLabel}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
+                <View style={styles.chip}>
+                  <Text style={[styles.chipLabel, { color: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
                 </View>
               </AccessiblePressable>
             ))
@@ -157,7 +159,7 @@ export default function LogScreen() {
 
         {segment === 'coffee_chat' && coffeeChats ? (
           coffeeChats.length === 0 ? (
-            <Text style={styles.empty}>No coffee chats yet. Tap + to log your first one.</Text>
+            <Card><Text style={styles.empty}>Add a coffee chat to remember who you met.</Text></Card>
           ) : (
             coffeeChats.map((chat) => (
               <AccessiblePressable key={chat.id} style={styles.row} accessibilityHint="Opens this coffee chat for editing" onPress={() => openEntry('coffee_chat', chat.id)}>
@@ -174,7 +176,7 @@ export default function LogScreen() {
 
         {segment === 'interview' && interviews ? (
           interviews.length === 0 ? (
-            <Text style={styles.empty}>No interviews yet. Tap + to log your first one.</Text>
+            <Card><Text style={styles.empty}>Your interviews will show up here as you log them.</Text></Card>
           ) : (
             interviews.map((interview) => (
               <AccessiblePressable key={interview.id} style={styles.row} accessibilityHint="Opens this interview for editing" onPress={() => openEntry('interview', interview.id)}>
@@ -184,8 +186,8 @@ export default function LogScreen() {
                     {capitalize(interview.round)} · {formatDate(interview.interviewDate)}
                   </Text>
                 </View>
-                <View style={[styles.chip, { backgroundColor: colors[INTERVIEW_OUTCOME_COLOR[interview.outcome]] }]}>
-                  <Text style={styles.chipLabel}>{capitalize(interview.outcome)}</Text>
+                <View style={styles.chip}>
+                  <Text style={[styles.chipLabel, { color: colors[INTERVIEW_OUTCOME_COLOR[interview.outcome]] }]}>{capitalize(interview.outcome)}</Text>
                 </View>
               </AccessiblePressable>
             ))
@@ -199,7 +201,7 @@ export default function LogScreen() {
           onPress={() => openEntry(segment)}
           accessibilityRole="button"
           accessibilityLabel={segment === 'application' ? 'Add application' : segment === 'coffee_chat' ? 'Add coffee chat' : 'Add interview'}>
-          <Ionicons name="add" size={28} color={colors.textOnAccent} />
+          <Ionicons name="add" size={fontSizes.xxl} color={colors.textOnAccent} />
         </AccessiblePressable>
       ) : null}
     </SafeAreaView>
@@ -211,22 +213,34 @@ const useStyles = createThemedStyles((colors) => ({
     flex: 1,
     backgroundColor: colors.background,
   },
+  title: {
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.lg,
+    color: colors.text,
+    fontSize: fontSizes.display,
+    fontWeight: fontWeights.bold,
+  },
   segmentedControl: {
     flexDirection: 'row',
     margin: spacing.lg,
+    marginHorizontal: spacing.xl,
     backgroundColor: colors.surface,
-    borderRadius: radii.md,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.xs,
     gap: spacing.xs,
   },
   segment: {
     flex: 1,
     paddingVertical: spacing.sm,
-    borderRadius: radii.sm,
+    borderRadius: radii.lg,
     alignItems: 'center',
   },
   segmentActive: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.controlBorder,
   },
   segmentLabel: {
     color: colors.textMuted,
@@ -234,11 +248,11 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.semibold,
   },
   segmentLabelActive: {
-    color: colors.textOnAccent,
+    color: colors.text,
   },
   list: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxxl * 2,
   },
   row: {
@@ -247,10 +261,10 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'space-between',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
   },
   rowMain: {
     flex: 1,
@@ -266,20 +280,18 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.sm,
   },
   chip: {
+    backgroundColor: colors.background,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     borderRadius: radii.pill,
   },
   chipLabel: {
-    color: colors.textOnAccent,
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.semibold,
   },
   empty: {
     color: colors.textMuted,
     fontSize: fontSizes.sm,
-    textAlign: 'center',
-    marginTop: spacing.xxl,
   },
   error: {
     color: colors.danger,
@@ -290,16 +302,11 @@ const useStyles = createThemedStyles((colors) => ({
     position: 'absolute',
     right: spacing.xl,
     bottom: spacing.xl,
-    width: 56,
-    height: 56,
+    width: spacing.xxxl + spacing.sm,
+    height: spacing.xxxl + spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
   },
 }));

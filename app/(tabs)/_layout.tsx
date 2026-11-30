@@ -1,4 +1,4 @@
-// The bottom tab bar: Journey, Log, Squad, Stats, Me, with burnt orange on the active tab.
+// The bottom tab bar: Journey, Log, Squad, Stats, Me, with ember on the active tab.
 
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs, type BottomTabBarButtonProps } from 'expo-router/js-tabs';
@@ -6,13 +6,13 @@ import { Platform } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 
-import { fontSizes, fontWeights, minTapTarget, type ThemeColors } from '@/theme';
+import { fontFamilies, fontSizes, fontWeights, minTapTarget, spacing, type ThemeColors } from '@/theme';
 import { useAppTheme } from '@/theme/ThemeProvider';
 
 /** One icon factory per tab, so each screen below stays a single line. */
 function tabIcon(name: keyof typeof Ionicons.glyphMap, colors: ThemeColors) {
   return ({ focused }: { focused: boolean }) => (
-    <Ionicons name={name} size={24} color={focused ? colors.accentSoft : colors.textFaint} />
+    <Ionicons name={name} size={spacing.xl} color={focused ? colors.accent : colors.textMuted} />
   );
 }
 
@@ -34,22 +34,23 @@ function nativeTabButton(props: BottomTabBarButtonProps) {
 }
 
 export default function TabsLayout() {
-  const { colors } = useAppTheme();
+  const { colors, fontsLoaded, scheme } = useAppTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarItemStyle: { minHeight: minTapTarget, minWidth: minTapTarget },
         ...(Platform.OS !== 'web' ? { tabBarButton: nativeTabButton } : {}),
-        tabBarActiveTintColor: colors.accentSoft,
-        tabBarInactiveTintColor: colors.textFaint,
+        tabBarActiveTintColor: scheme === 'dark' ? colors.accent : colors.text,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
+          borderTopWidth: 1,
         },
         tabBarLabelStyle: {
           fontSize: fontSizes.xs,
-          fontWeight: fontWeights.semibold,
+          ...(fontsLoaded ? { fontFamily: fontFamilies.semibold } : { fontWeight: fontWeights.semibold }),
         },
         sceneStyle: { backgroundColor: colors.background },
       }}>

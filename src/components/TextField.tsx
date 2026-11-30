@@ -1,7 +1,7 @@
 // Reusable labeled text input, with an optional inline error line underneath.
 
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { fontSizes, fontWeights, minTapTarget, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -25,7 +25,7 @@ export function TextField({
       <Text style={styles.label}>{label}</Text>
       <TextInput
         keyboardAppearance={scheme}
-        placeholderTextColor={disabled ? colors.disabledText : colors.textFaint}
+        placeholderTextColor={disabled ? colors.disabledText : colors.textMuted}
         {...inputProps}
         editable={!disabled}
         accessibilityLabel={accessibilityLabel ?? label}
@@ -53,9 +53,9 @@ const useStyles = createThemedStyles((colors) => ({
   input: {
     minHeight: minTapTarget,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.controlBorder,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     color: colors.text,

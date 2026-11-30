@@ -33,7 +33,8 @@ export function AccessibleSwitch({ label, value, onValueChange, disabledReason }
             value={value}
             accessible={false}
             disabled={disabled}
-            trackColor={{ false: colors.disabledBorder, true: colors.accent }}
+            trackColor={{ false: colors.disabledBorder, true: colors.textMuted }}
+            thumbColor={value ? colors.background : colors.text}
           />
         </View>
       </AccessiblePressable>

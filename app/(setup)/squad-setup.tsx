@@ -163,12 +163,12 @@ export default function SquadSetupScreen() {
         contentContainerStyle={styles.content}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Join forces</Text>
+        <Text accessibilityRole="header" style={styles.title}>Find your squad</Text>
 
         {code ? joinCard : null}
 
         <Card>
-          <Text style={styles.cardTitle}>Create a squad</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Create a squad</Text>
           <TextField
             label="Squad name"
             value={squadName}
@@ -178,6 +178,7 @@ export default function SquadSetupScreen() {
           <TextField
             accessibilityLabel="Weekly goal (applications)"
             label="Weekly goal (applications)"
+            placeholder="e.g. 10 applications"
             value={weeklyGoalInput}
             onChangeText={setWeeklyGoalInput}
             keyboardType="number-pad"
@@ -200,12 +201,12 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.background,
   },
   content: {
-    gap: spacing.lg,
+    gap: spacing.xl,
     padding: spacing.xl,
   },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
   },
   cardTitle: {
@@ -221,7 +222,7 @@ const useStyles = createThemedStyles((colors) => ({
     padding: spacing.xl,
   },
   code: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
     letterSpacing: 4,

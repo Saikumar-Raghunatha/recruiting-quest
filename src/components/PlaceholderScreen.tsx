@@ -1,6 +1,6 @@
 // Temporary themed placeholder used by every route until its real screen is built.
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles } from '@/theme/ThemeProvider';
@@ -42,15 +42,15 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.bold,
   },
   badge: {
-    backgroundColor: colors.accentWash,
-    borderColor: colors.accent,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.border,
+    borderWidth: 1,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
   route: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.sm,
   },
   note: {

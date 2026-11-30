@@ -1,6 +1,6 @@
 // Reusable action button with readable blocked states and an explanation.
 
-import { ActivityIndicator, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
@@ -50,8 +50,8 @@ export function Button({ label, accessibilityLabel, onPress, variant = 'primary'
 const useStyles = createThemedStyles((colors) => ({
   group: { gap: spacing.xs },
   base: {
-    minHeight: 48,
-    borderRadius: radii.md,
+    minHeight: spacing.xxxl,
+    borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -60,11 +60,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.sm,
   },
   primary: { backgroundColor: colors.accent },
-  secondary: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.controlBorder },
+  secondary: { borderWidth: 1, borderColor: colors.controlBorder },
   disabled: { backgroundColor: colors.disabledSurface, borderColor: colors.disabledBorder, borderWidth: 1 },
   pressed: { transform: [{ scale: 0.98 }] },
-  primaryLabel: { color: colors.textOnAccent, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1 },
-  secondaryLabel: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1 },
+  primaryLabel: { color: colors.textOnAccent, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1, textAlign: 'center' },
+  secondaryLabel: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1, textAlign: 'center' },
   disabledLabel: { color: colors.disabledText },
   helper: { color: colors.textMuted, fontSize: fontSizes.sm },
 }));

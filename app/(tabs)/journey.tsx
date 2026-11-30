@@ -8,6 +8,7 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { FirstApplicationCard } from '@/components/FirstApplicationCard';
 import { HeaderBar } from '@/components/HeaderBar';
@@ -50,18 +51,33 @@ export default function JourneyScreen() {
   const showFirstApplication = !isInitialLoad && !error && profile?.xpTotal === 0
     && missions.length > 0 && !missions.some((mission) => mission.status === 'completed');
 
+  const todayMission = missions.find((mission) => mission.status === 'available');
+  const hour = new Date().getHours();
+  const timeOfDay = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  const firstName = profile?.displayName?.trim().split(/\s+/)[0];
+  const greeting = `Good ${timeOfDay}${firstName ? `, ${firstName}` : ''}`;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <HeaderBar />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Your journey</Text>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={styles.title}>{greeting}</Text>
+          <HeaderBar onJourney hasApplicationHero={showFirstApplication} />
+        </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {isInitialLoad ? <ActivityIndicator color={colors.accent} /> : null}
+        {isInitialLoad ? <ActivityIndicator color={colors.textMuted} /> : null}
         {!isInitialLoad && !error && missions.length === 0 ? (
-          <Text style={styles.empty}>No missions yet.</Text>
+          <Card><Text style={styles.empty}>Your missions will show up here when they’re ready.</Text></Card>
         ) : null}
-        {showFirstApplication ? <FirstApplicationCard /> : null}
+        {showFirstApplication ? <FirstApplicationCard isTodaysMission /> : null}
+        {!isInitialLoad && !error && !showFirstApplication && todayMission ? (
+          <Card>
+            <Text style={styles.kicker}>Today’s mission</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{getMissionTitle(todayMission, aiEnabled)}</Text>
+            <Button label="Open mission" onPress={() => router.push(`/mission/${todayMission.id}`)} />
+          </Card>
+        ) : null}
 
         {!isLoading && recommendedMissions.length > 0 ? (
           <View style={styles.recommendedSection}>
@@ -99,12 +115,14 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.background,
   },
   content: {
-    gap: spacing.lg,
+    gap: spacing.xl,
     padding: spacing.xl,
   },
+  intro: { gap: spacing.xs },
+  kicker: { color: colors.textMuted, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
   },
   error: {
@@ -122,7 +140,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   recommendedCard: {
     gap: spacing.xs,
-    borderColor: colors.accent,
   },
   recommendedTitle: {
     color: colors.text,
@@ -130,7 +147,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.semibold,
   },
   recommendedReason: {
-    color: colors.accentSoft,
+    color: colors.textMuted,
     fontSize: fontSizes.sm,
   },
 }));

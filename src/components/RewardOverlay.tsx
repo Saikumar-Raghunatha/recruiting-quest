@@ -5,7 +5,7 @@
 
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { useGame } from '@/context/GameContext';
@@ -79,18 +79,14 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accent,
-    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.xxl,
-    shadowColor: colors.accent,
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
   },
   xpText: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.xxl,
     fontWeight: fontWeights.bold,
   },

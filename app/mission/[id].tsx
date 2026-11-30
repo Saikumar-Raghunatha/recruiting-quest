@@ -2,10 +2,13 @@
 // tip, and the evidence section — 'link', 'log_count' and 'approval' (docs/08 Step 7) all
 // work. No XP is awarded for 'approval' until a squadmate approves it (GameContext).
 
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Share, Text, View } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
+import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
@@ -37,6 +40,7 @@ const LOG_KIND_LABEL: Record<string, string> = {
 export default function MissionDetailScreen() {
   const styles = useStyles();
   const { colors } = useAppTheme();
+  const [expandedTip, setExpandedTip] = useState(false);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const {
@@ -165,7 +169,7 @@ export default function MissionDetailScreen() {
   }
 
   if (isMissionsLoading) {
-    return <ActivityIndicator color={colors.accent} style={styles.spinner} />;
+    return <ActivityIndicator color={colors.textMuted} style={styles.spinner} />;
   }
 
   if (!mission) {
@@ -194,7 +198,7 @@ export default function MissionDetailScreen() {
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{displayTitle}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{displayTitle}</Text>
       {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
 
       <View style={styles.metaRow}>
@@ -214,13 +218,20 @@ export default function MissionDetailScreen() {
       ) : null}
 
       {displayTip ? (
-        <View style={styles.tipBox}>
-          <Text style={styles.tipLabel}>Tip</Text>
-          <Text style={styles.tip}>{displayTip}</Text>
+        <View style={styles.tipSection}>
+          <AccessiblePressable
+            style={styles.tipButton}
+            accessibilityLabel="Mission tip"
+            accessibilityState={{ expanded: expandedTip }}
+            onPress={() => setExpandedTip((expanded) => !expanded)}>
+            <Ionicons name="information-circle-outline" size={fontSizes.xl} color={colors.info} />
+            <Text style={styles.tipLabel}>Mission tip</Text>
+          </AccessiblePressable>
+          {expandedTip ? <Text style={styles.tip}>{displayTip}</Text> : null}
         </View>
       ) : null}
 
-      <View style={styles.evidenceSection}>
+      <Card>
         <Text style={styles.sectionLabel}>Evidence</Text>
 
         {mission.evidenceType === 'link' ? (
@@ -251,19 +262,19 @@ export default function MissionDetailScreen() {
           ) : (
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
-                : progress === null ? <ActivityIndicator color={colors.accent} />
+                : progress === null ? <ActivityIndicator color={colors.textMuted} />
                 : progress.tailored === null
-                  ? <Text style={styles.progress}>{progress.count} / {mission.targetCount}</Text>
+                  ? <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>
                   : (
                     <>
-                      <Text style={styles.progress}>{progress.count} / {mission.targetCount} applications logged</Text>
-                      <Text style={styles.progress}>{progress.tailored} / {APPLICATION_TAILORING_TARGET} résumé tailoring notes</Text>
+                      <Text style={styles.progress}>{progress.count} of {mission.targetCount} applications logged</Text>
+                      <Text style={styles.progress}>{progress.tailored} of {APPLICATION_TAILORING_TARGET} résumé tailoring notes</Text>
                     </>
                   )}
               {progress && progress.tailored !== null && progress.count >= mission.targetCount ? (
-                <Button label="Open Log to add notes" variant="secondary" onPress={() => router.navigate('/log')} />
+                <Button label="Open Log to add notes" onPress={() => router.navigate('/log')} />
               ) : (
-                <Button label={`Add ${logKindLabel}`} variant="secondary" onPress={handleAddLogEntry} />
+                <Button label={`Add ${logKindLabel}`} onPress={handleAddLogEntry} />
               )}
             </>
           )
@@ -300,7 +311,7 @@ export default function MissionDetailScreen() {
                   <Button label="Ask squad to confirm" onPress={handleAskSquad} loading={isAskingSquad} />
                 </>
               ) : isSquadLoading ? (
-                <ActivityIndicator color={colors.accent} />
+                <ActivityIndicator color={colors.textMuted} />
               ) : squad ? (
                 <>
                   <Text style={styles.progress}>Invite a teammate to review this mission with you.</Text>
@@ -316,7 +327,7 @@ export default function MissionDetailScreen() {
             </>
           )
         ) : null}
-      </View>
+      </Card>
     </StackScrollView>
   );
 }
@@ -331,7 +342,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   title: {
     color: colors.text,
-    fontSize: fontSizes.xxl,
+    fontSize: fontSizes.display,
     fontWeight: fontWeights.bold,
   },
   metaRow: {
@@ -345,40 +356,37 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.sm,
   },
   xp: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
   },
   description: {
     color: colors.text,
     fontSize: fontSizes.md,
-    lineHeight: 22,
+    lineHeight: fontSizes.xl,
   },
   reason: {
-    color: colors.accentSoft,
+    color: colors.text,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
   },
-  tipBox: {
-    backgroundColor: colors.accentWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accent,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.xs,
+  tipSection: { gap: spacing.sm },
+  tipButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
   },
   tipLabel: {
-    color: colors.accentSoft,
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.semibold,
-  },
-  tip: {
     color: colors.text,
     fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
   },
-  evidenceSection: {
-    gap: spacing.md,
-  },
+  tip: { color: colors.textMuted, fontSize: fontSizes.md, lineHeight: fontSizes.xl },
   sectionLabel: {
     color: colors.textMuted,
     fontSize: fontSizes.sm,
@@ -390,7 +398,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: fontWeights.semibold,
   },
   locked: {
-    color: colors.textFaint,
+    color: colors.textMuted,
     fontSize: fontSizes.sm,
   },
   progress: {

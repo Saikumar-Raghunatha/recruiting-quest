@@ -5,7 +5,7 @@
 
 ## Current status
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
-- **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
+- **Next step:** Check the warm dark layout on both demo phones and run the full Step 12 script twice. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
@@ -133,6 +133,13 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Warm dark restyle (2026-11-30)
+**What changed:** One theme module supplies the warm palettes, spacing, radii, and Nunito typography. Dark is active for this release. Light tokens are available in code and the prior Appearance selector is hidden. Ember accents mark primary actions, active tabs, and progress. Journey shows a local-time greeting, a separate streak line, and one hero for the existing first-application shortcut or the first available mission. Mission tips expand inline, and empty states and progress use shorter copy.
+**Packages and schema:** Nunito is bundled with its license and loads through the existing Expo Font dependency. The Expo SDK and Supabase schema are unchanged.
+**Checks:** TypeScript, 157 Jest tests, Expo Doctor (20/20), and iOS and Android exports passed. Expo Go on iOS rendered Log in, Create Account, Journey, Log, Squad, Stats, Mission detail, and Create Squad. The simulator also showed the optional size field, the inline mission tip, and Settings. Contrast tests cover both palettes and the 44-point minimum.
+**Phone checks:** Open all eight restyled screens. On Journey, check the greeting, streak details, and the hero action on a fresh account and an account with progress. Confirm the header shortcut and Me settings target are easy to tap on the smaller phone. Check readable disabled controls and 44-point targets on chips, icons, and toggles. Run the full four-minute demo twice on both phones with `EXPO_PUBLIC_DEV_TOOLS=false` and confirm the Me tab has no Dev tools section and neither run crashes or shows a red screen. See the [build plan](docs/08-build-plan.md).
+**Next step:** Complete the two physical-phone rehearsals.
 
 ### Step 12 follow-up – Accessibility and contrast (2026-11-30)
 **What changed:** Disabled actions use their own surface, border, and text tokens, with a visible explanation for the blocked action. Their labels measure 7.21:1 in Light and 7.25:1 in Dark. Buttons keep their names while loading. Inputs expose labels and errors. Shared focusable controls use a visible focus outline and a 44-point minimum target. Tabs, switches, and review checkboxes expose their state to screen readers.

@@ -10,7 +10,7 @@ export default function Index() {
   const { colors } = useAppTheme();
   return (
     <View style={styles.container}>
-      <ActivityIndicator color={colors.accent} size="large" />
+      <ActivityIndicator color={colors.textMuted} size="large" />
     </View>
   );
 }
