@@ -18,7 +18,7 @@ import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
 import type { LogProgress } from '@/game/missionProgress';
 import { buildUserStats, type UserStats } from '@/game/stats';
-import { MILESTONE_REASON, MILESTONE_XP, updateStreaks } from '@/game/streaks';
+import { toLocalDateString } from '@/utils/dates';
 import {
   levelFor,
   perEntryXp,
@@ -62,7 +62,9 @@ import {
   insertXpEvent,
   postActivityFeedItem,
   sumTodayPerEntryXp,
-  updateStreakFields,
+  getMyStreak,
+  syncMyStreak,
+  useMyStreakFreeze,
   syncMyXp,
 } from '@/repo/xpRepo';
 import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
@@ -87,6 +89,8 @@ export type RewardPayload = {
 
 type GameContextValue = {
   profile: Profile | null;
+  canUseStreakFreeze: boolean;
+  applyStreakFreeze: () => Promise<void>;
   missions: UserMission[];
   aiEnabled: boolean;
   aiKeyRejected: boolean;
@@ -137,6 +141,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id ?? null;
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [freezeAvailableFor, setFreezeAvailableFor] = useState<string | null>(null);
   const [missions, setMissions] = useState<UserMission[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -186,10 +191,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const version = preferenceVersion.current;
     const read = ++profileRead.current;
     try {
-      const fresh = await getMyProfile(userId);
+      const [fresh, streak] = await Promise.all([
+        getMyProfile(userId),
+        getMyStreak().catch(() => null),
+      ]);
       if (activeUser.current !== userId || read !== profileRead.current || version !== preferenceVersion.current) return;
       const pending = pendingPreference.current;
-      setProfile(fresh && pending?.userId === userId ? { ...fresh, aiEnabled: pending.enabled } : fresh);
+      const current = fresh && streak ? {
+        ...fresh,
+        dailyStreak: streak.dailyStreak,
+        weeklyStreak: streak.weeklyStreak,
+        lastActiveDate: streak.lastActiveDate,
+        streakFrozenOn: streak.streakFrozenOn,
+        bestDailyStreak: Math.max(fresh.bestDailyStreak, streak.bestDailyStreak),
+        bestWeeklyStreak: Math.max(fresh.bestWeeklyStreak, streak.bestWeeklyStreak),
+      } : fresh;
+      setFreezeAvailableFor(current && streak?.canFreeze ? userId : null);
+      setProfile(current && pending?.userId === userId ? { ...current, aiEnabled: pending.enabled } : current);
       setProfileError(null);
     } catch (err) {
       if (activeUser.current === userId && read === profileRead.current) {
@@ -197,6 +215,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [userId]);
+
+  const applyStreakFreeze = useCallback(async () => {
+    try {
+      await useMyStreakFreeze();
+    } finally {
+      await refreshProfile();
+    }
+  }, [refreshProfile]);
 
   const refreshMissions = useCallback(async () => {
     if (!userId) return;
@@ -382,14 +408,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, refresh]);
 
-  // Foreground re-run (docs/04 §5's "the app comes to the foreground" trigger) — cheap,
-  // catches anything missed while the app was backgrounded.
+  // Update streak display when midnight or a timezone change occurs.
   useEffect(() => {
+    const calendarKey = () => `${toLocalDateString(new Date())} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    let localCalendar = calendarKey();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') runRecommendationEngine();
+      if (state !== 'active') return;
+      localCalendar = calendarKey();
+      void refreshProfile();
+      void runRecommendationEngine();
     });
-    return () => subscription.remove();
-  }, [runRecommendationEngine]);
+    const timer = setInterval(() => {
+      const nextCalendar = calendarKey();
+      if (nextCalendar === localCalendar) return;
+      localCalendar = nextCalendar;
+      void refreshProfile();
+    }, 30_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [refreshProfile, runRecommendationEngine]);
 
   /**
    * docs/05 §8's order of operations, steps 1–7. Called once per user action with every
@@ -413,10 +452,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const today = new Date();
       const prevLevel = profile.level;
 
-      // Steps 1–2: write each source's xp_events row, summing as we go.
+      const hasQualifyingAction = sources.some((source) =>
+        source.kind === 'mission' || (source.kind === 'log_entry' && source.entryKind !== 'rejection'),
+      );
+      const streakUpdate = hasQualifyingAction ? await syncMyStreak().catch(() => null) : null;
+      const streakResult = streakUpdate?.streak ?? profile;
+
+      // Pay individual XP separately from streak participation and milestone rewards.
       let perEntryXpToday = await sumTodayPerEntryXp(userId, today);
       let reviewsRewardedToday = await countTodayXpEventsWithReason(userId, REVIEW_REASON, today);
-      let xpAwarded = 0;
+      let xpAwarded = streakUpdate?.xpAwarded ?? 0;
       const processedSources: XpSource[] = [];
 
       for (const source of sources) {
@@ -448,33 +493,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
         processedSources.push(source);
       }
-      if (processedSources.length === 0) {
+      if (processedSources.length === 0 && xpAwarded === 0) {
+        if (hasQualifyingAction) await refreshProfile();
         // A rejected application edit still needs the usual recommendation refresh.
         if (sources.some((source) => source.kind === 'log_entry' && source.entryKind === 'rejection')) {
           await runRecommendationEngine();
         }
         return;
       }
-
-      // Step 3: streaks + milestone XP (milestone XP goes back through steps 1–2; the
-      // streak update itself isn't re-run for it, per docs/05 §8).
-      const streakResult = updateStreaks(
-        { dailyStreak: profile.dailyStreak, weeklyStreak: profile.weeklyStreak, lastActiveDate: profile.lastActiveDate },
-        today,
-      );
-      for (const milestone of streakResult.milestones) {
-        const amount = MILESTONE_XP[milestone];
-        await insertXpEvent(userId, amount, MILESTONE_REASON[milestone]);
-        xpAwarded += amount;
-      }
-
-      await updateStreakFields(userId, {
-        dailyStreak: streakResult.dailyStreak,
-        weeklyStreak: streakResult.weeklyStreak,
-        bestDailyStreak: Math.max(profile.bestDailyStreak, streakResult.dailyStreak),
-        bestWeeklyStreak: Math.max(profile.bestWeeklyStreak, streakResult.weeklyStreak),
-        lastActiveDate: streakResult.lastActiveDate,
-      });
 
       // Step 4: badges. realInterviewApproved/offerApproved come from the missions we
       // already have loaded; reviewsCompleted is every review this user has ever submitted
@@ -650,6 +676,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const value = useMemo<GameContextValue>(
     () => ({
       profile,
+      canUseStreakFreeze: Boolean(userId && userId === freezeAvailableFor),
+      applyStreakFreeze,
       missions,
       aiEnabled: Boolean(profile?.aiEnabled && aiProvider.isConfigured()),
       aiKeyRejected,
@@ -676,6 +704,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }),
     [
       profile,
+      userId,
+      freezeAvailableFor,
+      applyStreakFreeze,
       missions,
       aiKeyRejected,
       setAiEnabled,

@@ -21,6 +21,7 @@ export type Profile = {
   weeklyStreak: number;
   bestWeeklyStreak: number;
   lastActiveDate: string | null;
+  streakFrozenOn: string | null;
   aiEnabled: boolean;
   isBot: boolean;
   createdAt: string;
@@ -42,6 +43,7 @@ type ProfileRow = {
   weekly_streak: number;
   best_weekly_streak: number;
   last_active_date: string | null;
+  streak_frozen_on?: string | null;
   ai_enabled: boolean;
   is_bot: boolean;
   created_at: string;
@@ -63,6 +65,7 @@ function toProfile(row: ProfileRow): Profile {
     weeklyStreak: row.weekly_streak,
     bestWeeklyStreak: row.best_weekly_streak,
     lastActiveDate: row.last_active_date,
+    streakFrozenOn: row.streak_frozen_on ?? null,
     aiEnabled: row.ai_enabled,
     isBot: row.is_bot,
     createdAt: row.created_at,

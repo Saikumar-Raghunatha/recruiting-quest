@@ -84,10 +84,11 @@ function eventDay(event: XpLedgerEvent): string {
   return toLocalDateString(new Date(event.createdAt));
 }
 
-function earnedStreakXp(events: XpLedgerEvent[]): ReplayEvent[] {
+type SavedStreakDays = { activeDays: string[]; frozenDays: string[] };
+
+function earnedStreakXp(events: XpLedgerEvent[], sampleDays: string[], saved?: SavedStreakDays): ReplayEvent[] {
   const byDay = new Map<string, XpLedgerEvent[]>();
   for (const event of events) {
-    if (event.amount <= 0 || event.reason.startsWith('RAID_')) continue;
     const day = eventDay(event);
     const entries = byDay.get(day) ?? [];
     entries.push(event);
@@ -98,22 +99,38 @@ function earnedStreakXp(events: XpLedgerEvent[]): ReplayEvent[] {
   const milestones: { key: string; event: ReplayEvent }[] = [];
   let dailyRun = '';
   let weeklyRun = '';
+  let freezeUsed = false;
   let state = { dailyStreak: 0, weeklyStreak: 0, lastActiveDate: null as string | null };
-  for (const day of [...byDay.keys()].sort()) {
-    const result = updateStreaks(state, parseLocalDateString(day));
-    if (result.dailyStreak === 1) dailyRun = day;
+  const qualifyingReasons = new Set([
+    PER_ENTRY_REASON.application, PER_ENTRY_REASON.coffee_chat, PER_ENTRY_REASON.interview,
+  ]);
+  const ledgerDays = [...byDay].filter(([, entries]) => entries.some(({ reason }) =>
+    qualifyingReasons.has(reason) || reason.startsWith('Completed: '),
+  )).map(([day]) => day);
+  const activeDays = [...new Set([...(saved?.activeDays ?? ledgerDays), ...sampleDays])].sort();
+  const freezes = new Set(saved?.frozenDays);
+  for (const day of activeDays) {
+    const date = parseLocalDateString(day);
+    const yesterday = toLocalDateString(offset(date, -1));
+    const bridge = !freezeUsed && freezes.has(yesterday) && state.lastActiveDate === toLocalDateString(offset(date, -2));
+    const result = updateStreaks(state, date, bridge ? yesterday : undefined);
+    if (result.dailyStreak === 1) {
+      dailyRun = day;
+      freezeUsed = false;
+    }
+    if (bridge) freezeUsed = true;
     const week = toLocalDateString(mondayOf(parseLocalDateString(day)));
     if (result.weeklyStreak === 1) {
       weeklyRun = week;
     }
     const runKey = (milestone: Milestone) =>
       `${milestone}:${milestone.startsWith('daily_') ? dailyRun : weeklyRun}`;
-    const entries = byDay.get(day)!;
+    const entries = byDay.get(day) ?? [];
     for (const milestone of Object.keys(MILESTONE_REASON) as Milestone[]) {
       if (entries.some(({ reason }) => reason === MILESTONE_REASON[milestone])) paid.add(runKey(milestone));
     }
     for (const milestone of result.milestones) {
-      const createdAt = entries.map((entry) => entry.createdAt).sort()[0];
+      const createdAt = entries.map((entry) => entry.createdAt).sort()[0] ?? date.toISOString();
       milestones.push({
         key: runKey(milestone),
         event: { amount: MILESTONE_XP[milestone], reason: MILESTONE_REASON[milestone], createdAt },
@@ -125,7 +142,9 @@ function earnedStreakXp(events: XpLedgerEvent[]): ReplayEvent[] {
   return milestones.filter(({ key }) => !paid.has(key)).map(({ event }) => event);
 }
 
-export function replaySampleXp(sample: SampleActions, existing: XpLedgerEvent[] = []): ReplayEvent[] {
+export function replaySampleXp(
+  sample: SampleActions, existing: XpLedgerEvent[] = [], savedStreak?: SavedStreakDays,
+): ReplayEvent[] {
   const perDay = new Map<string, number>();
   for (const event of existing) {
     if (!event.reason.startsWith(PER_ENTRY_REASON_PREFIX)) continue;
@@ -154,7 +173,13 @@ export function replaySampleXp(sample: SampleActions, existing: XpLedgerEvent[] 
       createdAt: completedAt, templateKey,
     });
   }
-  events.push(...earnedStreakXp([...existing, ...events]));
+  const sampleDays = [
+    ...sample.applications.map(({ createdAt }) => createdAt),
+    ...sample.coffeeChats.map(({ createdAt }) => createdAt),
+    ...sample.interviews.map(({ createdAt }) => createdAt),
+    ...sample.completions.map(({ completedAt }) => completedAt),
+  ].map((timestamp) => toLocalDateString(new Date(timestamp)));
+  events.push(...earnedStreakXp([...existing, ...events], sampleDays, savedStreak));
   return events.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 

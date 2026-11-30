@@ -7,7 +7,7 @@ Status: DRAFT for review (Round 1, topic 5 of 8)
 ## 1. Terms used in this document
 
 - **XP (experience points):** points earned for doing things. They add up to your **level**.
-- **Streak:** how many days (or weeks) in a row you've been active. Missing one resets it.
+- **Streak:** consecutive active days or weeks. One optional freeze can protect a missed day in a daily run.
 - **Badge:** a one-time achievement, e.g. "10 Apps Club".
 - **Raid:** the squad's shared weekly goal, e.g. 40 applications together.
 - **Verification strength:** how hard it is to fake a mission. The harder to fake, the more XP it's worth.
@@ -72,25 +72,12 @@ Every XP gain is written as one `xp_events` row with a readable `reason`. `profi
 
 ## 4. Streaks
 
-**Definitions** (all dates use the phone's local calendar day):
-- An **active day** is a day with at least one individual `xp_events` row for the user. The automatic squad raid award leaves activity dates and streaks as they were.
-- An **active week** is a Monday–Sunday week with at least one active day.
-
-**Update rule** (runs when the user earns individual XP). It uses `profiles.last_active_date`:
-
-| last_active_date is… | daily_streak | weekly_streak |
-|---|---|---|
-| today | no change | no change |
-| yesterday | +1 | no change if same week; +1 if yesterday was last week (i.e. today is Monday) |
-| earlier this week | reset to 1 | no change |
-| in last week (not yesterday) | reset to 1 | +1 |
-| older than last week, or empty | reset to 1 | reset to 1 |
-
-After updating, set `last_active_date = today`, update `best_*` if beaten, and award milestone XP (section 2) if a milestone was just reached.
-
-**Display rule:** if `last_active_date` is before yesterday, show the daily streak as **0** (it's broken, even though the database won't update until the next activity). Apply the same rule to the weekly streak when `last_active_date` is before last week.
-
-**Recompute function:** `recomputeProfile(userId)` rebuilds `xp_total` and `level` using all `xp_events` and replays individual events for streaks. It's used after "Load sample history" and "Reset", so those never leave numbers out of sync.
+- An **active day** has at least one completed mission or one newly saved application, coffee chat, or interview. Use the completion or creation timestamp in the device’s current local timezone. The date entered on a log can be earlier. An XP cap has no effect on eligibility.
+- A review, edit, status-only rejection, milestone reward, or squad raid reward does not create an active day. Multiple qualifying actions on one day count once. Replay the saved actions chronologically so an approval can count on its verification day even if the requester was offline.
+- The **daily streak** grows by one on each consecutive active day. A gap breaks the run. While the current local day is still open, activity yesterday keeps the number visible. With no live run, the header displays **Start your streak today** and a shortcut to log an application.
+- The flame’s info control shows the rule and offers **Use one-day freeze** when exactly yesterday was missed and the current run has an unused freeze. Apply it before the next qualifying action. It preserves the run without incrementing the count or awarding XP. After two consecutive missed days, the run breaks. A new run has its own optional freeze.
+- An **active week** is a Monday–Sunday week with at least one real active day. An optional daily freeze has no effect on weekly streaks. A whole inactive week breaks the weekly run.
+- The app derives current streaks from saved actions and freezes. If the only qualifying action on a date is deleted, that date no longer counts. Profile summaries keep the best recorded counts. Progress reset clears streaks and freezes. A milestone pays once per run.
 
 ---
 
@@ -183,7 +170,7 @@ Whenever something XP-worthy happens:
 
 1. Write the `xp_events` row(s).
 2. Update `xp_total` and `level`.
-3. Update streaks and award milestone XP if a milestone was reached. Milestone XP goes back through steps 1–2, but streaks aren't re-run.
+3. Rebuild streaks from saved qualifying actions and freezes. Award each reached milestone once for its run. Individual action XP and streak eligibility are independent.
 4. Check badges.
 5. Check the squad raid.
 6. Write individual feed items (mission completed, level up, badges). The raid transaction writes its own feed item.
@@ -199,7 +186,7 @@ Individual events run on the recipient’s phone. When an approval arrives throu
 | Area | Test |
 |---|---|
 | Levels | 0 → Lv 1; 99 → Lv 1; 100 → Lv 2; 3,200 → Lv 10; 9,999 → Lv 10 |
-| Daily streak | consecutive days 1→2→3; a skipped day resets to 1; same day twice doesn't change |
+| Daily streak | consecutive days 1→2→3, missed days, same-day deduplication, and a one-day freeze once per run |
 | Weekly streak | Monday after an active Sunday → +1; skipping a whole week → reset to 1 |
 | Display | last active 2 days ago → shows 0 |
 | Cap | 15 applications in one day → per-entry XP = 60, not 75 |

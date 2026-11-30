@@ -7,7 +7,7 @@
 - **Last completed step:** Step 11 – Sample history and account reset. Automated checks passed. The authenticated two-phone checks are pending.
 - **Next step:** Run the full Step 12 demo script twice on both phones. Verify live account flows, sync, keyboard behavior, and that Dev tools are hidden.
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
-- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql).
+- **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
 ## Environment
 | Item | Value |
@@ -40,6 +40,7 @@
 Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with known issues
 
 ## Known issues (open)
+- [Step 12, streak rules] Apply the hosted migration before testing live qualifying actions and freezes on the demo phones.
 - [Step 12, multiple squads] Apply the hosted migration, then run the two-phone checks. The simulator opened the updated app and a warm invite prefilled its code. A cold Expo Go launch started on Journey in two simulator attempts. Reopening the link while the app is running prefills the form, and the shared message also includes the invite code.
 - [Step 12, optional squad size] The hosted migration and authenticated two-phone create, cap, and join checks are pending. The simulator reached the Squad tab and still showed the legacy limit.
 - [Step 12, application tailoring] The hosted migration and the phone check for saving notes and earning the mission reward are pending.
@@ -132,6 +133,14 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
+
+### Step 12 follow-up – Streak rules (2026-11-29)
+**What changed:** One verified completion or one newly saved application, coffee chat, or interview makes a day active in the device’s local timezone. Replaying actual timestamps handles late approvals, same-day duplicates, and XP caps. Reviews, log edits, and reward-only events do not create active days. The header shows the rules beside the flame and offers **Log an application** when it says **Start your streak today**.
+**Freeze:** One manual freeze per run can bridge yesterday’s single missed day before today’s first qualifying action. It adds no activity day or XP. A broken run can earn another freeze. Progress reset clears old freezes.
+**Packages and schema:** No packages installed. Apply the entire [streak rules migration](supabase/migrations/20261129_streak_rules.sql) in the Supabase SQL Editor. It adds the freeze history and the streak RPCs. The next qualifying action updates cached profile summaries.
+**Checks:** TypeScript, 146 Jest tests, Expo Doctor (20/20), and the iOS bundle passed. Streak tests passed in Central and Pacific time. Fresh and upgraded local PostgreSQL schemas passed the streak, multi-squad, raid, and squad settings SQL tests. The iOS simulator opened Journey with the new flame control.
+**Phone checks:** On a fresh account, tap the flame to see the rule, then log an application from the start prompt. Check that the flame advances to 1 and a second action on the same local day leaves it at 1. With a test account whose last action was two days ago, apply the optional freeze, then log today and verify one increment. A longer gap starts a new run, and a review by itself adds no activity day. See [the build plan](docs/08-build-plan.md).
+**Next step:** Apply the hosted migration and run the phone checks.
 
 ### Step 12 follow-up – Appearance (2026-11-29)
 **What changed:** **Me → Settings → Appearance** offers Light, Dark, and System. System is the default and updates with the device. Explicit choices are saved locally with the existing Expo SQLite storage and restored when the app opens. Screens, navigation, status bars, controls, and Expo branding use shared semantic palette tokens.

@@ -1,5 +1,7 @@
 // Prepares the signed-in account's sample load and reset as atomic Supabase operations.
 
+import { buildStreakHistory } from '@/game/streaks';
+import { toLocalDateString } from '@/utils/dates';
 import { getBadgeDef } from '@/game/catalog';
 import { newBadges } from '@/game/badges';
 import { buildVariantA, buildVariantB, replaySampleXp } from '@/game/sampleData';
@@ -11,7 +13,7 @@ import { listMyApplications, listMyCoffeeChats } from '@/repo/logsRepo';
 import { baseMissionRows, listMyMissions } from '@/repo/missionsRepo';
 import { getMyProfile } from '@/repo/profilesRepo';
 import { getSquad } from '@/repo/squadsRepo';
-import { listMyXpEvents, recomputeProfileFromXp } from '@/repo/xpRepo';
+import { getMyStreakDays, listMyXpEvents } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
 import { UserFacingError } from '@/utils/userFacingError';
 
@@ -29,9 +31,9 @@ export async function hasSampleHistory(userId: string): Promise<boolean> {
 
 export async function loadSampleHistory(userId: string): Promise<boolean> {
   if (await hasSampleHistory(userId)) return false;
-  const [profile, missions, ledger, applications, coffeeChats, earnedBadges, reviewsCompleted] = await Promise.all([
+  const [profile, missions, ledger, applications, coffeeChats, earnedBadges, reviewsCompleted, streakDays] = await Promise.all([
     getMyProfile(userId), listMyMissions(userId), listMyXpEvents(userId),
-    listMyApplications(userId), listMyCoffeeChats(userId), listMyBadgeKeys(userId), countMyReviews(userId),
+    listMyApplications(userId), listMyCoffeeChats(userId), listMyBadgeKeys(userId), countMyReviews(userId), getMyStreakDays(),
   ]);
   if (ledger.some(({ reason }) => reason === SAMPLE_LOADED)) return false;
   if (!profile?.squadId) throw new UserFacingError('Join a squad before loading sample history.');
@@ -49,8 +51,18 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
     return mission.status !== 'completed';
   });
 
-  const sampleXp = replaySampleXp({ ...sample, completions }, ledger);
-  const counters = recomputeProfileFromXp([...ledger, ...sampleXp]);
+  const sampleXp = replaySampleXp({ ...sample, completions }, ledger, {
+    activeDays: streakDays.active_days,
+    frozenDays: streakDays.frozen_days,
+  });
+  const sampleActivity = [
+    ...sample.applications, ...sample.coffeeChats, ...sample.interviews,
+    ...completions.map(({ completedAt }) => ({ createdAt: completedAt })),
+  ].map(({ createdAt }) => toLocalDateString(new Date(createdAt)));
+  const counters = {
+    ...buildStreakHistory([...streakDays.active_days, ...sampleActivity], streakDays.frozen_days, today),
+    xpTotal: [...ledger, ...sampleXp].reduce((sum, { amount }) => sum + amount, 0),
+  };
   const completed = (key: string) => baseMissions.get(key)?.status === 'completed';
   const badges = newBadges({
     totalApplications: applications.length + sample.applications.length,

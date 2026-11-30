@@ -1,12 +1,11 @@
 // Every Supabase call for `xp_events` lives here (docs/07 §3), plus the `profiles` columns
-// XP/level/streaks drive, `recomputeProfile` (docs/05 §4), and the one shared
+// XP, level, and streaks drive, and the one shared
 // `activity_feed` writer other repos reuse for the feed items processEvent writes.
 
-import { recomputeStreaksFromActiveDays } from '@/game/streaks';
+import { buildStreakHistory, type StreakHistory } from '@/game/streaks';
 import { PER_ENTRY_REASON_PREFIX, type XpLedgerEvent } from '@/game/xp';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
-import { toLocalDateString } from '@/utils/dates';
 import { UserFacingError } from '@/utils/userFacingError';
 
 /** The `activity_feed.type` values this app writes (docs/02 §4.11's full CHECK list). */
@@ -88,30 +87,57 @@ export async function syncMyXp(): Promise<number> {
   return data;
 }
 
-export type StreakFields = {
-  dailyStreak: number;
-  weeklyStreak: number;
-  bestDailyStreak: number;
-  bestWeeklyStreak: number;
-  /** "YYYY-MM-DD" — today, per the update rule (docs/05 §4). */
-  lastActiveDate: string;
-};
+type StreakSnapshot = { active_days: string[]; frozen_days: string[] };
 
-export async function updateStreakFields(userId: string, fields: StreakFields): Promise<void> {
-  const { error } = await supabase
-    .from('profiles')
-    .update({
-      daily_streak: fields.dailyStreak,
-      weekly_streak: fields.weeklyStreak,
-      best_daily_streak: fields.bestDailyStreak,
-      best_weekly_streak: fields.bestWeeklyStreak,
-      last_active_date: fields.lastActiveDate,
-    })
-    .eq('id', userId);
+function localStreakTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
 
+async function getMyStreakSnapshot(localZone: string): Promise<StreakSnapshot> {
+  const { data, error } = await supabase.rpc('my_streak_snapshot', { local_zone: localZone });
   if (error) {
-    logSupabaseError('xpRepo.updateStreakFields', error);
-    throw new UserFacingError('Could not save your streak. Check your connection and try again.');
+    logSupabaseError('xpRepo.getMyStreakSnapshot', error);
+    throw new UserFacingError('Could not refresh your streak. Try again.');
+  }
+  return data as StreakSnapshot;
+}
+
+export async function getMyStreakDays() {
+  return getMyStreakSnapshot(localStreakTimeZone());
+}
+
+export async function getMyStreak(today = new Date()): Promise<StreakHistory> {
+  const snapshot = await getMyStreakDays();
+  return buildStreakHistory(snapshot.active_days, snapshot.frozen_days, today);
+}
+
+export async function syncMyStreak(awardMilestones = true) {
+  const localZone = localStreakTimeZone();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const snapshot = await getMyStreakSnapshot(localZone);
+    const streak = buildStreakHistory(snapshot.active_days, snapshot.frozen_days);
+    const { data, error } = await supabase.rpc('sync_my_streak', {
+      local_zone: localZone,
+      observed: snapshot,
+      award_milestones: awardMilestones,
+    });
+    if (!error) return { streak, xpAwarded: data as number };
+    if (error.code !== '40001' || attempt === 1) {
+      logSupabaseError('xpRepo.syncMyStreak', error);
+      throw new UserFacingError('Could not save your streak. Try again.');
+    }
+  }
+  throw new UserFacingError('Could not save your streak. Try again.');
+}
+
+export async function useMyStreakFreeze(): Promise<void> {
+  const { error } = await supabase.rpc('use_my_streak_freeze', { local_zone: localStreakTimeZone() });
+  if (error?.message === 'STREAK_FREEZE_UNAVAILABLE') {
+    throw new UserFacingError('A freeze is no longer available for yesterday.');
+  }
+  if (error) {
+    logSupabaseError('xpRepo.useMyStreakFreeze', error);
+    throw new UserFacingError('Could not save your streak freeze. Try again.');
   }
 }
 
@@ -182,38 +208,6 @@ export async function listMyXpEvents(userId: string): Promise<XpLedgerEvent[]> {
     events.push(...data.map(({ amount, reason, created_at }) => ({ amount, reason, createdAt: created_at })));
     if (data.length < pageSize) return events;
   }
-}
-
-export function recomputeProfileFromXp(events: XpLedgerEvent[]) {
-  const activeDays = events
-    .filter(({ amount, reason }) => amount > 0 && !reason.startsWith('RAID_'))
-    .map(({ createdAt }) => toLocalDateString(new Date(createdAt)));
-  return {
-    xpTotal: events.reduce((total, { amount }) => total + amount, 0),
-    ...recomputeStreaksFromActiveDays(activeDays),
-  };
-}
-
-/** Rebuilds XP, level and streaks from the saved ledger (docs/05 §4). */
-export async function recomputeProfile(userId: string): Promise<void> {
-  const streaks = recomputeProfileFromXp(await listMyXpEvents(userId));
-
-  const { error: updateError } = await supabase
-    .from('profiles')
-    .update({
-      daily_streak: streaks.dailyStreak,
-      weekly_streak: streaks.weeklyStreak,
-      best_daily_streak: streaks.bestDailyStreak,
-      best_weekly_streak: streaks.bestWeeklyStreak,
-      last_active_date: streaks.lastActiveDate,
-    })
-    .eq('id', userId);
-
-  if (updateError) {
-    logSupabaseError('xpRepo.recomputeProfile (write)', updateError);
-    throw new UserFacingError('Could not recompute your profile. Check your connection and try again.');
-  }
-  await syncMyXp();
 }
 
 /**

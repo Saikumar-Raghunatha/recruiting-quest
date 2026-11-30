@@ -34,6 +34,7 @@ import {
   type InterviewRound,
   type LogEntryKind,
 } from '@/repo/logsRepo';
+import { syncMyStreak } from '@/repo/xpRepo';
 import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
@@ -64,7 +65,7 @@ export default function LogEntryScreen() {
   const { kind, id } = useLocalSearchParams<{ kind: LogEntryKind; id?: string }>();
   const router = useRouter();
   const { session } = useAuth();
-  const { recomputeLogCountMissions, processEvent, runRecommendationEngine } = useGame();
+  const { recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile } = useGame();
 
   const isEditing = Boolean(id);
 
@@ -257,9 +258,13 @@ export default function LogEntryScreen() {
    * entry already saved by the time this runs, so a failure here must not show an error
    * (the user would retry a "failed" save that actually succeeded, creating a duplicate).
    */
-  function recomputeAndProcessXp(logSources: XpSource[] = []) {
+  function recomputeAndProcessXp(logSources: XpSource[] = [], deletedActivity = false) {
     recomputeLogCountMissions()
-      .then((completedMissions) => {
+      .catch((err) => {
+        if (__DEV__) console.info('[log-entry] Could not recheck missions after saving:', err);
+        return [];
+      })
+      .then(async (completedMissions) => {
         const missionSources = completedMissions.map((mission) => ({ kind: 'mission' as const, mission }));
         if (logSources.length > 0 || missionSources.length > 0) {
           return processEvent([...logSources, ...missionSources]);
@@ -267,7 +272,8 @@ export default function LogEntryScreen() {
         // An edit or delete with no mission auto-completed: processEvent never runs, so
         // the recommendation engine (docs/04 §5's "any log entry added, edited or
         // deleted" trigger) needs its own direct call here.
-        return runRecommendationEngine();
+        if (deletedActivity) await syncMyStreak(false).catch(() => undefined);
+        await Promise.all([runRecommendationEngine(), refreshProfile()]);
       })
       .catch((err) => {
         if (__DEV__) console.info('[log-entry] recompute/processEvent failed after save:', err);
@@ -353,7 +359,7 @@ export default function LogEntryScreen() {
     // Deleted — leave the modal, then re-check mission progress as best-effort (a delete
     // never awards XP, but it can change a log_count mission's count).
     router.back();
-    recomputeAndProcessXp();
+    recomputeAndProcessXp([], true);
   }
 
   if (isLoading) {

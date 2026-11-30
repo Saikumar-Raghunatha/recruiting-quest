@@ -91,12 +91,13 @@ One row per user. Created right after sign-up. `id` is the same as the Supabase 
 | best_daily_streak | int | |
 | weekly_streak | int | current run of consecutive active weeks |
 | best_weekly_streak | int | |
-| last_active_date | date, nullable | last day the user earned any XP |
+| last_active_date | date, nullable | most recent local day with saved qualifying activity |
+| streak_frozen_on | date, nullable | frozen date associated with the current daily run |
 | ai_enabled | boolean | default true (the live demo toggle) |
 | is_bot | boolean | default false (Should-item bot members) |
 | created_at | timestamptz | |
 
-"Active" = earned at least one XP event that day/week. The exact streak logic is in topic 5.
+A completed mission or newly saved application, coffee chat, or interview supplies a streak day via its timestamp. The app reads the date in the device’s local timezone. The `streak_freezes` table records explicit manual freezes by `(user_id, frozen_on)`. Authenticated users use their own streak RPCs for these records and for keeping profile summaries current.
 
 ### 4.3 `user_missions`
 One row per mission a user can see on their journey map. They're created from catalog templates, either at onboarding (the starting set) or by the mission engine (recommendations).
@@ -206,7 +207,7 @@ Real interviews only. Mock interviews are proved by squad approval on the missio
 | created_at | timestamptz | |
 
 ### 4.9 `xp_events`
-Every XP gain is a row. This drives the level, the streaks, and the XP-over-time chart.
+Every XP gain is a row. This drives the level and the XP-over-time chart. Streaks use the saved actions and optional freeze records.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -217,7 +218,7 @@ Every XP gain is a row. This drives the level, the streaks, and the XP-over-time
 | user_mission_id | uuid, nullable | |
 | raid_squad_id | uuid FK → squads.id, nullable | squad credited by the raid RPC |
 | mission_receipt_claimed | boolean | the client can display a server-paid mission reward once |
-| created_at | timestamptz | the day used for streaks on individual XP events |
+| created_at | timestamptz | time of the XP award |
 
 A partial unique index allows one `SAMPLE_LOADED` event per account. The load RPC owns this zero-XP marker. It marks a successful load, carries no reward, and never counts toward a streak. Reset deletes it with the caller's XP history.
 
@@ -305,7 +306,7 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
 
 ---
 

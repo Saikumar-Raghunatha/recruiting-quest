@@ -1,6 +1,6 @@
 // Unit tests for src/game/streaks.ts (docs/05 §9: daily/weekly streaks, the display rule).
 
-import { displayStreaks, recomputeStreaksFromActiveDays, updateStreaks } from '@/game/streaks';
+import { buildStreakHistory, displayStreaks, recomputeStreaksFromActiveDays, updateStreaks } from '@/game/streaks';
 
 // A fixed week: Mon 2026-11-23 .. Sun 2026-11-29.
 const mon = new Date(2026, 10, 23);
@@ -87,5 +87,62 @@ describe('recomputeStreaksFromActiveDays', () => {
     const result = recomputeStreaksFromActiveDays(['2026-11-23', '2026-11-24', '2026-11-30']); // gap, then reset
     expect(result.dailyStreak).toBe(1);
     expect(result.bestDailyStreak).toBe(2);
+  });
+});
+
+describe('streak history and a one-day freeze', () => {
+  it('treats several actions on one day as one active day, including late data', () => {
+    const state = buildStreakHistory(['2026-11-25', '2026-11-23', '2026-11-25', '2026-11-24'], [], wed);
+    expect(state.dailyStreak).toBe(3);
+    expect(state.milestones).toContain('daily_3');
+  });
+
+  it('keeps a milestone earned before the latest day when late activity repairs the run', () => {
+    const thursday = new Date(2026, 10, 26);
+    const state = buildStreakHistory(['2026-11-23', '2026-11-25', '2026-11-26', '2026-11-24'], [], thursday);
+    expect(state.dailyStreak).toBe(4);
+    expect(state.milestoneDays.daily_3).toBe('2026-11-25');
+    expect(state.milestones).toContain('daily_3');
+  });
+
+  it('can protect a single missed day without counting it toward daily or weekly milestones', () => {
+    const before = buildStreakHistory(['2026-11-23'], [], wed);
+    expect(before.canFreeze).toBe(true);
+    expect(displayStreaks(before, wed).dailyStreak).toBe(0);
+
+    const protectedRun = buildStreakHistory(['2026-11-23'], ['2026-11-24'], wed);
+    expect(displayStreaks(protectedRun, wed).dailyStreak).toBe(1);
+    expect(protectedRun.canFreeze).toBe(false);
+    expect(protectedRun.lastActiveDate).toBe('2026-11-23');
+
+    const resumed = buildStreakHistory(['2026-11-23', '2026-11-25'], ['2026-11-24'], wed);
+    expect(resumed.dailyStreak).toBe(2);
+    expect(resumed.milestones).not.toContain('daily_3');
+    expect(displayStreaks(protectedRun, new Date(2026, 10, 26)).dailyStreak).toBe(0);
+  });
+
+  it('only uses one freeze per run and allows another after the run breaks', () => {
+    const days = ['2026-11-23', '2026-11-25'];
+    const frozen = ['2026-11-24'];
+    expect(buildStreakHistory(days, frozen, new Date(2026, 10, 27)).canFreeze).toBe(false);
+
+    const restarted = buildStreakHistory([...days, '2026-11-28'], frozen, nextMon);
+    expect(restarted.dailyStreak).toBe(1);
+    expect(restarted.canFreeze).toBe(true);
+  });
+
+  it('can protect a Sunday without granting an active week for the freeze itself', () => {
+    const state = buildStreakHistory(['2026-11-28', '2026-11-30'], ['2026-11-29'], nextMon);
+    expect(state.dailyStreak).toBe(2);
+    expect(state.weeklyStreak).toBe(2);
+    expect(state.milestones).toEqual(['weekly_2']);
+  });
+
+  it('compares local dates across daylight saving transitions', () => {
+    const springMonday = new Date(2026, 2, 9, 0, 10);
+    expect(buildStreakHistory(['2026-03-07', '2026-03-08', '2026-03-09'], [], springMonday).dailyStreak).toBe(3);
+
+    const fallMonday = new Date(2026, 10, 2, 0, 10);
+    expect(buildStreakHistory(['2026-10-31', '2026-11-02'], ['2026-11-01'], fallMonday).dailyStreak).toBe(2);
   });
 });

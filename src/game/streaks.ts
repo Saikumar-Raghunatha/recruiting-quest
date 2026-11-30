@@ -1,7 +1,10 @@
 // Streak update rule, display rule and milestone detection (docs/05 §4). Pure logic only —
 // no Supabase, no React (docs/07 §3).
 
-import { localDay, mondayOf, parseLocalDateString, toLocalDateString } from '@/utils/dates';
+import { mondayOf, parseLocalDateString, toLocalDateString } from '@/utils/dates';
+
+export const STREAK_RULE = 'Complete a mission or log a new application, coffee chat, or interview on a day in your local timezone.';
+export const STREAK_FREEZE_RULE = 'If you missed yesterday, you can use one freeze per streak before your next qualifying action. The freeze keeps your run going without adding a day.';
 
 export type Milestone = 'daily_3' | 'daily_7' | 'weekly_2' | 'weekly_4';
 
@@ -45,79 +48,48 @@ function detectMilestones(prevDaily: number, newDaily: number, prevWeekly: numbe
   return milestones;
 }
 
-/**
- * The streak update rule (docs/05 §4 table), run every time an XP event is saved. Calling
- * this twice for the same `today` is safe — the second call is a no-op (the "today" row).
- */
-export function updateStreaks(state: StreakState, today: Date = new Date()): StreakUpdateResult {
-  const todayStr = toLocalDateString(today);
+function dateOffset(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
 
+function dayKey(date: Date, offset = 0): string {
+  return toLocalDateString(dateOffset(date, offset));
+}
+
+/** Advances once for a real active day. A recorded freeze can bridge the preceding gap. */
+export function updateStreaks(state: StreakState, today: Date = new Date(), frozenOn?: string): StreakUpdateResult {
+  const todayStr = dayKey(today);
   if (state.lastActiveDate === todayStr) {
     return { dailyStreak: state.dailyStreak, weeklyStreak: state.weeklyStreak, lastActiveDate: todayStr, milestones: [] };
   }
 
-  let newDaily: number;
-  let newWeekly: number;
-
-  if (!state.lastActiveDate) {
-    newDaily = 1;
-    newWeekly = 1;
-  } else {
-    const last = parseLocalDateString(state.lastActiveDate);
-    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-    const thisMonday = mondayOf(today);
-    const lastActiveMonday = mondayOf(last);
-    const oneWeekAgoMonday = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - 7);
-
-    const wasYesterday = localDay(last).getTime() === localDay(yesterday).getTime();
-    const sameWeek = lastActiveMonday.getTime() === thisMonday.getTime();
-    const wasLastWeek = lastActiveMonday.getTime() === oneWeekAgoMonday.getTime();
-
-    if (wasYesterday) {
-      newDaily = state.dailyStreak + 1;
-      newWeekly = sameWeek ? state.weeklyStreak : state.weeklyStreak + 1;
-    } else if (sameWeek) {
-      newDaily = 1;
-      newWeekly = state.weeklyStreak;
-    } else if (wasLastWeek) {
-      newDaily = 1;
-      newWeekly = state.weeklyStreak + 1;
-    } else {
-      newDaily = 1;
-      newWeekly = 1;
-    }
-  }
+  const consecutive = state.lastActiveDate === dayKey(today, -1)
+    || (state.lastActiveDate === dayKey(today, -2) && frozenOn === dayKey(today, -1));
+  const newDaily = consecutive ? state.dailyStreak + 1 : 1;
+  const thisMonday = mondayOf(today);
+  const lastMonday = state.lastActiveDate ? mondayOf(parseLocalDateString(state.lastActiveDate)) : null;
+  const lastWeek = lastMonday && dayKey(lastMonday) === dayKey(thisMonday, -7);
+  const sameWeek = lastMonday && dayKey(lastMonday) === dayKey(thisMonday);
+  const newWeekly = sameWeek ? state.weeklyStreak : lastWeek ? state.weeklyStreak + 1 : 1;
 
   const milestones = detectMilestones(state.dailyStreak, newDaily, state.weeklyStreak, newWeekly);
 
   return { dailyStreak: newDaily, weeklyStreak: newWeekly, lastActiveDate: todayStr, milestones };
 }
 
-export type DisplayStreakState = {
-  dailyStreak: number;
-  weeklyStreak: number;
-  lastActiveDate: string | null;
-};
+export type DisplayStreakState = StreakState & { streakFrozenOn?: string | null };
 
-/**
- * Display rule (docs/05 §4): a streak that's gone stale shows as 0 even before the database
- * resets it on the next activity. Daily breaks once `last_active_date` is before yesterday;
- * weekly breaks once it's before last week.
- */
+/** A frozen yesterday keeps the number visible until the current local day ends. */
 export function displayStreaks(state: DisplayStreakState, today: Date = new Date()): { dailyStreak: number; weeklyStreak: number } {
   if (!state.lastActiveDate) return { dailyStreak: 0, weeklyStreak: 0 };
 
-  const last = parseLocalDateString(state.lastActiveDate);
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const isBeforeYesterday = localDay(last).getTime() < localDay(yesterday).getTime();
-
-  const thisMonday = mondayOf(today);
-  const lastWeekMonday = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - 7);
-  const isBeforeLastWeek = mondayOf(last).getTime() < lastWeekMonday.getTime();
+  const yesterday = dayKey(today, -1);
+  const protectedThroughYesterday = state.streakFrozenOn === yesterday && state.lastActiveDate === dayKey(today, -2);
+  const lastWeekMonday = dayKey(mondayOf(today), -7);
 
   return {
-    dailyStreak: isBeforeYesterday ? 0 : state.dailyStreak,
-    weeklyStreak: isBeforeLastWeek ? 0 : state.weeklyStreak,
+    dailyStreak: state.lastActiveDate >= yesterday || protectedThroughYesterday ? state.dailyStreak : 0,
+    weeklyStreak: state.lastActiveDate >= lastWeekMonday ? state.weeklyStreak : 0,
   };
 }
 
@@ -129,30 +101,59 @@ export type RecomputedStreaks = {
   lastActiveDate: string | null;
 };
 
-/**
- * Rebuilds daily/weekly streaks (plus their best-ever values) from scratch given every
- * active day's date string ("YYYY-MM-DD", order doesn't matter, duplicates are fine) —
- * `recomputeProfile` (docs/05 §4) replays `updateStreaks` over them in order.
- */
-export function recomputeStreaksFromActiveDays(activeDayStrings: string[]): RecomputedStreaks {
-  const uniqueSortedDays = Array.from(new Set(activeDayStrings)).sort();
-
+/** Replays chronological local calendar days so a late approval can fill an earlier gap. */
+export function buildStreakHistory(activeDays: string[], frozenDays: string[], today: Date = new Date()) {
+  const active = [...new Set(activeDays)].filter((day) => day <= dayKey(today)).sort();
+  const frozen = new Set(frozenDays);
   let state: StreakState = { dailyStreak: 0, weeklyStreak: 0, lastActiveDate: null };
-  let bestDaily = 0;
-  let bestWeekly = 0;
+  let bestDailyStreak = 0;
+  let bestWeeklyStreak = 0;
+  let streakFrozenOn: string | null = null;
+  let dailyRunStart: string | null = null;
+  let weeklyRunStart: string | null = null;
+  const milestoneDays: Partial<Record<Milestone, string>> = {};
 
-  for (const dayString of uniqueSortedDays) {
-    const result = updateStreaks(state, parseLocalDateString(dayString));
-    state = { dailyStreak: result.dailyStreak, weeklyStreak: result.weeklyStreak, lastActiveDate: result.lastActiveDate };
-    bestDaily = Math.max(bestDaily, result.dailyStreak);
-    bestWeekly = Math.max(bestWeekly, result.weeklyStreak);
+  for (const key of active) {
+    const day = parseLocalDateString(key);
+    const yesterday = dayKey(day, -1);
+    const bridge = streakFrozenOn === null && frozen.has(yesterday) && state.lastActiveDate === dayKey(day, -2);
+    const outcome = updateStreaks(state, day, bridge ? yesterday : undefined);
+    if (outcome.dailyStreak === 1) {
+      streakFrozenOn = null;
+      dailyRunStart = key;
+      delete milestoneDays.daily_3;
+      delete milestoneDays.daily_7;
+    }
+    if (bridge) streakFrozenOn = yesterday;
+    if (outcome.weeklyStreak === 1) {
+      weeklyRunStart = dayKey(mondayOf(day));
+      delete milestoneDays.weekly_2;
+      delete milestoneDays.weekly_4;
+    }
+    bestDailyStreak = Math.max(bestDailyStreak, outcome.dailyStreak);
+    bestWeeklyStreak = Math.max(bestWeeklyStreak, outcome.weeklyStreak);
+    for (const milestone of outcome.milestones) milestoneDays[milestone] = key;
+    state = { dailyStreak: outcome.dailyStreak, weeklyStreak: outcome.weeklyStreak, lastActiveDate: key };
+  }
+
+  const missedYesterday = state.lastActiveDate === dayKey(today, -2);
+  if (missedYesterday && streakFrozenOn === null && frozen.has(dayKey(today, -1))) {
+    streakFrozenOn = dayKey(today, -1);
   }
 
   return {
-    dailyStreak: state.dailyStreak,
-    weeklyStreak: state.weeklyStreak,
-    bestDailyStreak: bestDaily,
-    bestWeeklyStreak: bestWeekly,
-    lastActiveDate: state.lastActiveDate,
+    ...state, bestDailyStreak, bestWeeklyStreak, streakFrozenOn, milestoneDays, dailyRunStart, weeklyRunStart,
+    milestones: Object.keys(milestoneDays) as Milestone[],
+    canFreeze: missedYesterday && streakFrozenOn === null,
   };
+}
+
+export type StreakHistory = ReturnType<typeof buildStreakHistory>;
+
+/** Rebuilds an unfrozen streak from its local calendar days. */
+export function recomputeStreaksFromActiveDays(activeDayStrings: string[]): RecomputedStreaks {
+  const latest = [...activeDayStrings].sort().at(-1);
+  const { dailyStreak, weeklyStreak, bestDailyStreak, bestWeeklyStreak, lastActiveDate } =
+    buildStreakHistory(activeDayStrings, [], latest ? parseLocalDateString(latest) : new Date());
+  return { dailyStreak, weeklyStreak, bestDailyStreak, bestWeeklyStreak, lastActiveDate };
 }

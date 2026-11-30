@@ -143,6 +143,15 @@ Apply [the multiple squads migration](../supabase/migrations/20261129_squads_mul
 - Close and reopen the app. Check that the explicit selection remains in effect.
 - Choose **System** and switch the phone’s appearance. Check that Recruiting Quest updates while open or when returning from the device settings.
 
+### Step 12 follow-up – Streak rules
+
+Apply [the streak rules migration](../supabase/migrations/20261129_streak_rules.sql) before checking the new rule against a hosted project.
+
+✅ Accept on the demo phones:
+- Open a fresh account. The flame shows **Start your streak today**. Tap it for the rules, then tap **Log an application** and save a log. Check that the flame shows 1 and a second qualifying action on the same local date leaves it at 1.
+- Use a test account with activity two local days ago and no activity yesterday or today. Open the flame’s info and use the one-day freeze. The former count returns. Add a new log today and verify the count increases by one. Confirm a second freeze in that run is unavailable.
+- Check a test account with a longer inactive gap. The header shows the start prompt, and the next qualifying action starts at 1. Check that approving another user’s request by itself leaves your own streak unchanged.
+
 ---
 
 ## 3. Time summary

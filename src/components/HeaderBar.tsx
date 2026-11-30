@@ -2,60 +2,93 @@
 // daily/weekly streaks with the display rule applied (docs/05 §4). Reads straight from
 // GameContext — renders nothing until the profile has loaded.
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SquadSwitcher } from '@/components/SquadSwitcher';
 import { useGame } from '@/context/GameContext';
-import { displayStreaks } from '@/game/streaks';
+import { displayStreaks, STREAK_FREEZE_RULE, STREAK_RULE } from '@/game/streaks';
 import { progressWithinLevel } from '@/game/xp';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
-import { createThemedStyles } from '@/theme/ThemeProvider';
+import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
+import { userFacingMessage } from '@/utils/userFacingError';
 
 export function HeaderBar() {
   const styles = useStyles();
-  const { profile } = useGame();
+  const { colors } = useAppTheme();
+  const router = useRouter();
+  const { profile, canUseStreakFreeze, applyStreakFreeze } = useGame();
 
   if (!profile) return null;
 
   const levelProgress = progressWithinLevel(profile.xpTotal);
-  if (profile.xpTotal === 0) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.levelLabel}>{levelProgress.title}</Text>
-        <SquadSwitcher />
-      </View>
-    );
+  const streaks = displayStreaks(profile);
+  const hasXp = profile.xpTotal > 0;
+  const hasStreak = streaks.dailyStreak > 0;
+  const fraction = levelProgress.xpSpanToNext > 0 ? levelProgress.xpIntoLevel / levelProgress.xpSpanToNext : 1;
+
+  function showStreakInfo() {
+    Alert.alert('Daily streak', `${STREAK_RULE}
+
+${STREAK_FREEZE_RULE}`, [
+      { text: 'Close', style: 'cancel' },
+      ...(canUseStreakFreeze ? [{
+        text: 'Use one-day freeze',
+        onPress: () => {
+          void applyStreakFreeze().catch((err) => {
+            Alert.alert('Streak freeze', userFacingMessage(err, 'Could not use your streak freeze. Try again.'));
+          });
+        },
+      }] : []),
+    ]);
   }
 
-  const streaks = displayStreaks({
-    dailyStreak: profile.dailyStreak,
-    weeklyStreak: profile.weeklyStreak,
-    lastActiveDate: profile.lastActiveDate,
-  });
-  const fraction = levelProgress.xpSpanToNext > 0 ? levelProgress.xpIntoLevel / levelProgress.xpSpanToNext : 1;
+  const flame = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hasStreak ? `${streaks.dailyStreak}-day streak. Show streak rules` : 'Start your streak today. Show streak rules'}
+      hitSlop={spacing.sm}
+      onPress={showStreakInfo}
+      style={styles.flame}>
+      <Text style={styles.streakText}>🔥 {hasStreak ? streaks.dailyStreak : 'Start your streak today'}</Text>
+      <Ionicons name="information-circle-outline" size={fontSizes.md} color={colors.textMuted} />
+    </Pressable>
+  );
 
   return (
     <View style={styles.container}>
       <View style={styles.topRow}>
         <Text style={styles.levelLabel}>
-          Lv {levelProgress.level} {levelProgress.title}
+          {hasXp ? `Lv ${levelProgress.level} ${levelProgress.title}` : levelProgress.title}
         </Text>
         <View style={styles.streaks}>
-          <Text style={styles.streakText}>🔥 {streaks.dailyStreak}</Text>
-          <Text style={styles.streakText}>📅 {streaks.weeklyStreak}</Text>
+          {hasStreak ? flame : null}
+          {streaks.weeklyStreak > 0 ? <Text style={styles.streakText}>📅 {streaks.weeklyStreak}</Text> : null}
         </View>
       </View>
-
-      <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} />
-      </View>
-
+      {hasXp ? (
+        <View style={styles.barTrack}>
+          <View style={[styles.barFill, { width: `${Math.min(100, Math.max(0, fraction * 100))}%` }]} />
+        </View>
+      ) : null}
+      {!hasStreak ? (
+        <View style={styles.startStreak}>
+          {flame}
+          <Pressable accessibilityRole="button" hitSlop={spacing.xs}
+            onPress={() => router.push({ pathname: '/log-entry', params: { kind: 'application' } })}>
+            <Text style={styles.actionLabel}>Log an application</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <SquadSwitcher />
-      <Text style={styles.xpLabel}>
-        {levelProgress.nextLevelTitle
-          ? `${levelProgress.xpIntoLevel} / ${levelProgress.xpSpanToNext} XP to Lv ${levelProgress.level + 1}`
-          : `${profile.xpTotal} XP · max level`}
-      </Text>
+      {hasXp ? (
+        <Text style={styles.xpLabel}>
+          {levelProgress.nextLevelTitle
+            ? `${levelProgress.xpIntoLevel} / ${levelProgress.xpSpanToNext} XP to Lv ${levelProgress.level + 1}`
+            : `${profile.xpTotal} XP · max level`}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -82,10 +115,10 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
   },
-  streaks: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
+  streaks: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  flame: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  startStreak: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  actionLabel: { color: colors.accentSoft, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
   streakText: {
     color: colors.textMuted,
     fontSize: fontSizes.sm,

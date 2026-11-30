@@ -113,6 +113,7 @@ flowchart TD
 
 **6. Journey** (home tab)
 - **Header** (also shown on every tab): active squad switcher with create/join and archived squads, avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
+- The flame opens the streak rule and offers a one-day freeze when it is available. With no active daily streak, the header shows **Start your streak today** and **Log an application**.
 - With 0 XP, the header shows the starting rank and Journey offers a shortcut to log an application and earn the First Application badge. The progress bar and streak counters appear after XP is earned.
 - **"Recommended for you"** section, shown only when the engine has suggestions:
   - Cards with the mission title, a ✨ tag if the wording came from AI, and the reason line (e.g. "Your response rate is 6%, below 10%").
