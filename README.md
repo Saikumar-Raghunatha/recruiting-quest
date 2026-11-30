@@ -44,13 +44,13 @@ Use a fresh pair of accounts for each run and have an accessible résumé link r
 | 2:15 | Open **Get résumé feedback from your squad**, paste the link, and tap **Ask squad to confirm**. | Open **Review** from the banner, check the résumé link and checklist, enter specific feedback of at least 10 characters, and approve. |
 | 2:45 | Look for the approval banner and **+60 XP** reward overlay. | Check that the approval appears in the Squad feed. |
 | After approval | Go to **Log → Applications → Log an application**, enter a company and role, and tap **Save** with status **Applied**. Show the **First Application** badge in the reward overlay. | |
-| 3:15 | In **Me → Settings**, load sample history. Return to Journey and show **Rework your résumé** and its reason. | |
+| 3:15 | Open Journey on a backup account with sample history preloaded and show **Rework your résumé** and its reason. | |
 | 3:45 | Turn off **AI personalization** in Settings and return to Journey to show the built-in wording. | |
 | 4:15 | Open Stats and show the response rate, weekly applications, and streaks. | |
 
 ## Backup accounts
 
-Before class, create two backup accounts in one squad, load sample history for both from **Me → Settings**, and test both logins. Keep their credentials available privately and use separate accounts for the rehearsals. If live sign-up fails, sign in to those backups on the two phones and continue from their existing squad and sample progress. If an approval banner is missed, switch out of Expo Go and back, or pull down on the Squad tab to refresh. If the classroom network fails, switch the laptop and both phones to the hotspot. [Demo-day checklist](docs/09-risks.md#2-demo-day-checklist)
+Before class, create two backup accounts in one squad, enable `EXPO_PUBLIC_DEV_TOOLS=true` for setup, load sample history from **Me → Settings → Dev tools** on both accounts, then turn Dev tools off and test both logins. Keep their credentials available privately and use separate accounts for the rehearsals. If live sign-up fails, sign in to those backups on the two phones and continue from their existing squad and sample progress. If an approval banner is missed, switch out of Expo Go and back, or pull down on the Squad tab to refresh. If the classroom network fails, switch the laptop and both phones to the hotspot. [Demo-day checklist](docs/09-risks.md#2-demo-day-checklist)
 
 ## Checks
 

@@ -14,7 +14,7 @@ Status: DRAFT for review (Round 1, topic 6 of 8)
 
 ## 2. Where it's triggered
 
-- **Me → Settings → Load sample history** asks: "This adds about 4 weeks of sample activity to your account. Continue?" On Yes it runs `loadSampleHistory(userId)`.
+- **Me → Settings → Dev tools → Load sample history** (when `EXPO_PUBLIC_DEV_TOOLS=true`) asks: "This adds about 4 weeks of sample activity to your account. Continue?" On Yes it runs `loadSampleHistory(userId)`.
 - It's allowed only **once per account**. The button is disabled afterwards until **Reset my progress** is used.
 - It's written in code (`src/game/sampleData.ts`), not as a database script, so it works on any account created live.
 

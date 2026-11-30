@@ -184,13 +184,16 @@ flowchart TD
 - Should item: on an approved request, other squadmates see **Challenge ⚠**, which takes a comment and marks the approval as challenged in the feed.
 
 **14. Settings** (stack, from Me)
-- **Appearance:** Light, Dark, or System. System is selected by default. The choice applies immediately and stays saved on this device.
-- **AI personalization:** an on/off toggle (the live demo switch), plus a status line: "Provider: Gemini · ✓ key found" or "No key – using built-in missions".
-- **Load sample history:** fills your account with about 4 weeks of past applications, chats and XP (spec in topic 6). It asks for confirmation first.
-- **Reset my progress:** deletes your missions, logs, XP and badges, and keeps your account and squad. It asks for confirmation first.
-- **Leave squad**
-- **Log out**
-- App version.
+- **Profile:** edit the name and target role, view the sign-in email, and change the account password.
+- **Goals:** view the phone’s time zone and the active squad’s weekly application goal. The squad owner can schedule a new goal for next Monday in Austin time.
+- **Notifications:** daily reminder, reminder time, squad activity, and weekly summary are marked Coming soon.
+- **Squads:** list current memberships, show invite codes, and confirm a leave. Squad visibility choices are Coming soon.
+- **Appearance:** Dark by default, plus Light and System. The choice applies immediately and is stored on this device per signed-in account.
+- **Data and account:** Reset my progress requires confirmation and keeps the account and squads. Export and account deletion are Coming soon.
+- **About:** app usage help, version, and log out. Feedback submission is Coming soon.
+- **Personalization:** the AI on/off toggle continues to save to the profile.
+- **Dev tools:** with `EXPO_PUBLIC_DEV_TOOLS=true`, show the AI provider status and sample history loading.
+
 
 ### Global overlays
 
@@ -214,7 +217,7 @@ flowchart TD
 | 1:45 | Squad tab: sees teammate joined (feed item appears live) | Journey |
 | 2:15 | Mission "Get résumé feedback" → paste link → Ask squad to confirm | **Banner appears** → Review → comment → Approve |
 | 2:45 | **Banner + Reward overlay**: +XP, badge | Squad feed shows the approval |
-| 3:15 | Settings → Load sample history → Journey shows "Recommended: Rework your résumé" with the reason | — |
+| 3:15 | Journey on a preloaded backup account shows "Recommended: Rework your résumé" with the reason | — |
 | 3:45 | Settings → AI off → recommendation text switches to the built-in version (shows the fallback) | — |
 | 4:15 | Stats tab: response rate, applications per week, streaks | — |
 

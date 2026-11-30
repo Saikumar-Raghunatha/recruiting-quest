@@ -13,18 +13,11 @@ import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { createBaseMissions } from '@/repo/missionsRepo';
-import { createProfile, type NewProfileInput } from '@/repo/profilesRepo';
+import { createProfile, PROFILE_TARGET_ROLES, type NewProfileInput } from '@/repo/profilesRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { toLocalDateString } from '@/utils/dates';
 import { userFacingMessage } from '@/utils/userFacingError';
-
-const TARGET_ROLES: NewProfileInput['targetRole'][] = [
-  'Data Analyst',
-  'Data Scientist',
-  'Product Analyst',
-  'Other',
-];
 
 const MIN_WEEKLY_HOURS = 1;
 const MAX_WEEKLY_HOURS = 40;
@@ -117,7 +110,7 @@ export default function OnboardingScreen() {
         <View style={styles.field}>
           <Text style={styles.label}>Target role</Text>
           <View style={styles.chipRow}>
-            {TARGET_ROLES.map((role) => (
+            {PROFILE_TARGET_ROLES.map((role) => (
               <Chip key={role} label={role} selected={targetRole === role} onPress={() => setTargetRole(role)} />
             ))}
           </View>

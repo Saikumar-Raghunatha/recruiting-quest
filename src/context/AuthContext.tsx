@@ -2,7 +2,7 @@
 // (docs/03 #1-3). Screens call these through useAuth() instead of touching Supabase.
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthError, type Session } from '@supabase/supabase-js';
 
 import { config } from '@/config';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +21,8 @@ type AuthContextValue = {
   signUp: (email: string, password: string) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
+  changePassword: (password: string, currentPassword: string, code?: string) => Promise<'changed' | 'code-required'>;
+  sendPasswordCode: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -122,10 +124,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  async function changePassword(password: string, currentPassword: string, code?: string) {
+    if (!session) throw new UserFacingError('Log in again to change your password.');
+    try {
+      const { error } = await supabase.auth.updateUser({ password, current_password: currentPassword, nonce: code });
+      if (!error) return 'changed' as const;
+      throw error;
+    } catch (error) {
+      if (isAuthError(error)) {
+        if (error.code === 'reauthentication_needed') return 'code-required' as const;
+        if (error.code === 'reauthentication_not_valid') throw new UserFacingError('That verification code is invalid or expired.');
+        if (error.code === 'same_password') throw new UserFacingError('Choose a different password.');
+        if (error.code === 'weak_password') throw new UserFacingError('Choose a stronger new password.');
+        if (error.code === 'invalid_credentials') throw new UserFacingError('Check your current password.');
+      }
+      throw new UserFacingError('Could not change your password. Check your connection and try again.');
+    }
+  }
+
+  async function sendPasswordCode() {
+    if (!session) throw new UserFacingError('Log in again to change your password.');
+    try {
+      const { error } = await supabase.auth.reauthenticate();
+      if (error) throw error;
+    } catch {
+      throw new UserFacingError('Could not send a verification code. Try again in a moment.');
+    }
+  }
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session, isLoading, sessionError, retrySession: () => setSessionAttempt((attempt) => attempt + 1),
-      signUp, signIn, signOut,
+      signUp, signIn, signOut, changePassword, sendPasswordCode,
     }),
     [session, isLoading, sessionError],
   );

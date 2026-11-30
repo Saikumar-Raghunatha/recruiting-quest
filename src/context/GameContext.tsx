@@ -49,7 +49,7 @@ import {
   updateMissionReasons,
   type UserMission,
 } from '@/repo/missionsRepo';
-import { getMyProfile, setAiPreference, type Profile } from '@/repo/profilesRepo';
+import { getMyProfile, setAiPreference, updateProfileDetails, type ProfileDetails, type Profile } from '@/repo/profilesRepo';
 import {
   hasSampleHistory as hasSampleHistoryRepo,
   loadSampleHistory as loadSampleHistoryRepo,
@@ -95,6 +95,7 @@ type GameContextValue = {
   aiEnabled: boolean;
   aiKeyRejected: boolean;
   setAiEnabled: (enabled: boolean) => Promise<void>;
+  saveProfileDetails: (details: ProfileDetails) => Promise<void>;
   /** True only while the very first load is in flight. */
   isLoading: boolean;
   error: string | null;
@@ -214,6 +215,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setProfileError(userFacingMessage(err, 'Could not load your profile. Try again.'));
       }
     }
+  }, [userId]);
+
+  const saveProfileDetails = useCallback(async (details: ProfileDetails) => {
+    if (!userId) return;
+    await updateProfileDetails(userId, details);
+    if (activeUser.current !== userId) return;
+    profileRead.current += 1;
+    setProfile((current) => current?.id === userId ? { ...current, ...details } : current);
   }, [userId]);
 
   const applyStreakFreeze = useCallback(async () => {
@@ -682,6 +691,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       aiEnabled: Boolean(profile?.aiEnabled && aiProvider.isConfigured()),
       aiKeyRejected,
       setAiEnabled,
+      saveProfileDetails,
       isLoading,
       error,
       refreshProfile,
@@ -710,6 +720,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       missions,
       aiKeyRejected,
       setAiEnabled,
+      saveProfileDetails,
       isLoading,
       error,
       refreshProfile,

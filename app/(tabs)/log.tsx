@@ -305,7 +305,7 @@ const useStyles = createThemedStyles((colors) => ({
     width: spacing.xxxl + spacing.sm,
     height: spacing.xxxl + spacing.sm,
     borderRadius: radii.pill,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.accentButton,
     alignItems: 'center',
     justifyContent: 'center',
   },

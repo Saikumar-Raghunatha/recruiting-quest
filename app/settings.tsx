@@ -1,183 +1,314 @@
-// Settings for AI personalization, sample history, account progress, and sign-out.
+// Groups profile, squad, appearance, and account preferences on the Settings screen.
 
-import { useEffect, useRef, useState } from 'react';
+import Constants from 'expo-constants';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 
 import { AccessibleSwitch } from '@/components/AccessibleSwitch';
 import { Button } from '@/components/Button';
-import { StackScrollView } from '@/components/StackScrollView';
 import { Card } from '@/components/Card';
+import { Chip } from '@/components/Chip';
+import { SettingsPassword } from '@/components/SettingsPassword';
+import { StackScrollView } from '@/components/StackScrollView';
+import { TextField } from '@/components/TextField';
 import { config } from '@/config';
 import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
-import { fontSizes, spacing } from '@/theme';
+import { PROFILE_TARGET_ROLES, type ProfileDetails } from '@/repo/profilesRepo';
+import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
+import type { ThemePreference } from '@/theme/preference';
+import { parseLocalDateString } from '@/utils/dates';
+import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
 
+const APPEARANCE: { label: string; value: ThemePreference }[] = [
+  { label: 'Dark', value: 'dark' }, { label: 'Light', value: 'light' }, { label: 'System', value: 'system' },
+];
+const COMING_SOON = 'Coming soon.';
+type ProfileDraft = { displayName: string; targetRole: ProfileDetails['targetRole'] | null };
+
 export default function SettingsScreen() {
+  const { session } = useAuth();
+  return <AccountSettings key={session?.user.id} />;
+}
+
+function AccountSettings() {
   const styles = useStyles();
-  const { colors } = useAppTheme();
-  const { signOut } = useAuth();
-  const { profile, isLoading, error: profileError, aiKeyRejected, setAiEnabled, hasSampleHistory, loadSampleHistory, resetMyProgress } = useGame();
-  const { refresh: refreshSquad } = useSquad();
-  const [sampleLoaded, setSampleLoaded] = useState<boolean | null>(null);
-  const [sampleCheckError, setSampleCheckError] = useState(false);
-  const [progressAction, setProgressAction] = useState<'load' | 'reset' | null>(null);
-  const actionInFlight = useRef(false);
-  const sampleCheck = useRef(0);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { colors, preference, setPreference } = useAppTheme();
+  const { session, signOut } = useAuth();
+  const { profile, saveProfileDetails, isLoading, error: profileError, aiKeyRejected, setAiEnabled, loadSampleHistory, resetMyProgress } = useGame();
+  const { squad, squads, error: squadError, isLoading: squadLoading, getInviteCode, leave, refresh, saveSettings } = useSquad();
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const [goal, setGoal] = useState<{ squadId: string; input: string } | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const operation = useRef<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ section: string; text: string; error?: boolean } | null>(null);
+  const userId = session?.user.id;
+  const busyReason = busy ? 'Wait for the current change to finish.' : null;
+  const profileReason = !profile ? 'Your profile is unavailable.' : busyReason;
+  const weeklyGoal = goal?.squadId === squad?.id ? goal?.input : undefined;
+  const memberSquads = squads.filter(({ archivedAt }) => !archivedAt);
 
-  useEffect(() => {
-    const check = ++sampleCheck.current;
-    setSampleLoaded(null);
-    setSampleCheckError(false);
-    void hasSampleHistory().then(
-      (loaded) => {
-        if (check === sampleCheck.current) setSampleLoaded(loaded);
-      },
-      () => {
-        // The load operation also checks the marker, so the user can still retry.
-        if (check === sampleCheck.current) {
-          setSampleLoaded(false);
-          setSampleCheckError(true);
-        }
-      },
-    );
-    return () => { sampleCheck.current += 1; };
-  }, [hasSampleHistory]);
-
-  async function changeProgress(action: 'load' | 'reset') {
-    if (actionInFlight.current) return;
-    actionInFlight.current = true;
-    setProgressAction(action);
-    setSampleCheckError(false);
-    setError(null);
-    setSuccess(null);
+  async function run(section: string, action: () => Promise<string | void>, fallback: string) {
+    if (operation.current) return;
+    operation.current = section;
+    setBusy(section);
+    setNotice(null);
     try {
-      if (action === 'load') {
-        const loaded = await loadSampleHistory();
-        sampleCheck.current += 1;
-        setSampleLoaded(true);
-        setSuccess(loaded ? 'Sample history loaded.' : 'Sample history was already loaded.');
-      } else {
-        await resetMyProgress();
-        sampleCheck.current += 1;
-        setSampleLoaded(false);
-        setSuccess('Your progress was reset.');
-      }
-      void refreshSquad(); // The squad provider reports partial refresh failures on its tab.
-    } catch (err) {
-      setError(userFacingMessage(err, 'Could not update your progress.'));
+      const text = await action();
+      if (text) setNotice({ section, text });
+    } catch (error) {
+      setNotice({ section, text: userFacingMessage(error, fallback), error: true });
     } finally {
-      setProgressAction(null);
-      actionInFlight.current = false;
+      operation.current = null;
+      setBusy(null);
     }
   }
 
-  function confirmLoad() {
-    Alert.alert('Load sample history', 'This adds about 4 weeks of sample activity to your account. Continue?', [
+  function message(section: string) {
+    return notice?.section === section ? (
+      <Text accessibilityRole={notice.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+        style={notice.error ? styles.error : styles.note}>{notice.text}</Text>
+    ) : null;
+  }
+
+  function saveProfile() {
+    const displayName = draft?.displayName.trim();
+    const targetRole = draft?.targetRole;
+    if (!displayName || !targetRole) {
+      setNotice({ section: 'profile', text: 'Enter your name and choose a target role.', error: true });
+      return;
+    }
+    void run('profile', async () => {
+      await saveProfileDetails({ displayName, targetRole });
+      setDraft(null);
+      return 'Profile saved.';
+    }, 'Could not save your profile.');
+  }
+
+  function saveGoal() {
+    if (!squad || squad.ownerId !== userId || weeklyGoal === undefined) return;
+    const maxSize = squad.maxSize === null ? null : String(squad.maxSize);
+    void run('goals', async () => {
+      const { weeklyGoal: target } = parseSquadSettings(weeklyGoal, maxSize);
+      if (target === (squad.nextWeeklyGoal?.target ?? squad.weeklyRaidTarget)) {
+        setGoal(null);
+        return;
+      }
+      await saveSettings(squad.maxSize, target);
+      setGoal(null);
+      return 'Your squad’s new goal starts next week.';
+    }, 'Could not save the weekly goal.');
+  }
+
+  function showInvite(id: string, name: string) {
+    void run('squads', async () => {
+      const code = squad?.id === id && squad.inviteCode ? squad.inviteCode : await getInviteCode(id);
+      Alert.alert(`${name} invite code`, code);
+    }, 'Could not load that invite code.');
+  }
+
+  function confirmLeave(id: string, name: string) {
+    Alert.alert(`Leave ${name}?`, 'This removes you from the squad.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Load', onPress: () => void changeProgress('load') },
+      { text: 'Leave', style: 'destructive', onPress: () => void run('squads', async () => {
+        await leave(id);
+        return `You left ${name}.`;
+      }, 'Could not leave that squad.') },
     ]);
   }
 
   function confirmReset() {
-    Alert.alert('Reset my progress', 'Erase all your progress? Your account and squad stay.', [
+    Alert.alert('Reset your progress?', 'This clears your recruiting logs, mission progress, XP, and badges. Your account and squads stay.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Reset', style: 'destructive', onPress: () => void changeProgress('reset') },
+      { text: 'Reset progress', style: 'destructive', onPress: () => void run('data', async () => {
+        await resetMyProgress();
+        void refresh();
+        return 'Your progress was reset.';
+      }, 'Could not reset your progress.') },
     ]);
   }
 
-  async function changePreference(enabled: boolean) {
-    setError(null);
-    setIsSaving(true);
+  function changeAppearance(value: ThemePreference) {
+    if (value === preference) return;
+    setNotice(null);
     try {
-      await setAiEnabled(enabled);
-    } catch (err) {
-      setError(userFacingMessage(err, 'Could not save your AI preference.'));
-    } finally {
-      setIsSaving(false);
+      setPreference(value);
+    } catch {
+      setNotice({ section: 'appearance', text: 'Could not save your appearance. Try again.', error: true });
     }
   }
-
-  async function logOut() {
-    setError(null);
-    setIsSigningOut(true);
-    try {
-      await signOut();
-    } catch (err) {
-      setError(userFacingMessage(err, 'Could not log out.'));
-    } finally {
-      setIsSigningOut(false);
-    }
-  }
-
-  const busyReason = isSaving ? 'Wait while the AI preference is saved.'
-    : isSigningOut ? 'Wait while you are signed out.'
-    : progressAction ? 'Wait for the progress update to finish.' : null;
-  const accountReason = busyReason ?? (!profile
-    ? profileError ? 'Your profile is unavailable.' : 'Wait for your profile to load.'
-    : null);
-  const loadReason = accountReason ?? (sampleLoaded === null ? 'Checking for sample history.'
-    : sampleLoaded ? 'Sample history is already loaded.' : null);
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
-      {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
-      {profileError ? <Text style={styles.error} accessibilityRole="alert">{profileError}</Text> : null}
-      <Card>
-        <AccessibleSwitch label="AI personalization" value={profile?.aiEnabled ?? false}
-          onValueChange={changePreference} disabledReason={accountReason} />
-        <Text style={styles.status}>
-          {config.ai.isConfigured
-            ? `Provider: ${config.ai.provider} · ✓ key found`
-            : 'No key – using built-in missions'}
-        </Text>
-        {aiKeyRejected ? (
-          <Text style={styles.error}>The provider rejected the request. Check the AI API key.</Text>
-        ) : null}
-      </Card>
-      <Card>
-        <View style={styles.progressActions}>
-          {sampleLoaded === null && progressAction === null ? <ActivityIndicator color={colors.textMuted} /> : null}
-          {sampleCheckError ? (
-            <Text style={styles.error} accessibilityRole="alert">Could not check your sample history. Tap Load sample history to try again.</Text>
-          ) : null}
-          <Button
-            label="Load sample history"
-            onPress={confirmLoad}
-            loading={progressAction === 'load'}
-            disabledReason={loadReason}
-          />
-          <Button
-            label="Reset my progress"
-            variant="secondary"
-            onPress={confirmReset}
-            loading={progressAction === 'reset'}
-            disabledReason={accountReason}
-          />
-          {success ? <Text style={styles.status} accessibilityRole="alert">{success}</Text> : null}
+      {isLoading ? <ActivityIndicator color={colors.muted} /> : null}
+      {profileError ? <Text accessibilityRole="alert" style={styles.error}>{profileError}</Text> : null}
+
+      <Section title="Profile">
+        {draft ? (
+          <>
+            <TextField label="Name" value={draft.displayName} onChangeText={(displayName) => setDraft({ ...draft, displayName })}
+              autoCapitalize="words" autoComplete="name" editable={!busyReason} />
+            <Text style={styles.note}>Target role</Text>
+            <View style={styles.options}>
+              {PROFILE_TARGET_ROLES.map((targetRole) => (
+                <Chip key={targetRole} label={targetRole} selected={draft.targetRole === targetRole}
+                  onPress={() => { if (!operation.current) setDraft({ ...draft, targetRole }); }} />
+              ))}
+            </View>
+            <Button label="Save profile" disabledReason={busyReason} onPress={saveProfile} />
+            <Button label="Cancel profile edit" variant="secondary" disabledReason={busyReason}
+              onPress={() => { setDraft(null); setNotice(null); }} />
+          </>
+        ) : (
+          <>
+            <Detail label="Name" value={profile?.displayName ?? 'Not set'} />
+            <Detail label="Target role" value={profile?.targetRole ?? 'Not set'} />
+            <Button label="Edit profile" variant="secondary" disabledReason={profileReason}
+              onPress={() => { if (profile) setDraft({ displayName: profile.displayName ?? '', targetRole: profile.targetRole }); }} />
+          </>
+        )}
+        {message('profile')}
+        <Detail label="Email · Read only" value={session?.user.email ?? 'Unavailable'} />
+        <SettingsPassword disabledReason={session ? busyReason : 'Log in to change your password.'} />
+      </Section>
+
+      <Section title="Goals">
+        <Detail label="Time zone · From your device" value={Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'} />
+        {squad ? (
+          <>
+            <Detail label={`Weekly application goal · ${squad.name}`} value={`${squad.weeklyRaidTarget} this week`} />
+            {squad.nextWeeklyGoal ? (
+              <Text style={styles.note}>{squad.nextWeeklyGoal.target} starting {parseLocalDateString(squad.nextWeeklyGoal.weekStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+            ) : null}
+            <Text style={styles.note}>Squad weeks start on Monday in Austin time.</Text>
+            {squad.ownerId === userId ? (
+              <>
+                <TextField label="Goal for next week" placeholder="e.g. 10 applications" keyboardType="number-pad"
+                  value={weeklyGoal ?? String(squad.nextWeeklyGoal?.target ?? squad.weeklyRaidTarget)}
+                  onChangeText={(input) => setGoal({ squadId: squad.id, input })} editable={!busyReason} />
+                <Button label="Save weekly goal" variant="secondary" disabledReason={busyReason} onPress={saveGoal} />
+              </>
+            ) : <Text style={styles.note}>Your squad owner can edit this goal.</Text>}
+          </>
+        ) : <Text style={styles.note}>Choose a squad to see its weekly application goal.</Text>}
+        {message('goals')}
+      </Section>
+
+      <Section title="Notifications">
+        {/* TODO: Wire reminder scheduling, time selection, squad activity, and weekly summary delivery. */}
+        <AccessibleSwitch label="Daily reminder" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
+        <Button label="Reminder time" variant="secondary" disabledReason={COMING_SOON} onPress={() => {}} />
+        <AccessibleSwitch label="Squad activity" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
+        <AccessibleSwitch label="Weekly summary" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
+      </Section>
+
+      <Section title="Squads">
+        {squadError ? <Text accessibilityRole="alert" style={styles.error}>{squadError}</Text> : null}
+        {memberSquads.length === 0 && !squadLoading ? <Text style={styles.note}>Your squads will appear here after you join one.</Text> : null}
+        {memberSquads.map(({ id, name }) => (
+          <View key={id} style={styles.squad}>
+            <Detail label={name} value={squad?.id === id ? 'Active squad' : undefined} />
+            <Button label="Show invite code" accessibilityLabel={`Show invite code for ${name}`} variant="secondary"
+              disabledReason={busyReason} onPress={() => showInvite(id, name)} />
+            <Button label="Leave squad" accessibilityLabel={`Leave ${name}`} variant="secondary"
+              disabledReason={busyReason} onPress={() => confirmLeave(id, name)} />
+          </View>
+        ))}
+        {message('squads')}
+        {/* TODO: Add server-enforced visibility before accepting a privacy preference. */}
+        <Button label="Choose what squadmates can see" variant="secondary" disabledReason={COMING_SOON} onPress={() => {}} />
+      </Section>
+
+      <Section title="Appearance">
+        <View style={styles.options}>
+          {APPEARANCE.map(({ label, value }) => (
+            <Chip key={value} label={label} selected={preference === value} onPress={() => changeAppearance(value)} />
+          ))}
         </View>
-      </Card>
-      <Button
-        label="Log out"
-        variant="secondary"
-        onPress={logOut}
-        loading={isSigningOut}
-        disabledReason={busyReason}
-      />
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+        {message('appearance')}
+        <Text style={styles.note}>System follows this device’s appearance.</Text>
+      </Section>
+
+      <Section title="Data and account">
+        {/* TODO: Wire the authenticated data export and account deletion endpoints. */}
+        <Button label="Export my data" variant="secondary" disabledReason={COMING_SOON} onPress={() => {}} />
+        <Button label="Reset my progress" variant="secondary" disabledReason={profileReason} onPress={confirmReset} />
+        <Button label="Delete account · Coming soon" variant="secondary" onPress={() => {
+          Alert.alert('Delete your account?', 'Account deletion is coming soon. Your account is still active.', [{ text: 'Close', style: 'cancel' }]);
+        }} />
+        {message('data')}
+      </Section>
+
+      <Section title="About">
+        <Button label="Help and feedback" variant="secondary" onPress={() => setHelpOpen((open) => !open)} />
+        {/* TODO: Add a destination for feedback submissions. */}
+        {helpOpen ? (
+          <Text style={styles.note}>Start with one mission on Journey, track applications in Log, and ask a teammate for reviews in Squad. Feedback submission is coming soon.</Text>
+        ) : null}
+        <Detail label="App version" value={Constants.expoConfig?.version ?? 'Unavailable'} />
+        <Button label="Log out" variant="secondary" disabledReason={busyReason}
+          onPress={() => void run('about', signOut, 'Could not log out.')} />
+        {message('about')}
+      </Section>
+
+      <Section title="Personalization">
+        <AccessibleSwitch label="AI personalization" value={profile?.aiEnabled ?? false} disabledReason={profileReason}
+          onValueChange={(enabled) => void run('ai', () => setAiEnabled(enabled), 'Could not save your AI preference.')} />
+        {message('ai')}
+      </Section>
+
+      {config.devTools ? (
+        <Section title="Dev tools">
+          <Text style={styles.note}>{config.ai.isConfigured ? `Provider: ${config.ai.provider} · key configured` : 'Using built-in missions · no key configured'}</Text>
+          {aiKeyRejected ? <Text style={styles.error}>The AI provider rejected the configured key.</Text> : null}
+          <Button label="Load sample history" variant="secondary" disabledReason={profileReason} onPress={() => {
+            Alert.alert('Load sample history?', 'This adds about four weeks of sample activity.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Load', onPress: () => void run('dev', async () => {
+                const loaded = await loadSampleHistory();
+                void refresh();
+                return loaded ? 'Sample history loaded.' : 'Sample history was already loaded.';
+              }, 'Could not load sample history.') },
+            ]);
+          }} />
+          {message('dev')}
+        </Section>
+      ) : null}
     </StackScrollView>
+  );
+}
+
+function Detail({ label, value }: { label: string; value?: string }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.detail}>
+      <Text style={styles.label}>{label}</Text>
+      {value ? <Text style={styles.note}>{value}</Text> : null}
+    </View>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <Card>
+      <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+      {children}
+    </Card>
   );
 }
 
 const useStyles = createThemedStyles((colors) => ({
   content: { padding: spacing.xl, gap: spacing.lg },
-  progressActions: { gap: spacing.md },
-  status: { color: colors.textMuted, fontSize: fontSizes.sm },
+  heading: { color: colors.text, fontSize: fontSizes.xl, fontWeight: fontWeights.bold },
+  label: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold },
+  detail: { gap: spacing.xs },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  squad: { gap: spacing.sm, paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  note: { color: colors.textMuted, fontSize: fontSizes.sm },
   error: { color: colors.danger, fontSize: fontSizes.sm },
 }));

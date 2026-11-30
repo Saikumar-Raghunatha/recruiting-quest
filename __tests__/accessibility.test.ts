@@ -16,7 +16,9 @@ function contrast(a: string, b: string): number {
 
 describe.each(Object.entries(colorsByScheme))('%s accessibility tokens', (_scheme, colors) => {
   it('keeps button labels and helper text at 4.5:1 or better', () => {
-    expect(contrast(colors.textOnAccent, colors.accent)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.textOnAccent, colors.accentButton)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.textOnAccent, colors.accentPressed)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.progress, colors.surfaceAlt)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.disabledText, colors.disabledSurface)).toBeGreaterThanOrEqual(4.5);
     for (const surface of [colors.background, colors.surface, colors.surfaceAlt]) {
       expect(contrast(colors.textMuted, surface)).toBeGreaterThanOrEqual(4.5);

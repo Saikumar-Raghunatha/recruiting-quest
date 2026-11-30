@@ -239,7 +239,7 @@ Applied in order. If any check fails, the whole reply is discarded and the fallb
 | Situation | What the app does | What the user sees |
 |---|---|---|
 | AI toggle off | Skip AI | Rule title + built-in tip. Saved AI text is hidden, not deleted, so toggling back on shows it instantly. |
-| No API key | `NoAIProvider` is used | Same as above. Settings shows "No key – using built-in missions". |
+| No API key | `NoAIProvider` is used | Same as above. Settings → Dev tools shows "Using built-in missions · no key configured" when `EXPO_PUBLIC_DEV_TOOLS=true`. |
 | No internet | Skip AI call | Same as above. Retries on the next engine run. |
 | Timeout (> 8 s) | Abort request | Rule text. Nothing blocks. |
 | HTTP error (e.g. 429 rate limit, 401 bad key) | Log to console, don't retry immediately | Rule text. A bad key shows a hint in Settings. |

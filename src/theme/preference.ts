@@ -4,9 +4,13 @@ export type AppColorScheme = 'light' | 'dark';
 export type ThemePreference = AppColorScheme | 'system';
 
 export function readThemePreference(value: string | null): ThemePreference {
-  return value === 'light' || value === 'dark' ? value : 'system';
+  return value === 'light' || value === 'system' ? value : 'dark';
 }
 
 export function resolveColorScheme(preference: ThemePreference, deviceScheme: AppColorScheme | null): AppColorScheme {
   return preference === 'system' ? deviceScheme ?? 'dark' : preference;
+}
+
+export function appearanceStorageKey(userId: string): string {
+  return `recruiting-quest.appearance.${userId}`;
 }

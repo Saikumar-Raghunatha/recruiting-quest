@@ -3,7 +3,7 @@ const { colorsByScheme: { dark } } = require('./src/theme/index.ts');
 
 module.exports = ({ config }) => ({
   ...config,
-  userInterfaceStyle: 'dark',
+  userInterfaceStyle: 'automatic',
   primaryColor: dark.surface,
   android: {
     ...config.android,

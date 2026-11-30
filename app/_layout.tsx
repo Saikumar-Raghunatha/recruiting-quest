@@ -255,16 +255,19 @@ function AppNavigation() {
   );
 }
 
-export default function RootLayout() {
+function ThemedApp() {
+  const { session } = useAuth();
   return (
-    <AppThemeProvider>
-      <AuthProvider>
-        <GameProvider>
-          <SquadProvider>
-            <AppNavigation />
-          </SquadProvider>
-        </GameProvider>
-      </AuthProvider>
+    <AppThemeProvider userId={session?.user.id}>
+      <GameProvider>
+        <SquadProvider>
+          <AppNavigation />
+        </SquadProvider>
+      </GameProvider>
     </AppThemeProvider>
   );
+}
+
+export default function RootLayout() {
+  return <AuthProvider><ThemedApp /></AuthProvider>;
 }

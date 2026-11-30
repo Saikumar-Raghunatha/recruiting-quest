@@ -439,10 +439,10 @@ const useStyles = createThemedStyles((colors) => ({
   },
   fill: {
     height: '100%',
-    backgroundColor: colors.accent,
+    backgroundColor: colors.progress,
   },
   fillComplete: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.sage,
   },
   memberRow: {
     flexDirection: 'row',

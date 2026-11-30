@@ -143,6 +143,14 @@ Apply [the multiple squads migration](../supabase/migrations/20261129_squads_mul
 - Close and reopen the app. Check that the explicit selection remains in effect.
 - Choose **System** and switch the phone’s appearance. Check that Recruiting Quest updates while open or when returning from the device settings.
 
+### Step 12 follow-up – Settings
+
+✅ Accept on the demo phones:
+- In **Me → Settings**, edit the name and target role, reopen Settings, and check the saved values and read-only email. On a test account, change its password and sign in again.
+- As a squad owner, schedule a weekly goal. Verify this week’s goal stays in effect, the scheduled value shows the next Monday, and another member sees it. Check invite codes for active and inactive memberships, then confirm a leave on a test membership.
+- Choose Light and Dark and check Journey, Squad, Settings, and the status bar. Reopen the app and check the saved appearance. Choose System and switch the phone’s appearance.
+- Confirm reset and verify it keeps the account and squad membership. Check Coming soon states for notifications, squad privacy, export, deletion, and feedback. With Dev tools off, verify sample history and provider diagnostics are absent.
+
 ### Step 12 follow-up – Streak rules
 
 Apply [the streak rules migration](../supabase/migrations/20261129_streak_rules.sql) before checking the new rule against a hosted project.

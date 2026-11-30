@@ -1,10 +1,15 @@
 // Verifies appearance helpers, palette parity, and the active release theme.
+import storage from 'expo-sqlite/kv-store';
 import { createElement, type ReactNode } from 'react';
 
 import { colorsByScheme } from '@/theme';
 import { AppThemeProvider, useAppTheme } from '@/theme/ThemeProvider';
-import { readThemePreference, resolveColorScheme } from '@/theme/preference';
+import { appearanceStorageKey, readThemePreference, resolveColorScheme } from '@/theme/preference';
 
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: { getItemSync: jest.fn(), setItemSync: jest.fn() },
+}));
 jest.mock('expo-font', () => ({ useFonts: () => [false] }));
 jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: jest.fn() }));
 
@@ -12,13 +17,13 @@ const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (node: ReactNode) => string;
 }>('react-dom/server.node');
 
-function readFromFreshProvider() {
+function readFromFreshProvider(userId?: string) {
   let theme: ReturnType<typeof useAppTheme> | undefined;
   function Probe() {
     theme = useAppTheme();
     return null;
   }
-  renderToStaticMarkup(createElement(AppThemeProvider, { children: createElement(Probe) }));
+  renderToStaticMarkup(createElement(AppThemeProvider, { children: createElement(Probe), userId }));
   if (!theme) throw new Error('The appearance provider did not render its child.');
   return theme;
 }
@@ -28,8 +33,8 @@ describe('appearance preference', () => {
     expect(readThemePreference(preference)).toBe(preference);
   });
 
-  it.each([null, '', 'unrecognized'])('defaults to System for %j', (stored) => {
-    expect(readThemePreference(stored)).toBe('system');
+  it.each([null, '', 'unrecognized'])('defaults to Dark for %j', (stored) => {
+    expect(readThemePreference(stored)).toBe('dark');
   });
 
   it('updates with the device in System mode', () => {
@@ -53,4 +58,12 @@ describe('appearance preference', () => {
 
 it('starts in dark mode while keeping light tokens available', () => {
   expect(readFromFreshProvider()).toMatchObject({ scheme: 'dark', colors: colorsByScheme.dark });
+});
+
+it('restores each account’s own theme and uses Dark for new accounts', () => {
+  const stored = new Map([[appearanceStorageKey('first'), 'light'], [appearanceStorageKey('second'), 'system']]);
+  jest.mocked(storage.getItemSync).mockImplementation((key) => stored.get(key) ?? null);
+  expect(readFromFreshProvider('first')).toMatchObject({ preference: 'light', scheme: 'light' });
+  expect(readFromFreshProvider('second')).toMatchObject({ preference: 'system' });
+  expect(readFromFreshProvider('new')).toMatchObject({ preference: 'dark', scheme: 'dark' });
 });

@@ -1,12 +1,13 @@
 // Applies the active palette and loads the bundled typefaces for themed styles.
 
 import { useFonts } from 'expo-font';
+import storage from 'expo-sqlite/kv-store';
 import * as SystemUI from 'expo-system-ui';
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { Appearance, Platform, StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Appearance, Platform, StyleSheet, useColorScheme, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
 import { colorsByScheme, fontFamilies, fontWeights, type ThemeColors } from '@/theme';
-import type { AppColorScheme } from '@/theme/preference';
+import { appearanceStorageKey, readThemePreference, resolveColorScheme, type AppColorScheme, type ThemePreference } from '@/theme/preference';
 
 const fontAssets = {
   [fontFamilies.regular]: require('../../assets/fonts/Nunito-Regular.ttf'),
@@ -18,26 +19,53 @@ type AppTheme = {
   scheme: AppColorScheme;
   colors: ThemeColors;
   fontsLoaded: boolean;
+  preference: ThemePreference;
+  setPreference: (value: ThemePreference) => void;
 };
 
 const AppThemeContext = createContext<AppTheme | null>(null);
 
-export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = 'dark';
+export function AppThemeProvider({ children, userId }: { children: ReactNode; userId?: string }) {
+  const deviceScheme = useColorScheme();
+  const [selection, setSelection] = useState<{ userId: string; value: ThemePreference }>();
+  const saved = useMemo(() => {
+    if (userId) {
+      try {
+        return readThemePreference(storage.getItemSync(appearanceStorageKey(userId)));
+      } catch {
+        return 'dark';
+      }
+    }
+    return 'dark';
+  }, [userId]);
+  const preference = selection && selection.userId === userId ? selection.value : saved;
+  const scheme = resolveColorScheme(preference, deviceScheme === 'light' ? 'light' : deviceScheme === 'dark' ? 'dark' : null);
   const colors = colorsByScheme[scheme];
   const [fontsLoaded] = useFonts(fontAssets);
 
   useEffect(() => {
     if (Platform.OS === 'ios' || Platform.OS === 'android') {
-      Appearance.setColorScheme(scheme);
+      Appearance.setColorScheme(preference === 'system' ? 'auto' : preference);
     }
+  }, [preference]);
 
+  useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {
       // Screen backgrounds still come from the active palette.
     });
   }, [colors.background]);
 
-  return <AppThemeContext.Provider value={{ scheme, colors, fontsLoaded }}>{children}</AppThemeContext.Provider>;
+  function setPreference(value: ThemePreference) {
+    if (!userId) return;
+    storage.setItemSync(appearanceStorageKey(userId), value);
+    setSelection({ userId, value });
+  }
+
+  return (
+    <AppThemeContext.Provider value={{ scheme, colors, fontsLoaded, preference, setPreference }}>
+      {children}
+    </AppThemeContext.Provider>
+  );
 }
 
 export function useAppTheme(): AppTheme {

@@ -36,6 +36,7 @@ export function Button({ label, accessibilityLabel, onPress, variant = 'primary'
           isPrimary ? styles.primary : styles.secondary,
           isDisabled && styles.disabled,
           pressed && !isDisabled && styles.pressed,
+          pressed && !isDisabled && isPrimary && styles.primaryPressed,
         ]}>
         {loading ? <ActivityIndicator accessible={false} color={colors.disabledText} /> : null}
         <Text style={[isPrimary ? styles.primaryLabel : styles.secondaryLabel, isDisabled && styles.disabledLabel]}>
@@ -59,7 +60,8 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  primary: { backgroundColor: colors.accent },
+  primary: { backgroundColor: colors.accentButton },
+  primaryPressed: { backgroundColor: colors.accentPressed },
   secondary: { borderWidth: 1, borderColor: colors.controlBorder },
   disabled: { backgroundColor: colors.disabledSurface, borderColor: colors.disabledBorder, borderWidth: 1 },
   pressed: { transform: [{ scale: 0.98 }] },

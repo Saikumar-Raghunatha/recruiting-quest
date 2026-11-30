@@ -140,7 +140,7 @@ const useStyles = createThemedStyles((colors) => ({
   barFill: {
     height: '100%',
     borderRadius: radii.pill,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.progress,
   },
   xpLabel: {
     color: colors.textMuted,

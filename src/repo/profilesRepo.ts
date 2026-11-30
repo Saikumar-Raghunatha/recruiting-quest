@@ -5,11 +5,14 @@ import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { UserFacingError } from '@/utils/userFacingError';
 
+export const PROFILE_TARGET_ROLES = ['Data Analyst', 'Data Scientist', 'Product Analyst', 'Other'] as const;
+export type ProfileDetails = { displayName: string; targetRole: typeof PROFILE_TARGET_ROLES[number] };
+
 /** One row from `profiles` (docs/02 §4.2), converted to camelCase. */
 export type Profile = {
   id: string;
   displayName: string | null;
-  targetRole: 'Data Analyst' | 'Data Scientist' | 'Product Analyst' | 'Other' | null;
+  targetRole: ProfileDetails['targetRole'] | null;
   targetDate: string | null;
   weeklyHours: number | null;
   squadId: string | null;
@@ -171,5 +174,17 @@ export async function setAiPreference(userId: string, enabled: boolean): Promise
   if (error) {
     logSupabaseError('profilesRepo.setAiPreference', error);
     throw new UserFacingError('Could not save your AI preference. Check your connection and try again.');
+  }
+}
+
+/** Updates only the editable recruiting details on the current user's row. */
+export async function updateProfileDetails(userId: string, { displayName, targetRole }: ProfileDetails): Promise<void> {
+  const { error } = await supabase.from('profiles')
+    .update({ display_name: displayName, target_role: targetRole })
+    .eq('id', userId).select('id').single();
+
+  if (error) {
+    logSupabaseError('profilesRepo.updateProfileDetails', error);
+    throw new UserFacingError('Could not save your profile. Check your connection and try again.');
   }
 }

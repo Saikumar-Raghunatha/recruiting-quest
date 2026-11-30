@@ -18,7 +18,7 @@ import {
 } from '@/repo/squadsRepo';
 import { toLocalDateString } from '@/utils/dates';
 import { logSupabaseError } from '@/utils/devLog';
-import { userFacingMessage } from '@/utils/userFacingError';
+import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 
 function removeChannel(channel: ReturnType<typeof supabase.channel>) {
   void supabase.removeChannel(channel).catch((error) => logSupabaseError('Realtime cleanup', error));
@@ -33,7 +33,8 @@ type SquadContextValue = {
   myRequests: ConfirmationRequest[];
   switchSquad: (id: string) => Promise<void>;
   refreshMemberships: () => Promise<void>;
-  leave: () => Promise<void>;
+  leave: (id?: string) => Promise<void>;
+  getInviteCode: (id: string) => Promise<string>;
   archive: () => Promise<void>;
   removeMember: (id: string) => Promise<void>;
   transferOwnership: (id: string) => Promise<void>;
@@ -380,11 +381,17 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     await refreshProfile();
   }, [refreshProfile]);
 
-  const leave = useCallback(async () => {
-    if (!squadId) return;
-    await leaveSquad(squadId);
+  const leave = useCallback(async (id = squadId) => {
+    if (!id) return;
+    await leaveSquad(id);
     await Promise.all([refreshProfile(), refreshMemberships()]);
   }, [squadId, refreshProfile, refreshMemberships]);
+
+  const getInviteCode = useCallback(async (id: string) => {
+    const details = await getSquad(id);
+    if (!details || details.archivedAt) throw new UserFacingError('That squad no longer has an invite code.');
+    return details.inviteCode;
+  }, []);
 
   const archive = useCallback(async () => {
     if (!squadId) return;
@@ -427,7 +434,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       squads: allSquads?.userId === userId ? allSquads.squads : [],
       myRequests: personalRequests?.userId === userId ? personalRequests.rows : [],
       squadMissions: squadMissions?.squadId === squadId ? squadMissions.rows : [],
-      switchSquad, refreshMemberships, leave, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive,
+      switchSquad, refreshMemberships, leave, getInviteCode, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive,
       members: squad?.id === squadId ? members : [],
       stats: squad?.id === squadId ? stats : null,
       feed: squad?.id === squadId ? feed : [],
@@ -437,7 +444,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       refresh, respondToRequest, saveSettings,
     }),
     [squadId, squad, members, stats, feed, requests, isLoading, error, raidError, profileLoading, profileError, refresh, respondToRequest, saveSettings, allSquads, personalRequests, userId, squadMissions,
-      switchSquad, refreshMemberships, leave, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive, membershipsError],
+      switchSquad, refreshMemberships, leave, getInviteCode, archive, removeMember, transferOwnership, changeMission, openMission, viewArchive, membershipsError],
   );
 
   return <SquadContext.Provider value={value}>{children}</SquadContext.Provider>;
