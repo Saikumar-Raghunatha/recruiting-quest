@@ -18,6 +18,7 @@ import { Button } from '@/components/Button';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { FollowUpProvider } from '@/context/FollowUpContext';
+import { RequestNudgeProvider } from '@/context/RequestNudgeContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { useFollowUpNavigation } from '@/reminders/useFollowUpNavigation';
@@ -266,7 +267,7 @@ function ThemedApp() {
     <AppThemeProvider userId={session?.user.id}>
       <GameProvider>
         <SquadProvider>
-          <FollowUpProvider><AppNavigation /></FollowUpProvider>
+          <FollowUpProvider><RequestNudgeProvider><AppNavigation /></RequestNudgeProvider></FollowUpProvider>
         </SquadProvider>
       </GameProvider>
     </AppThemeProvider>

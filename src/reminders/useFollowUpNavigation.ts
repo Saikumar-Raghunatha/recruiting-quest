@@ -3,7 +3,8 @@ import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent } from 'react';
 
-import { followUpFromResponse, supportsFollowUpNotifications } from './nativeNotifications';
+import { seeRequestNudge } from '@/repo/requestNudgesRepo';
+import { followUpFromResponse, requestNudgeFromResponse, supportsFollowUpNotifications } from './nativeNotifications';
 
 export function useFollowUpNavigation(userId: string | null, onMainTabs: boolean) {
   const router = useRouter();
@@ -20,6 +21,15 @@ export function useFollowUpNavigation(userId: string | null, onMainTabs: boolean
 
     function open(response: Notifications.NotificationResponse | null) {
       if (!active || !response) return;
+      const nudge = requestNudgeFromResponse(response);
+      if (nudge) {
+        if (nudge.userId !== userId || handled === nudge.noticeId) return;
+        handled = nudge.noticeId;
+        void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+        void seeRequestNudge(nudge.noticeId).catch(() => undefined);
+        router.navigate({ pathname: '/review/[requestId]', params: { requestId: nudge.requestId } });
+        return;
+      }
       const target = followUpFromResponse(response);
       if (!target || target.userId !== userId) return;
       const key = `${target.identifier}:${response.notification.date}`;

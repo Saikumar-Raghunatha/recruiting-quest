@@ -3,7 +3,8 @@ import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 
-import { followUpFromResponse } from '@/reminders/nativeNotifications';
+import { seeRequestNudge } from '@/repo/requestNudgesRepo';
+import { followUpFromResponse, requestNudgeFromResponse } from '@/reminders/nativeNotifications';
 import { useFollowUpNavigation } from '@/reminders/useFollowUpNavigation';
 
 jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useEffectEvent: (callback: unknown) => callback }));
@@ -16,7 +17,10 @@ jest.mock('expo-notifications', () => ({
 jest.mock('@/reminders/nativeNotifications', () => ({
   supportsFollowUpNotifications: true,
   followUpFromResponse: jest.fn(),
+  requestNudgeFromResponse: jest.fn(),
 }));
+
+jest.mock('@/repo/requestNudgesRepo', () => ({ seeRequestNudge: jest.fn() }));
 
 const response = { notification: { date: 123 } };
 const dismissTo = jest.fn();
@@ -34,6 +38,8 @@ beforeEach(() => {
   });
   (Notifications.clearLastNotificationResponseAsync as jest.Mock).mockResolvedValue(undefined);
   getLastResponse.mockResolvedValue(null);
+  jest.mocked(seeRequestNudge).mockResolvedValue(undefined);
+  jest.mocked(requestNudgeFromResponse).mockReturnValue(null);
   jest.mocked(followUpFromResponse).mockReturnValue({ userId: 'owner', chatId: 'chat', identifier: 'follow-up' });
 });
 
@@ -82,4 +88,23 @@ test('a cold interview nudge opens the saved round with its squad', async () => 
   expect(navigate).toHaveBeenCalledWith({
     pathname: '/log-entry', params: { kind: 'interview', id: 'round', interviewSquad: 'other-squad' },
   });
+});
+
+test('a private push tap opens its review and consumes the notice once', () => {
+  jest.mocked(requestNudgeFromResponse).mockReturnValue({ userId: 'owner', requestId: 'review', noticeId: 'notice' });
+  useFollowUpNavigation('owner', true);
+  onResponse(response);
+  onResponse(response);
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith({ pathname: '/review/[requestId]', params: { requestId: 'review' } });
+  expect(seeRequestNudge).toHaveBeenCalledTimes(1);
+  expect(seeRequestNudge).toHaveBeenCalledWith('notice');
+});
+
+test('a private push for someone else cannot open their request', () => {
+  jest.mocked(requestNudgeFromResponse).mockReturnValue({ userId: 'other', requestId: 'review', noticeId: 'notice' });
+  useFollowUpNavigation('owner', true);
+  onResponse(response);
+  expect(navigate).not.toHaveBeenCalled();
+  expect(seeRequestNudge).not.toHaveBeenCalled();
 });

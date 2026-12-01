@@ -175,6 +175,16 @@ Rules, enforced in RLS and a database check rather than just hidden in the UI:
 The table has RLS and no direct app access. `send_mock_interview_brief` checks ownership and validates the selected squadmate and brief. `get_mock_interview_review` returns the brief to the requester and designated reviewer, and feedback to the requester only. `submit_mock_interview_feedback` lets the designated reviewer save feedback and complete the review in one transaction. The existing approval trigger awards the mock’s 60 XP. The Realtime request and squad feed carry status messages without brief or feedback content.
 
 
+#### Request nudges
+
+| Table | Stored fields | Access |
+|---|---|---|
+| `request_nudge_state` | Request, squad, requester, count, and last send time. | The requester can read timing and count for pending requests. |
+| `request_nudge_notices` | Request, squad, reviewer, latest notice ID, message, and sent/seen times. | Only the reviewer can read or mark their pending-request notice seen. A new send replaces the previous notice. |
+| `request_nudge_push_devices` | Expo push token, user, and Auth session. | Private. The signed-in account can register or unregister its installation via RPC. Push delivery requires a current session. |
+
+The request foreign keys cascade on deletion. `send_request_nudge` locks the squad and request, checks the participants and pending status, and enforces 24 hours between sends and a maximum of three. It atomically records the sender’s timing and the reviewer’s notice. The state and notice tables use RLS with Realtime. The activity feed and XP ledger receive no nudge entries. `see_request_nudge` uses the latest notice ID so tapping an older notification cannot mark a newer one seen.
+
 ### 4.6 `applications`
 Each job or internship application. **Realtime enabled** (so squad raid progress updates live).
 

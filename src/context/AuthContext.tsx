@@ -6,6 +6,7 @@ import { isAuthError, type Session } from '@supabase/supabase-js';
 
 import { config } from '@/config';
 import { supabase } from '@/lib/supabase';
+import { unregisterRequestNudgePush } from '@/reminders/requestNudgePush';
 import { logSupabaseError } from '@/utils/devLog';
 import { UserFacingError } from '@/utils/userFacingError';
 
@@ -116,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     if (!config.supabase.isConfigured) return;
     try {
+      if (session?.user.id) await unregisterRequestNudgePush(session.user.id).catch(() => undefined);
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
     } catch (error) {

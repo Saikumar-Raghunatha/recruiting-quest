@@ -10,8 +10,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { HeaderBar } from '@/components/HeaderBar';
+import { RequestNudgeButton, RequestNudgeInbox } from '@/components/RequestNudges';
 import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
+import { useRequestNudges } from '@/context/RequestNudgeContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { ALL_MISSION_TEMPLATES, getMissionTemplate } from '@/game/catalog';
@@ -44,6 +46,8 @@ export default function SquadScreen() {
     leave, archive, removeMember, transferOwnership, changeMission, openMission,
   } = useSquad();
 
+  const { states: nudgeStates, notices, ready: nudgesReady, error: nudgeError, refreshNudges, sendNudge, seeNudge } = useRequestNudges();
+
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -74,8 +78,12 @@ export default function SquadScreen() {
     .filter((request) => request.reviewerId === myId && request.status === 'pending')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  const pendingSent = requests
+    .filter((request) => request.requesterId === myId && request.status === 'pending')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
   useEffect(() => {
-    const toFetch = pendingReviews.filter((request) => !fetchedTitleIdsRef.current.has(request.userMissionId));
+    const toFetch = [...pendingReviews, ...pendingSent].filter((request) => !fetchedTitleIdsRef.current.has(request.userMissionId));
     if (toFetch.length === 0) return;
     toFetch.forEach((request) => fetchedTitleIdsRef.current.add(request.userMissionId));
 
@@ -90,7 +98,7 @@ export default function SquadScreen() {
         });
       })
       .catch(() => undefined);
-  }, [pendingReviews, getMissionById]);
+  }, [pendingReviews, pendingSent, getMissionById]);
 
   function requesterName(requesterId: string): string {
     return members.find((member) => member.id === requesterId)?.displayName?.trim() || 'A squadmate';
@@ -105,7 +113,7 @@ export default function SquadScreen() {
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await refresh();
+      await Promise.all([refresh(), refreshNudges()]);
     } finally {
       setIsRefreshing(false);
     }
@@ -374,6 +382,26 @@ export default function SquadScreen() {
                 </Text>
                 <Text style={styles.rowAction}>Review</Text>
               </AccessiblePressable>
+            ))}
+          </>
+        ) : null}
+
+        <RequestNudgeInbox notices={notices} onOpen={(notice) => {
+          void seeNudge(notice.id);
+          router.push(`/review/${notice.requestId}`);
+        }} />
+
+        {pendingSent.length > 0 ? (
+          <>
+            <Text accessibilityRole="header" style={styles.sectionLabel}>Requests you sent</Text>
+            {nudgeError ? <Text accessibilityRole="alert" style={styles.error}>{nudgeError}</Text> : null}
+            {pendingSent.map((request) => (
+              <Card key={request.id}>
+                <Text style={styles.rowTitle}>{reviewTitle(request.userMissionId, request.requesterId)}</Text>
+                <Text style={styles.cardSubtitle}>Waiting for {requesterName(request.reviewerId)}</Text>
+                <RequestNudgeButton state={nudgeStates[request.id]} ready={nudgesReady}
+                  onNudge={() => sendNudge(request.id)} />
+              </Card>
             ))}
           </>
         ) : null}

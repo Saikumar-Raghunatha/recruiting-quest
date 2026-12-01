@@ -138,6 +138,8 @@ flowchart TD
 - **Leaderboard:** members ranked by weekly applications in the shared Austin week, with level and daily streak.
 - **Membership:** share an invite link, leave the active squad, or manage members as owner. An owner transfers ownership before leaving with teammates remaining. A sole owner archives the squad and can view it from **Archived squads**.
 - **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.
+- **Requests you sent** lists the active squad’s pending requests. Each has a **Nudge** action and shows when it was last nudged. After a send, the cooldown has a remaining time. The action reaches its limit after three sends and the card disappears when the request closes.
+- **Nudges for you** keeps the latest unread nudge for each pending request. The reviewer also gets a private banner. Either opens the review directly. The Follow-up reminders switch controls optional native push on that device. The in-app nudge is available with the switch off.
 - **Activity feed:** live list, newest first, e.g. "Priya approved Sai's résumé feedback ✅ · 2m ago". New items slide in automatically through Realtime.
 
 **9. Stats** (dashboard)

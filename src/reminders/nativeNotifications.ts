@@ -28,7 +28,7 @@ function permissionStatus(result: Notifications.NotificationPermissionsStatus): 
   return result.status === 'undetermined' && result.canAskAgain ? 'ask' : 'denied';
 }
 
-async function ensureChannel() {
+export async function ensureFollowUpChannel() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channelId, {
       name: 'Follow-up reminders',
@@ -55,7 +55,7 @@ export async function getFollowUpPermission(): Promise<FollowUpPermission> {
 
 export async function requestFollowUpPermission(): Promise<FollowUpPermission> {
   if (!supportsFollowUpNotifications) return 'unavailable';
-  await ensureChannel();
+  await ensureFollowUpChannel();
   const result = await Notifications.requestPermissionsAsync();
   if (Platform.OS === 'android') storage.setItemSync(askedOnAndroidKey, 'yes');
   return permissionStatus(result);
@@ -79,7 +79,7 @@ export const followUpNotificationPort: FollowUpPort = {
       }));
   },
   async schedule({ id, title, note, at, userId, chatId, applicationId, interviewId, squadId }) {
-    await ensureChannel();
+    await ensureFollowUpChannel();
     if (Date.parse(at) <= Date.now()) return;
     await Notifications.scheduleNotificationAsync({
       identifier: id,
@@ -110,4 +110,13 @@ export function followUpFromResponse(response: Notifications.NotificationRespons
     return { userId, interviewId, squadId, identifier };
   }
   return typeof chatId === 'string' && chatId ? { userId, chatId, identifier } : null;
+}
+
+export function requestNudgeFromResponse(response: Notifications.NotificationResponse) {
+  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const data = response.notification.request.content.data;
+  if (data?.kind !== 'request-nudge') return null;
+  const { userId, noticeId, requestId } = data;
+  return typeof userId === 'string' && typeof noticeId === 'string' && typeof requestId === 'string'
+    ? { userId, noticeId, requestId } : null;
 }
