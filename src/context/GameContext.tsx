@@ -43,6 +43,7 @@ import {
   devUnlockAllStages as devUnlockAllStagesRepo,
   getLogCountProgress as getLogCountProgressRepo,
   getMissionById as getMissionByIdRepo,
+  getSavedLinkedInUrl,
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
   saveMissionAiCopy,
@@ -124,6 +125,7 @@ type GameContextValue = {
   /** Any mission visible via RLS, yours or a squadmate's (docs/08 Step 7's approval flow —
    * e.g. the ApprovalBanner looking up a requester's mission title on the reviewer's phone). */
   getMissionById: (missionId: string) => Promise<UserMission | null>;
+  getSavedLinkedInUrl: (userId: string) => Promise<string | null>;
   /** "Ask squad to confirm" (Mission detail, docs/03 #11): assigns a reviewer and flips the
    * mission to `pending_approval`. Throws if no squadmate is eligible. */
   requestApproval: (mission: UserMission, attachmentUrl: string | null) => Promise<void>;
@@ -707,6 +709,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       processEvent,
       runRecommendationEngine,
       getMissionById,
+      getSavedLinkedInUrl,
       requestApproval,
       completeApprovalMission,
       rewardPayload,

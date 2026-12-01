@@ -134,6 +134,13 @@ Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with know
 ## Step log
 <!-- Copy this block for each step, newest at the top. -->
 
+### Step 12 follow-up – Reuse LinkedIn evidence in Review (2026-11-30)
+**What changed:** The assigned squadmate can open the requester’s saved LinkedIn URL from a pending review. Review reads the original **Update your LinkedIn** submission from the existing evidence table. The existing attachment remains available, and a duplicate URL appears once. The LinkedIn button is omitted for missing or invalid saved links.
+**Packages and schema:** No changes.
+**Checks:** TypeScript, 161 Jest tests, and Expo Doctor passed. The new tests cover reusing a requester’s saved evidence and omitting missing or invalid links.
+**Phone checks:** Save a LinkedIn URL on Phone A. Open A’s pending review on Phone B and tap **Open LinkedIn profile**. Verify that it opens A’s submitted URL and that **Open link** opens a separate attachment. Repeat with no saved LinkedIn URL and confirm the review opens without the LinkedIn button. See the [build plan](docs/08-build-plan.md#step-7--approvals--realtime--feed-the-two-phone-moment-60-min).
+**Next step:** Check the review link on both demo phones.
+
 ### Step 12 follow-up – Settings and appearance (2026-11-30)
 **What changed:** Settings groups profile, goals, notifications, squads, appearance, data, help, and personalization. Profile edits and password changes use the existing account backend. Squad owners can schedule next-week goals, and members can view invite codes and leave from their membership list. Appearance is stored per signed-in account on the device. Dark is the default. Sample loading and AI diagnostics are behind `EXPO_PUBLIC_DEV_TOOLS`.
 **Coming soon:** Notification delivery and scheduling, squad privacy choices, data export, account deletion, and feedback submission have UI states and TODOs. The phone supplies the display time zone. Squad weeks use the existing Austin calendar.

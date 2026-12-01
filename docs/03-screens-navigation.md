@@ -176,7 +176,7 @@ flowchart TD
 
 **13. Review approval request** (modal, opened from the banner or the Squad tab)
 - Shows "Sai asks you to confirm", the mission name and when it was asked.
-- **Open link** button if a link was attached.
+- **Open link** button if a link was attached. During a pending review, the assigned reviewer also gets **Open LinkedIn profile** if the requester has saved a valid URL through **Update your LinkedIn**. If both actions would open the same URL, show only **Open LinkedIn profile**.
 - **Checklist** for this mission (from the catalog), e.g. "☐ I opened the résumé link ☐ I gave at least 3 specific edits".
 - **Comment box (required, ≥ 10 characters).**
 - Two big buttons: **Approve ✅**, enabled only when every checklist item is ticked and a comment is written, and **Reject ✕**, which needs only the comment.

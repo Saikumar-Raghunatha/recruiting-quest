@@ -2,6 +2,7 @@
 
 import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
 import type { Recommendation, ReasonUpdate, RuleId } from '@/game/engine';
+import { validateLink } from '@/game/links';
 import { getLogProgress, type LogProgress, type LogProgressEntry } from '@/game/missionProgress';
 import { supabase } from '@/lib/supabase';
 import {
@@ -282,6 +283,29 @@ export async function getMissionById(id: string): Promise<UserMission | null> {
   }
 
   return data ? toUserMission(data as UserMissionRow) : null;
+}
+
+// Reads the latest LinkedIn submission already visible to a squadmate under evidence RLS.
+export async function getSavedLinkedInUrl(userId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('evidence')
+    .select('url,user_missions!inner(template_key)')
+    .eq('user_id', userId)
+    .eq('type', 'link')
+    .eq('user_missions.user_id', userId)
+    .eq('user_missions.template_key', 'S1_UPDATE_LINKEDIN')
+    .not('url', 'is', null)
+    .order('created_at', { ascending: false })
+    .order('id')
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    logSupabaseError('missionsRepo.getSavedLinkedInUrl', error);
+    throw new UserFacingError('Could not load your squadmate’s saved LinkedIn link.');
+  }
+
+  const url = typeof data?.url === 'string' ? data.url.trim() : null;
+  return url && validateLink('S1_UPDATE_LINKEDIN', url).ok ? url : null;
 }
 
 /**
