@@ -780,11 +780,20 @@ revoke all on public.weekly_raid_payouts from public, anon, authenticated;
 alter table public.xp_events
   add column if not exists raid_squad_id uuid references public.squads(id);
 
+-- Enforce the allowed types on new writes while preserving historical feed rows.
 alter table public.activity_feed drop constraint if exists activity_feed_type_check;
 alter table public.activity_feed add constraint activity_feed_type_check check (type in (
   'mission_completed', 'badge_earned', 'level_up', 'approval_requested',
   'approved', 'rejected', 'joined_squad', 'application_logged', 'raid_complete'
-));
+)) not valid;
+
+do $$
+begin
+  alter table public.activity_feed validate constraint activity_feed_type_check;
+exception when check_violation then
+  raise notice 'Existing activity feed rows were preserved. New writes still require an allowed feed type.';
+end;
+$$;
 
 -- Preserve the original policies and add restrictions on server-owned values.
 drop policy if exists profiles_membership_insert on public.profiles;

@@ -9,6 +9,12 @@
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
+### Step 12 follow-up – Schema replay with legacy feed rows (2026-12-01)
+
+- **Fix:** The weekly raid section can replay on a database with historical feed types outside the current list. It preserves those rows and continues to reject unsupported types on new writes.
+- **Checks:** Reproduced the hosted `23514` error locally, then passed the schema replay and standalone weekly raid migration with a legacy row. The eight current PostgreSQL suites also passed.
+- **Hosted follow-up:** Replace the SQL Editor contents with the updated [schema.sql](supabase/schema.sql) and rerun it. Confirm it finishes, then follow the existing [two-phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--membership-progress-isolation).
+
 ### Step 12 follow-up – Membership progress isolation (2026-12-01)
 
 - **Built:** The active squad controls Journey, mission and stage progress, XP and caps, streaks, badges, Stats, and follow-up nudges. The application and coffee-chat forms default to the active squad and allow explicit additional tags. A shared application earns status XP once per status per membership. Removing a tagged log affects only the selected membership. Leaving archives the membership, and rejoining restores it.
