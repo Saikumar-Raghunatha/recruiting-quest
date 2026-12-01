@@ -24,7 +24,7 @@ test.each([
 test.each([true, false])('uses the interview-specific copy with AI enabled = %s', (aiEnabled) => {
   expect(getMissionCopy({ ...resumeMission, templateKey: 'S4_MOCK_INTERVIEW' }, aiEnabled, 'Data Scientist')).toEqual({
     title: 'Mock Interview Quest',
-    tip: 'Explain why you chose a metric and how you checked the data.',
+    tip: 'Send your squadmate the role and a link so they can ask questions that actually fit it.',
   });
   expect(getMissionCopy({ ...resumeMission, templateKey: 'S4_REAL_INTERVIEW' }, aiEnabled, 'Data Scientist').tip)
     .toBe("Write down the questions while they're fresh.");

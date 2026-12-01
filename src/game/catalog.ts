@@ -138,7 +138,7 @@ export const BASE_MISSIONS: MissionTemplate[] = [
     targetCount: 1,
     difficulty: 2,
     isRecommendation: false,
-    builtInTip: 'Explain why you chose a metric and how you checked the data.',
+    builtInTip: 'Send your squadmate the role and a link so they can ask questions that actually fit it.',
     xp: 60,
   },
   {
@@ -286,11 +286,6 @@ export const APPROVAL_CHECKLISTS: Partial<Record<string, string[]>> = {
     'I opened the résumé link',
     'My comment is specific: what works well, and what to change (or why no changes are needed)',
     'The résumé targets the stated role',
-  ],
-  S4_MOCK_INTERVIEW: [
-    'We did a live mock of 20+ minutes',
-    'I asked at least 3 questions',
-    'My comment names specific strengths and what to improve',
   ],
   S5_LOG_OUTCOME: ['I saw the offer or final decision email', 'The company matches what was logged'],
   REC_REWORK_RESUME: ['I opened the new résumé link', 'The top bullets now show measurable results'],

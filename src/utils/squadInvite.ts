@@ -1,8 +1,12 @@
 // Builds a join link compatible with the running Expo app.
 import { createURL, parse } from 'expo-linking';
 
+export function squadInviteLink(code: string) {
+  return createURL('join-squad', { queryParams: { code } });
+}
+
 export function squadInviteMessage(code: string) {
-  return `Join my Recruiting Quest squad: ${createURL('join-squad', { queryParams: { code } })}\nInvite code: ${code}`;
+  return `Join my Recruiting Quest squad: ${squadInviteLink(code)}\nInvite code: ${code}`;
 }
 
 export function squadInviteCode(url: string | null) {

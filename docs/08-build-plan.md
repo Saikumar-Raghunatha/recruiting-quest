@@ -278,8 +278,17 @@ Apply [the membership progress migration](../supabase/migrations/20261201_member
 
 Accept on two demo phones after running the Interview migration.
 
-1. Open Stage 4 on Phone A. Check **Mock Interview Quest** is first and the real mission shows **Finish your mock interview first.** Verify the mock tip reads **Explain why you chose a metric and how you checked the data.**
-2. Tap **Get feedback from your squadmate**. Approve the mock on Phone B. Check that Phone A can now open **Log my interview** and has no real-interview confirmation action. Verify the real tip reads **Write down the questions while they're fresh.**
+1. Open Stage 4 on Phone A. Check **Mock Interview Quest** is first and the real mission shows **Finish your mock interview first.** Verify the mock tip reads **Send your squadmate the role and a link so they can ask questions that actually fit it.**
+2. Send a brief to Phone B and submit mock feedback there. Check that Phone A can now open **Log my interview** and has no real-interview confirmation action. Verify the real tip reads **Write down the questions while they're fresh.**
 3. Save a round with only company, role, round type and date. Check the log XP and one-time real mission XP, then check Offer opens. Edit the round, fill all optional fields, and add a second round linked to the same application. Reopen each round and check that its details persisted and the mission reward did not repeat.
 4. On Phone B, check the feed shows who got an interview, the company and the role. Check there is no real-interview review request or way to open the interview notes or link from the feed.
 5. Turn **Follow-up reminders** off and verify the form shows the prompt and sends no alerts. Turn it back on. Test each prep choice with a future interview and confirm the checklist and alert times. Verify an interview scheduled a few minutes ahead sends **Log how it went** after the saved time. Tap the nudge while backgrounded and from a cold launch, and check it opens that round, including when a different squad is selected. Edit and delete scheduled rounds and check old alerts do not fire.
+
+### Step 12 follow-up – Mock Interview Quest brief
+
+Accept on two demo phones after running the mock interview migration.
+
+1. On Phone A, open Mock Interview Quest alone in a squad. Tap **Copy invite link** and open the copied link on Phone B. Verify it opens Join a squad with the correct code.
+2. With Phone B in A’s active squad, expand the new tip and check that **Interview brief** replaces the evidence box. Try sending without a squadmate, company or role, then try an HTTP link. Verify the form explains what to fix. Send a valid brief to B.
+3. On B, open the request from the banner or Squad. Verify the company, role, type, topics and note match the brief. Tap **Open job description**. Check that nine questions appear, including three using the supplied company or role. Tick questions, close the review, and reopen it to verify the picks persist.
+4. On B, enter the strongest answer, an improvement and a score. Submit with the comment blank. On A, verify one 60 XP award, the real interview unlock, and the feedback on the completed mock mission. Reopen the review on B and confirm the saved feedback is absent. Check the squad feed shows only the brief and feedback events.

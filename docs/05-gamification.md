@@ -23,7 +23,7 @@ The guiding rule: **XP follows proof, not effort claims.** A mission that anyone
 |---|---|---|---|
 | **T1 Self + format check** | App checks the link format and site | S1_UPLOAD_RESUME, S1_UPDATE_LINKEDIN | **30** each |
 | **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · S4_REAL_INTERVIEW **250** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
-| **T3 Peer-verified effort** | Squadmate approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
+| **T3 Peer-verified effort** | Squadmate gives feedback or approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
 | **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S5_LOG_OUTCOME **500** | as listed |
 
 T3 (peer-verified) earns less than T2 count missions on purpose. A friend approving your effort is the easiest thing to inflate, while T4 needs something from outside the squad.
@@ -106,7 +106,7 @@ Earning a badge writes a `user_badges` row and a `badge_earned` feed item, and i
 ## 6. Review integrity (anti-favoritism)
 
 ### 6.1 Reviewer assignment (Must)
-The **app picks the reviewer**, not the person asking. When a request is created:
+The app picks the reviewer for standard approvals. For Mock Interview Quest, the requester selects a human teammate in the active squad. Standard approval routing works as follows:
 1. **Eligible** = squad members who aren't the requester and aren't bots.
 2. If 0 are eligible: the request can't be created ("Invite a squadmate first").
 3. If 1 is eligible: assign them. With 2 phones in the demo, this is always the case. Say so in the presentation: rotation only kicks in with 3+ people.
@@ -116,20 +116,21 @@ The **app picks the reviewer**, not the person asking. When a request is created
    - Break ties by who has reviewed this requester the **fewest times in total**, then pick at random.
 
 ### 6.2 Checklist + required comment (Must)
-Each approval mission has a checklist in the catalog. **Approve** is enabled only when every item is ticked **and** a comment of 10+ characters is written. **Reject** needs only the comment.
+Standard approval missions have a checklist in the catalog. **Approve** is enabled only when every item is ticked **and** a comment of 10+ characters is written. **Reject** needs only the comment.
 
 | Mission | Checklist items |
 |---|---|
 | S1_RESUME_FEEDBACK | I opened the résumé link · My comment is specific: what works well, and what to change (or why no changes are needed) · The résumé targets the stated role |
-| S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names specific strengths and what to improve |
 | S5_LOG_OUTCOME | I saw the offer or final decision email · The company matches what was logged |
 | REC_REWORK_RESUME | I opened the new résumé link · The top bullets now show measurable results |
 | REC_GET_REFERRALS | I saw 2 messages where someone agreed to refer · They are from 2 different people |
 | REC_PRACTICE_BEHAVIORAL | We practiced 3+ behavioral questions · I gave feedback using STAR |
 | REC_PRACTICE_CASE | We ran a full case or product-sense question · I gave feedback on structure |
 
+For Mock Interview Quest, checking suggested questions is optional. The selected reviewer submits the strongest answer, one improvement, and a score from 1 to 5. The optional comment and all other feedback are visible only to the requester. Submission completes the mock and pays its existing 60 XP once.
+
 ### 6.3 Transparency (Must)
-- The reviewer's name and comment show on the mission ("Approved by Priya · 'Add metrics to bullet 2'") and in the squad feed.
+- For standard approvals, the reviewer's name and comment show on the mission ("Approved by Priya · 'Add metrics to bullet 2'") and in the squad feed.
 
 ### 6.4 Link checks (Must, the cheap replacement for an AI pre-check)
 Before a link is accepted, the app checks it starts with `https://` and is on an allowed site:

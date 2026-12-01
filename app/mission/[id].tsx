@@ -10,6 +10,7 @@ import { ActivityIndicator, Share, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
+import { MockInterviewBriefForm, MockInterviewFeedbackSummary, MockInterviewInvite } from '@/components/MockInterview';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
@@ -17,12 +18,13 @@ import { squadInviteMessage } from '@/utils/squadInvite';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
+import type { MockInterviewFeedback } from '@/game/mockInterview';
 import { MOCK_INTERVIEW_REQUIRED } from '@/game/interview';
 import { getMissionCopy } from '@/game/missionCopy';
 import { applicationWorkRemaining, APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
 import { logMissionUnlockCopy, stageUnlockRequirement } from '@/game/stageUnlocks';
 import { eligibleReviewers } from '@/game/reviewer';
-import type { ConfirmationRequest } from '@/repo/approvalsRepo';
+import { getMockInterviewReview, sendMockInterviewBrief } from '@/repo/mockInterviewRepo';
 import { type UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -82,7 +84,7 @@ export default function MissionDetailScreen() {
     getSavedResumeUrl,
     requestApproval,
   } = useGame();
-  const { squad, squads, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
+  const { squad, squads, members, myRequests: requests, isLoading: isSquadLoading, refresh: refreshSquad } = useSquad();
   const squadName = squads.find(({ id: squadId }) => squadId === profile?.squadId)?.name;
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
@@ -243,6 +245,31 @@ export default function MissionDetailScreen() {
     }
   }
 
+  const latestRequest = requests
+    .filter((request) => request.userMissionId === mission?.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const mockFeedbackRequest = isMockInterview && mission.status === 'completed'
+    ? latestRequest?.id : undefined;
+  const [mockFeedback, setMockFeedback] = useState<{ requestId: string; feedback?: MockInterviewFeedback | null; error?: string }>();
+  const [mockFeedbackAttempt, setMockFeedbackAttempt] = useState(0);
+  const currentMockFeedback = mockFeedback?.requestId === mockFeedbackRequest ? mockFeedback : undefined;
+
+  useFocusEffect(useCallback(() => {
+    if (!mockFeedbackRequest) return;
+    let current = true;
+    setMockFeedback(undefined);
+    void getMockInterviewReview(mockFeedbackRequest).then(
+      ({ feedback }) => { if (current) setMockFeedback({ requestId: mockFeedbackRequest, feedback }); },
+      (err) => {
+        if (current) setMockFeedback({
+          requestId: mockFeedbackRequest,
+          error: userFacingMessage(err, 'Could not load your interview feedback.'),
+        });
+      },
+    );
+    return () => { current = false; };
+  }, [mockFeedbackRequest, mockFeedbackAttempt]));
+
   function memberName(userId: string | undefined): string {
     if (!userId) return 'your squadmate';
     return members.find((member) => member.id === userId)?.displayName?.trim() || 'your squadmate';
@@ -279,13 +306,10 @@ export default function MissionDetailScreen() {
     ? applicationWorkRemaining(progress.count, progress.tailored, mission.targetCount)
     : null;
 
-  const missionRequests: ConfirmationRequest[] = requests
-    .filter((request) => request.userMissionId === mission.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const latestRequest = missionRequests[0];
-  const hasEligibleReviewer = profile
-    ? eligibleReviewers(profile.id, members.map((member) => ({ id: member.id, isBot: member.isBot }))).length > 0
-    : false;
+  const reviewers = profile
+    ? eligibleReviewers(profile.id, members.map((member) => ({ id: member.id, isBot: member.isBot })))
+    : [];
+  const hasEligibleReviewer = reviewers.length > 0;
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
@@ -326,9 +350,41 @@ export default function MissionDetailScreen() {
       ) : null}
 
       <Card>
-        <Text style={styles.sectionLabel}>Evidence</Text>
+        {!isMockInterview || mission.status !== 'completed' ? (
+          <Text style={styles.sectionLabel}>{isMockInterview ? 'Interview brief' : 'Evidence'}</Text>
+        ) : null}
 
-        {mission.evidenceType === 'link' ? (
+        {isMockInterview ? (
+          mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
+          ) : mission.status === 'completed' ? (
+            <>
+              <Text style={styles.completed}>✅ Mock interview completed</Text>
+              {currentMockFeedback?.feedback ? <MockInterviewFeedbackSummary feedback={currentMockFeedback.feedback} /> : null}
+              {currentMockFeedback?.error ? (
+                <>
+                  <Text accessibilityRole="alert" style={styles.error}>{currentMockFeedback.error}</Text>
+                  <Button label="Try again" variant="secondary" onPress={() => setMockFeedbackAttempt((attempt) => attempt + 1)} />
+                </>
+              ) : mockFeedbackRequest && !currentMockFeedback ? <ActivityIndicator color={colors.textMuted} /> : null}
+            </>
+          ) : mission.status === 'pending_approval' ? (
+            <Text style={styles.progress}>Waiting for feedback from {memberName(latestRequest?.reviewerId)}.</Text>
+          ) : hasEligibleReviewer ? (
+            <MockInterviewBriefForm key={mission.id}
+              squadmates={reviewers.map(({ id }) => ({ id, name: memberName(id) }))}
+              onSend={async (reviewerId, brief) => {
+                await sendMockInterviewBrief(mission.id, reviewerId, brief);
+                void Promise.allSettled([refreshMissions(), refreshSquad()]);
+              }} />
+          ) : isSquadLoading ? (
+            <ActivityIndicator color={colors.textMuted} />
+          ) : squad?.inviteCode ? (
+            <MockInterviewInvite key={squad.id} inviteCode={squad.inviteCode} />
+          ) : (
+            <Text style={styles.progress}>Open Squad to find your invite link.</Text>
+          )
+        ) : mission.evidenceType === 'link' ? (
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
           ) : mission.status === 'locked' ? (
@@ -404,7 +460,7 @@ export default function MissionDetailScreen() {
             </Text>
           ) : mission.status === 'pending_approval' ? (
             <Text style={styles.progress}>
-              {isResumeFeedback || isMockInterview
+              {isResumeFeedback
                 ? `Waiting for feedback from ${memberName(latestRequest?.reviewerId)}.`
                 : `⏳ Waiting for ${memberName(latestRequest?.reviewerId)} to review.`}
             </Text>
@@ -447,7 +503,7 @@ export default function MissionDetailScreen() {
                     keyboardType="url"
                     error={approvalError}
                   /> : null}
-                  <Button label={isResumeFeedback ? 'Request feedback' : isMockInterview ? 'Get feedback from your squadmate' : 'Ask squad to confirm'}
+                  <Button label={isResumeFeedback ? 'Request feedback' : 'Ask squad to confirm'}
                     onPress={handleAskSquad} loading={isAskingSquad} />
                 </>
               ) : isSquadLoading ? (

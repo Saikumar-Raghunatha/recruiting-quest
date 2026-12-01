@@ -30,11 +30,11 @@ Created for every user at onboarding. Stage 1 is `available`; Stages 2–5 are `
 | S1_UPDATE_LINKEDIN | 1 Foundation | Update your LinkedIn | link | 1 | 1 | Match your headline to your target role and add your program. |
 | S2_COFFEE_CHATS_3 | 2 Network | Log 3 coffee chats | log_count (coffee_chat) | 3 | 2 | After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal. |
 | S3_APPLICATIONS_10 | 3 Apply | Log 10 applications | log_count (application) | 10 | 2 | Tailor the top third of your résumé to each posting's keywords. |
-| S4_MOCK_INTERVIEW | 4 Interview | Mock Interview Quest | approval | 1 | 2 | Explain why you chose a metric and how you checked the data. |
+| S4_MOCK_INTERVIEW | 4 Interview | Mock Interview Quest | approval | 1 | 2 | Send your squadmate the role and a link so they can ask questions that actually fit it. |
 | S4_REAL_INTERVIEW | 4 Interview | Land your first real interview | log_count (interview) | 1 | 3 | Write down the questions while they're fresh. |
 | S5_LOG_OUTCOME | 5 Offer | Get an offer or final decision | approval (squadmate sees the offer/decision email) | 1 | 3 | Ask for the offer in writing and the decision deadline. |
 
-S4_MOCK_INTERVIEW is first in Stage 4. Completing the mock unlocks S4_REAL_INTERVIEW, which counts one real interview logged in that membership. S5_LOG_OUTCOME still uses squad approval. Logging interviews and offers in the Log tab feeds stats and recommendation rules.
+S4_MOCK_INTERVIEW is first in Stage 4. Its reviewer receives an interview brief and nine static questions, then completes the review by submitting private feedback. Completing the mock unlocks S4_REAL_INTERVIEW, which counts one real interview logged in that membership. S5_LOG_OUTCOME still uses squad approval. Logging interviews and offers in the Log tab feeds stats and recommendation rules.
 
 **Stage unlock rules:** Stage 1 starts open. Completing all Stage 1 base missions unlocks Stage 2. While Stage 2 is open, 2 saved coffee chats unlock Stage 3. Once Stage 3 is open, 1 saved application unlocks Stage 4. An earlier saved application counts immediately when Stage 3 opens. Completing all Stage 4 base missions unlocks Stage 5.
 

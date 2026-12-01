@@ -3,19 +3,24 @@
 // Approve/Reject. Only the assigned reviewer can act — anyone else (including the
 // requester) sees a read-only view.
 
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
+import {
+  MockInterviewBriefCard, MockInterviewFeedbackForm, MockInterviewFeedbackSummary, MockInterviewQuestionPlan,
+} from '@/components/MockInterview';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
+import { jobLink } from '@/game/application';
 import { APPROVAL_CHECKLISTS } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import { getReviewResumeUrl } from '@/repo/approvalsRepo';
+import { getMockInterviewReview, submitMockInterviewFeedback, type MockInterviewReview } from '@/repo/mockInterviewRepo';
 import type { UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -29,7 +34,7 @@ export default function ReviewRequestScreen() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
   const { profile, aiEnabled, getMissionById, processEvent } = useGame();
-  const { members, myRequests: requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
+  const { members, myRequests: requests, respondToRequest, refresh: refreshSquad, isLoading: isSquadLoading, error: squadError } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
   const [isLoadingMission, setIsLoadingMission] = useState(true);
@@ -39,6 +44,28 @@ export default function ReviewRequestScreen() {
   const [isSubmitting, setIsSubmitting] = useState<'approve' | 'reject' | null>(null);
 
   const request = requests.find((candidate) => candidate.id === requestId);
+  const mockRequestId = mission?.templateKey === 'S4_MOCK_INTERVIEW' && mission.id === request?.userMissionId
+    ? request.id : undefined;
+  const [mockReview, setMockReview] = useState<{ requestId: string; review?: MockInterviewReview; error?: string }>();
+  const [mockReviewAttempt, setMockReviewAttempt] = useState(0);
+  const currentMockReview = mockReview?.requestId === mockRequestId ? mockReview : undefined;
+
+  useFocusEffect(useCallback(() => {
+    if (!mockRequestId) return;
+    let current = true;
+    setMockReview(undefined);
+    void getMockInterviewReview(mockRequestId).then(
+      (review) => { if (current) setMockReview({ requestId: mockRequestId, review }); },
+      (err) => {
+        if (current) setMockReview({
+          requestId: mockRequestId,
+          error: userFacingMessage(err, 'Could not load this interview brief.'),
+        });
+      },
+    );
+    return () => { current = false; };
+  }, [mockRequestId, mockReviewAttempt, profile?.id, request?.status]));
+
   const legacyResumeRequester = request && request.status === 'pending' && !request.attachmentUrl
     && request.reviewerId === profile?.id && mission?.id === request.userMissionId
     && mission.templateKey === 'S1_RESUME_FEEDBACK' ? request.requesterId : null;
@@ -148,6 +175,58 @@ export default function ReviewRequestScreen() {
     || members.some((member) => member.id === mission.userId && member.aiEnabled));
   const requesterName = nameFor(request.requesterId);
   const reviewerName = nameFor(request.reviewerId);
+  if (mockRequestId) {
+    const review = currentMockReview?.review;
+    const previousUrl = isReviewer && !review?.brief && request.attachmentUrl?.startsWith('https://')
+      ? jobLink(request.attachmentUrl).value : null;
+    return (
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>{getMissionTitle(mission, showAi)}</Text>
+        <Text style={styles.subtitle}>{requesterName} invited {isReviewer ? 'you' : reviewerName} to run a mock interview.</Text>
+        {!currentMockReview ? <ActivityIndicator color={colors.textMuted} /> : currentMockReview.error ? (
+          <>
+            <Text accessibilityRole="alert" style={styles.error}>{currentMockReview.error}</Text>
+            <Button label="Try again" variant="secondary" onPress={() => setMockReviewAttempt((attempt) => attempt + 1)} />
+          </>
+        ) : (
+          <>
+            {review?.brief ? <MockInterviewBriefCard brief={review.brief} /> : (
+              <>
+                <Text style={styles.subtitle}>This request was sent before interview briefs were available.</Text>
+                {previousUrl ? <Button label="Open attached link" variant="secondary" onPress={() => {
+                  setError(null);
+                  void Linking.openURL(previousUrl).catch(() => setError('Could not open the link. Ask your squadmate to check it.'));
+                }} /> : null}
+                {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+              </>
+            )}
+            {profile?.id === request.requesterId && review?.feedback ? <MockInterviewFeedbackSummary feedback={review.feedback} /> : null}
+            {isReviewer && request.status === 'pending' ? (
+              <>
+                {review?.brief ? (
+                  <MockInterviewQuestionPlan key={`questions:${request.id}`} brief={review.brief}
+                    storageKey={`mock-interview-questions:${request.reviewerId}:${request.id}`} />
+                ) : null}
+                <MockInterviewFeedbackForm key={`feedback:${request.id}`} onSubmit={async (feedback) => {
+                  await submitMockInterviewFeedback(request.id, feedback);
+                  router.back();
+                  void refreshSquad().catch(() => undefined);
+                  void processEvent([{ kind: 'review', requestId: request.id }], request.squadId).catch((err) => {
+                    if (__DEV__) console.info('[Review] Could not award review XP:', err);
+                  });
+                }} />
+              </>
+            ) : request.status === 'approved' ? (
+              <Text style={styles.resolved}>✅ Feedback submitted</Text>
+            ) : request.status === 'pending' ? (
+              <Text style={styles.waiting}>Waiting for feedback from {reviewerName}.</Text>
+            ) : null}
+          </>
+        )}
+      </StackScrollView>
+    );
+  }
+
   const reviewUrl = request.attachmentUrl || legacyLink?.url;
 
   return (

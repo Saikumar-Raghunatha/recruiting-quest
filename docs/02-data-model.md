@@ -150,10 +150,10 @@ The approval flow between two phones. **Realtime enabled.**
 | squad_id | uuid FK → squads.id | which squad sees it |
 | user_mission_id | uuid FK → user_missions.id | |
 | requester_id | uuid FK → profiles.id | who asked |
-| reviewer_id | uuid FK → profiles.id | **assigned by the app** when the request is created (rotation rules in topic 5, section 6). Never the requester, never a bot. |
+| reviewer_id | uuid FK → profiles.id | Assigned by rotation except for Mock Interview Quest, where the requester chooses an active squadmate. Never the requester; mock briefs also exclude bots. |
 | attachment_url | text, nullable | link for the reviewer to open. A new Stage 1 résumé feedback request copies the latest saved upload URL into this field. |
 | status | text | `pending` \| `approved` \| `rejected` |
-| comment | text, nullable | reviewer's feedback. **Required** (≥ 10 characters) to approve or reject. |
+| comment | text, nullable | Generic reviewer's comment. Mock Interview Quest writes a fixed completion message here and stores feedback privately. |
 | flagged_by | uuid FK → profiles.id, nullable | Should item: a squadmate who challenged an approval |
 | flag_comment | text, nullable | Should item: why they challenged it |
 | created_at | timestamptz | |
@@ -163,6 +163,17 @@ Rules, enforced in RLS and a database check rather than just hidden in the UI:
 - Only the **assigned reviewer** can change `status`, and only while it's `pending`.
 - A request can't be approved or rejected without a comment of at least 10 characters.
 - The reviewer must tick every checklist item before **Approve** is enabled. The checklist lives in the catalog (topic 5, section 6), and the app enforces it.
+
+#### `mock_interview_reviews`
+
+| Column | Type | Notes |
+|---|---|---|
+| request_id | uuid PK and FK → confirmation_requests.id | Cascades when the request is deleted. |
+| brief | jsonb, nullable for earlier requests | Company, role, interview type, optional HTTPS job URL, up to three topics, and optional note of up to 280 characters. |
+| feedback | jsonb, nullable until submitted | Strongest answer, one improvement, integer score 1–5, and optional comment. |
+
+The table has RLS and no direct app access. `send_mock_interview_brief` checks ownership and validates the selected squadmate and brief. `get_mock_interview_review` returns the brief to the requester and designated reviewer, and feedback to the requester only. `submit_mock_interview_feedback` lets the designated reviewer save feedback and complete the review in one transaction. The existing approval trigger awards the mock’s 60 XP. The Realtime request and squad feed carry status messages without brief or feedback content.
+
 
 ### 4.6 `applications`
 Each job or internship application. **Realtime enabled** (so squad raid progress updates live).
@@ -338,7 +349,8 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | coffee_chats | yourself and current squadmates in explicitly tagged squads | scoped log operations |
 | interviews | yourself | scoped log operations |
 | applications | yourself and active squadmates can read identifiers, company, role, status, and applied date. Owners read full rows through `my_applications`. | only your own rows |
-| confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
+| confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item). Mock Interview Quest uses its dedicated RPCs. |
+| mock_interview_reviews | participant brief and requester-only feedback through the read RPC | requester sends brief; selected squadmate submits feedback |
 | xp_events | yourself | scoped server award functions |
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
 | weekly_raid_payouts | database only | database only |
