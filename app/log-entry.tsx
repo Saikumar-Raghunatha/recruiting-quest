@@ -8,7 +8,7 @@ import * as Clipboard from 'expo-clipboard';
 import storage from 'expo-sqlite/kv-store';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Platform, ScrollView, Text, View, type TextInput, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Linking, Platform, ScrollView, Text, View, type TextInput, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
@@ -20,24 +20,27 @@ import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
 import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
+import { applicationSources, jobLink, validateApplication, type ApplicationSource } from '@/game/application';
 import { followUpPrompt } from '@/game/followUp';
 import { coffeeChatOrigins, emptyCoffeeChat, parseCoffeeChatDraft, validateCoffeeChat, type CoffeeChatFields } from '@/game/coffeeChat';
 import {
-  createApplication,
   createCoffeeChat,
   createInterview,
   deleteApplication,
   deleteCoffeeChat,
   deleteInterview,
+  DuplicateApplicationError,
   DuplicateCoffeeChatError,
   getApplication,
   getCoffeeChat,
   getInterview,
   listMyApplications,
-  updateApplication,
+  saveApplication,
+  updateApplicationFollowUp,
   updateCoffeeChat,
   updateInterview,
   type Application,
+  type ApplicationInput,
   type ApplicationStatus,
   type CoffeeChat,
   type InterviewOutcome,
@@ -52,6 +55,10 @@ import { fetchJobPosting, jobLinkUrl } from '@/utils/fetchJobPosting';
 import { UserFacingError, userFacingMessage } from '@/utils/userFacingError';
 
 const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'responded', 'interviewing', 'offer', 'rejected'];
+const APPLICATION_CELEBRATIONS: Partial<Record<ApplicationStatus, string>> = {
+  interviewing: 'You landed an interview!',
+  offer: 'Congratulations on your offer!',
+};
 const INTERVIEW_ROUNDS: InterviewRound[] = ['screen', 'technical', 'behavioral', 'case', 'final'];
 const INTERVIEW_OUTCOMES: InterviewOutcome[] = ['pending', 'passed', 'failed'];
 
@@ -70,6 +77,7 @@ function formatDate(date: Date): string {
 }
 
 type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string; reminder?: string };
+type ApplicationSuccess = { title: string; celebration?: string; xp?: number; reward?: RewardPayload; pending: boolean };
 type ChatSuccess = { xp?: number; progress?: string; reward?: RewardPayload; pending: boolean };
 
 export default function LogEntryRoute() {
@@ -85,7 +93,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const { session } = useAuth();
   const { missions, recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile, getLogCountProgress } = useGame();
 
-  const { reminders, askPermission, updateReminder, removeReminder, markDone } = useFollowUps();
+  const { reminders, askPermission, updateReminder, removeReminder, markDone, syncApplicationReminder } = useFollowUps();
   const isEditing = Boolean(id);
 
   const [isLoading, setIsLoading] = useState(isEditing);
@@ -105,7 +113,14 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const [role, setRole] = useState('');
   const [jobUrl, setJobUrl] = useState('');
   const [tailoringNote, setTailoringNote] = useState('');
-  const [savedTailoringNote, setSavedTailoringNote] = useState<string | null>(null);
+  const [savedApplication, setSavedApplication] = useState<Application | null>(null);
+  const [source, setSource] = useState<ApplicationSource | null>(null);
+  const [contact, setContact] = useState('');
+  const [deadline, setDeadline] = useState<string | null>(null);
+  const [showDeadlinePicker, setShowDeadlinePicker] = useState(false);
+  const [applicationFollowUpAt, setApplicationFollowUpAt] = useState<string | null>(null);
+  const [applicationFollowUpDone, setApplicationFollowUpDone] = useState(false);
+  const [applicationSuccess, setApplicationSuccess] = useState<ApplicationSuccess | null>(null);
   const [status, setStatus] = useState<ApplicationStatus>('applied');
   const [isLookingUpJob, setIsLookingUpJob] = useState(false);
   const [jobLookupMessage, setJobLookupMessage] = useState<string | null>(null);
@@ -140,12 +155,14 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const companyInput = useRef<ComponentRef<typeof TextInput>>(null);
   const roleInput = useRef<ComponentRef<typeof TextInput>>(null);
   const notesInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const jobLinkInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const contactInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   function rememberScrollOffset(event: NativeSyntheticEvent<NativeScrollEvent>) {
     scrollOffset.current = event.nativeEvent.contentOffset.y;
   }
 
-  function keepChatInputVisible(input: ComponentRef<typeof TextInput> | null) {
+  function keepInputVisible(input: ComponentRef<typeof TextInput> | null) {
     // The native inset handles the initial keyboard frame. A Next key can focus a
     // different field without changing that frame.
     const keyboard = Keyboard.metrics();
@@ -210,11 +227,16 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           const row = await getApplication(entryId);
           if (!row) throw new UserFacingError('Application not found.');
           if (!isCurrent) return;
+          setSavedApplication(row);
           setCompany(row.company);
           setRole(row.role);
-          setJobUrl(row.jobUrl ?? '');
+          setJobUrl(row.jobLink ?? '');
           setTailoringNote(row.tailoringNote ?? '');
-          setSavedTailoringNote(row.tailoringNote);
+          setSource(row.source);
+          setContact(row.contact ?? '');
+          setDeadline(row.deadline);
+          setApplicationFollowUpAt(row.followUpAt);
+          setApplicationFollowUpDone(row.followUpDone);
           setStatus(row.status);
           setDate(parseLocalDateString(row.appliedOn));
         } else if (kind === 'coffee_chat') {
@@ -254,7 +276,10 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     setShowDatePicker(false);
     if (event.type === 'dismissed' || !selected) return;
     if (kind === 'coffee_chat') changeCoffeeChat('chatDate', toLocalDateString(selected));
-    else setDate(selected);
+    else {
+      setDate(selected);
+      if (kind === 'application') clearFieldError('appliedOn');
+    }
   }
 
   function setChatReminder(date: Date) {
@@ -307,19 +332,59 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     }
   }
 
+  function clearFieldError(field: string) {
+    setFieldErrors((current) => current[field] ? { ...current, [field]: '' } : current);
+  }
+
+  async function changeApplicationReminder(at: string | null, done: boolean) {
+    if (isMutating.current) return;
+    setReminderNotice(null);
+    if (savedApplication) {
+      isMutating.current = true;
+      setIsMarkingDone(true);
+      try {
+        await updateApplicationFollowUp(savedApplication.id, at, done);
+        const updated = { ...savedApplication, followUpAt: at, followUpDone: done };
+        setSavedApplication(updated);
+        syncApplicationReminder(updated.id, updated);
+      } catch (error) {
+        setReminderNotice(userFacingMessage(error, 'Could not update this reminder. Try again.'));
+        return;
+      } finally {
+        isMutating.current = false;
+        setIsMarkingDone(false);
+      }
+    }
+    setApplicationFollowUpAt(at);
+    setApplicationFollowUpDone(done);
+    if (at && !done) void askPermission();
+  }
+
+  async function openApplicationJobLink() {
+    const link = savedApplication?.jobLink && jobLink(savedApplication.jobLink).value;
+    if (!link) return;
+    try {
+      await Linking.openURL(link);
+    } catch {
+      setFormError('Could not open this job link.');
+    }
+  }
+
   function changeJobUrl(value: string) {
     jobLookup.current?.abort();
     jobLookup.current = null;
     setIsLookingUpJob(false);
     setJobLookupMessage(null);
     setJobUrl(value);
+    clearFieldError('jobLink');
   }
 
   async function fillFromJobLink() {
     if (jobLookup.current) return;
-    const url = jobLinkUrl(jobUrl);
+    const link = jobLink(jobUrl);
+    const url = link.value ? jobLinkUrl(link.value) : null;
     if (!url) {
-      setJobLookupMessage('Enter a valid public job link starting with https://.');
+      setFieldErrors((current) => ({ ...current, jobLink: link.error ?? 'Enter a valid HTTPS job link.' }));
       return;
     }
 
@@ -363,11 +428,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     const errors: Record<string, string> = {};
 
     if (kind === 'application') {
-      if (!company.trim()) errors.company = 'Enter a company.';
-      if (!role.trim()) errors.role = 'Enter a role.';
-      if (jobUrl.trim() && !jobLinkUrl(jobUrl)) {
-        errors.jobUrl = 'Enter a valid job link starting with https://.';
-      }
+      Object.assign(errors, validateApplication({ company, role, appliedOn: toLocalDateString(date), jobLink: jobUrl }));
     } else if (kind === 'coffee_chat') {
       Object.assign(errors, validateCoffeeChat(coffeeChat));
     } else if (kind === 'interview') {
@@ -422,11 +483,11 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     setChatSuccess((current) => ({ ...current, pending: false, xp, progress }));
   }
 
-  async function handleSave() {
+  async function handleSave(allowDuplicate = false) {
     if (!session || isMutating.current) return;
     setFormError(null);
     if (!validate()) {
-      if (kind === 'coffee_chat') {
+      if (kind === 'coffee_chat' || kind === 'application') {
         Keyboard.dismiss();
         formScroll.current?.scrollTo({ y: 0 });
       }
@@ -441,21 +502,23 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     let savedCoffeeChat: CoffeeChat | undefined;
     try {
       if (kind === 'application') {
-        const note = tailoringNote.trim() || null;
-        const input = {
-          company: company.trim(),
-          role: role.trim(),
-          jobUrl: jobUrl.trim() || null,
-          tailoringNote: note === savedTailoringNote ? undefined : note,
-          appliedOn: toLocalDateString(date),
-          status,
+        const input: ApplicationInput = {
+          company, role, jobLink: jobLink(jobUrl).value ?? null, tailoringNote,
+          appliedOn: toLocalDateString(date), status, source, contact, deadline,
+          followUpAt: applicationFollowUpAt, followUpDone: applicationFollowUpDone,
         };
-        const application = isEditing && id
-          ? await updateApplication(id, input)
-          : await createApplication(session.user.id, input);
-        if (application.status === 'rejected') {
-          logSources.push({ kind: 'log_entry', entryKind: 'rejection', applicationId: application.id });
-        }
+        const { application, milestoneXp, total, statusChanged } = await saveApplication(id ?? null, input, allowDuplicate);
+        syncApplicationReminder(application.id, application);
+        const celebration = statusChanged ? APPLICATION_CELEBRATIONS[application.status] : undefined;
+        const confirmation = { title: isEditing ? 'Application updated' : `Application ${total} logged`, celebration };
+        setApplicationSuccess({ ...confirmation, pending: true });
+        const logXp = await recomputeAndProcessXp(logSources, false, (reward) => {
+          setApplicationSuccess((current) => current && { ...current, reward });
+        });
+        setApplicationSuccess((current) => current && {
+          ...current, pending: false, xp: logXp !== undefined ? logXp + milestoneXp : milestoneXp || undefined,
+        });
+        return;
       } else if (kind === 'coffee_chat') {
         if (draftKey) {
           try {
@@ -479,7 +542,12 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
         else await createInterview(session.user.id, input);
       }
     } catch (err) {
-      if (err instanceof DuplicateCoffeeChatError) {
+      if (err instanceof DuplicateApplicationError) {
+        Alert.alert(err.message, undefined, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Save anyway', onPress: () => void handleSave(true) },
+        ], { cancelable: true });
+      } else if (err instanceof DuplicateCoffeeChatError) {
         setFieldErrors((current) => ({ ...current, personName: err.message }));
         formScroll.current?.scrollTo({ y: 0 });
       } else {
@@ -540,6 +608,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       return;
     }
 
+    if (kind === 'application') syncApplicationReminder(id);
     if (kind === 'coffee_chat') {
       try {
         removeReminder(id);
@@ -565,6 +634,31 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     return (
       <StackScrollView contentContainerStyle={styles.content}>
         <Text style={styles.error}>{loadError ?? 'Choose an entry type from the Log tab.'}</Text>
+      </StackScrollView>
+    );
+  }
+
+  if (applicationSuccess) {
+    return (
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>{applicationSuccess.title}</Text>
+        <View style={styles.successCard} accessibilityLiveRegion="polite">
+          {applicationSuccess.celebration ? <Text style={styles.reflectionTitle}>{applicationSuccess.celebration}</Text> : null}
+          <Text style={styles.body}>
+            {applicationSuccess.pending ? 'Checking XP…' : applicationSuccess.xp === undefined
+              ? 'XP update unavailable.' : `${applicationSuccess.xp > 0 ? '+' : ''}${applicationSuccess.xp} XP earned`}
+          </Text>
+          {applicationSuccess.reward?.leveledUp ? (
+            <Text style={styles.reflectionTitle}>
+              Level {applicationSuccess.reward.newLevel} · {applicationSuccess.reward.newLevelTitle}
+            </Text>
+          ) : null}
+          {applicationSuccess.reward?.badges.map((badge) => (
+            <Text key={badge.key} style={styles.label}>{badge.icon} {badge.name}</Text>
+          ))}
+        </View>
+        {applicationFollowUpAt && !applicationFollowUpDone ? <FollowUpStatus allowPrompt /> : null}
+        <Button label="Done" onPress={() => router.back()} />
       </StackScrollView>
     );
   }
@@ -610,7 +704,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const dateControl = showDatePicker ? (
     <DateTimePicker
       value={chatDate}
-      maximumDate={kind === 'coffee_chat' ? new Date() : undefined}
+      maximumDate={kind === 'interview' ? undefined : new Date()}
       mode="date"
       display={Platform.OS === 'ios' ? 'inline' : 'default'}
       themeVariant={scheme}
@@ -627,7 +721,8 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
 
   return (
     <StackScrollView ref={formScroll} contentContainerStyle={styles.content}
-      onScroll={kind === 'coffee_chat' ? rememberScrollOffset : undefined} scrollEventThrottle={16}>
+      onScroll={kind === 'interview' ? undefined : rememberScrollOffset}
+      keyboardDismissMode={kind === 'application' ? 'on-drag' : undefined} scrollEventThrottle={16}>
       <Text style={styles.title}>
         {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
       </Text>
@@ -638,7 +733,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
             <Text style={styles.label}>Status</Text>
             <View style={styles.chipRow}>
               {APPLICATION_STATUSES.map((value) => (
-                <Chip key={value} label={capitalize(value)} selected={status === value} onPress={() => setStatus(value)} />
+                <Chip key={value} label={capitalize(value)} selected={status === value} accentSelected onPress={() => { Keyboard.dismiss(); setStatus(value); }} />
               ))}
             </View>
           </View>
@@ -650,38 +745,71 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
               </Text>
             </View>
           ) : null}
+          <TextField ref={companyInput} label="Company (required)" value={company}
+            onChangeText={(value) => { setCompany(value); clearFieldError('company'); }}
+            error={fieldErrors.company} onFocus={() => keepInputVisible(companyInput.current)}
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
+          <TextField ref={roleInput} label="Role (required)" value={role}
+            onChangeText={(value) => { setRole(value); clearFieldError('role'); }}
+            error={fieldErrors.role} onFocus={() => keepInputVisible(roleInput.current)}
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => jobLinkInput.current?.focus()} />
           <View style={styles.field}>
-            <TextField
-              label="Job link (optional)"
-              value={jobUrl}
-              onChangeText={changeJobUrl}
-              placeholder="https://..."
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              error={fieldErrors.jobUrl}
-              accessibilityLabel="Job link (optional)"
-            />
+            <TextField ref={jobLinkInput} label="Job link (optional)" value={jobUrl} onChangeText={changeJobUrl}
+              placeholder="https://..." autoCapitalize="none" autoCorrect={false} keyboardType="url"
+              error={fieldErrors.jobLink} onFocus={() => keepInputVisible(jobLinkInput.current)}
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => contactInput.current?.focus()} />
             {jobUrl.trim() && (!company.trim() || !role.trim()) ? (
               <Button label="Fill from link" variant="secondary" onPress={fillFromJobLink} loading={isLookingUpJob} />
             ) : null}
+            {savedApplication?.jobLink && jobLink(savedApplication.jobLink).value ? (
+              <Button label="Open saved job link" variant="secondary" onPress={() => void openApplicationJobLink()} />
+            ) : null}
             {jobLookupMessage ? <Text accessibilityLiveRegion="polite" style={styles.label}>{jobLookupMessage}</Text> : null}
           </View>
-          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
-          <TextField label="Role" value={role} onChangeText={setRole} error={fieldErrors.role} />
-          <TextField
-            label="Résumé tailoring note (optional)"
-            accessibilityLabel="Résumé tailoring note (optional)"
-            value={tailoringNote}
-            onChangeText={setTailoringNote}
-            placeholder="What did you change for this role?"
-            multiline
-            maxLength={300}
-          />
+          <View style={styles.field}>
+            <Text style={styles.label}>Source (optional)</Text>
+            <View style={styles.chipRow}>
+              {Object.entries(applicationSources).map(([key, label]) => (
+                <Chip key={key} label={label} selected={source === key} accentSelected onPress={() => {
+                  Keyboard.dismiss();
+                  setSource(source === key ? null : key as ApplicationSource);
+                }} />
+              ))}
+            </View>
+          </View>
+          <TextField ref={contactInput} label="Contact (optional)" value={contact} onChangeText={setContact}
+            onFocus={() => keepInputVisible(contactInput.current)} returnKeyType="next" submitBehavior="submit"
+            onSubmitEditing={() => notesInput.current?.focus()} />
+          <TextField ref={notesInput} label="Résumé tailoring note (optional)" value={tailoringNote}
+            onChangeText={setTailoringNote} placeholder="What did you change for this role?"
+            onFocus={() => keepInputVisible(notesInput.current)} multiline maxLength={300} />
           <View style={styles.field}>
             <Text style={styles.label}>Applied on</Text>
             {dateControl}
+            {fieldErrors.appliedOn ? <Text accessibilityLiveRegion="polite" style={styles.error}>{fieldErrors.appliedOn}</Text> : null}
           </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Deadline (optional)</Text>
+            {showDeadlinePicker ? (
+              <DateTimePicker value={deadline ? parseLocalDateString(deadline) : new Date()}
+                mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'} themeVariant={scheme}
+                onChange={(event, value) => {
+                  setShowDeadlinePicker(false);
+                  if (event.type !== 'dismissed' && value) setDeadline(toLocalDateString(value));
+                }} />
+            ) : (
+              <Button label={deadline ? formatDate(parseLocalDateString(deadline)) : 'Set deadline'} variant="secondary"
+                accessibilityLabel={deadline ? `Change deadline. ${formatDate(parseLocalDateString(deadline))}` : 'Set deadline'}
+                onPress={() => { Keyboard.dismiss(); setShowDeadlinePicker(true); }} />
+            )}
+            {deadline ? <Button label="Clear deadline" variant="secondary" onPress={() => { setDeadline(null); setShowDeadlinePicker(false); }} /> : null}
+          </View>
+          <FollowUpReminderField kind="application" at={applicationFollowUpAt ?? undefined} done={applicationFollowUpDone}
+            onSet={(at) => void changeApplicationReminder(at.toISOString(), false)}
+            onRemove={() => void changeApplicationReminder(null, false)}
+            onDone={savedApplication ? () => void changeApplicationReminder(applicationFollowUpAt, true) : undefined}
+            onRestart={() => void changeApplicationReminder(null, false)} markingDone={isMarkingDone} />
+          {reminderNotice ? <Text accessibilityLiveRegion="polite" style={styles.error}>{reminderNotice}</Text> : null}
         </>
       ) : null}
 
@@ -702,17 +830,17 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
             value={coffeeChat.personName}
             onChangeText={(value) => changeCoffeeChat('personName', value)}
             error={fieldErrors.personName}
-            onFocus={() => keepChatInputVisible(nameInput.current)}
+            onFocus={() => keepInputVisible(nameInput.current)}
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => companyInput.current?.focus()}
           />
           <TextField ref={companyInput} label="Company (required)" value={coffeeChat.company}
             onChangeText={(value) => changeCoffeeChat('company', value)} error={fieldErrors.company}
-            onFocus={() => keepChatInputVisible(companyInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
+            onFocus={() => keepInputVisible(companyInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
           <TextField ref={roleInput} label="Role or title (optional)" value={coffeeChat.role}
             onChangeText={(value) => changeCoffeeChat('role', value)}
-            onFocus={() => keepChatInputVisible(roleInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => notesInput.current?.focus()} />
+            onFocus={() => keepInputVisible(roleInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => notesInput.current?.focus()} />
           <View style={styles.field}>
             <Text style={styles.label}>Chat date</Text>
             {dateControl}
@@ -736,7 +864,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           </View>
           <TextField ref={notesInput} label="Something that stuck with you" accessibilityHint="Optional"
             placeholder="e.g. They mentioned how they moved from analytics into strategy"
-            value={coffeeChat.notes} onFocus={() => keepChatInputVisible(notesInput.current)} onChangeText={(value) => changeCoffeeChat('notes', value)} multiline />
+            value={coffeeChat.notes} onFocus={() => keepInputVisible(notesInput.current)} onChangeText={(value) => changeCoffeeChat('notes', value)} multiline />
           <FollowUpReminderField at={reminderAt} legacyDate={coffeeChat.followUpDate}
             note={savedChat?.notes ?? null} done={Boolean(savedChat?.thankYouSent || coffeeChat.thankYouSent)}
             onSet={setChatReminder} onRemove={clearChatReminder} onClearLegacy={() => changeCoffeeChat('followUpDate', null)}
@@ -803,7 +931,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
 
       {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
-      <Button label="Save" onPress={handleSave} loading={isSaving} disabledReason={isMarkingDone ? 'Updating the reminder.' : isDeleting ? 'This entry is being deleted.' : null} />
+      <Button label="Save" onPress={() => void handleSave()} loading={isSaving} disabledReason={isMarkingDone ? 'Updating the reminder.' : isDeleting ? 'This entry is being deleted.' : null} />
       {isEditing ? (
         <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabledReason={isMarkingDone ? 'Updating the reminder.' : isSaving ? 'This entry is being saved.' : null} />
       ) : null}

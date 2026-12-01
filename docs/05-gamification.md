@@ -39,13 +39,16 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Log an application | 5 | per-entry XP capped at **60 per day** in total (stops spam-logging) |
 | Log a coffee chat | 10 | same cap |
 | Log an interview | 10 | same cap |
-| Log a rejection | 5 | same cap, once per application, awarded when saving with the Rejected status |
+| Change a saved application to Responded | 10 | once per application, outside the per-entry cap |
+| Change a saved application to Interviewing | 40 | once per application, outside the per-entry cap |
+| Change a saved application to Offer | 100 | once per application, outside the per-entry cap |
+| Change a saved application to Rejected | 0 | |
 | Review a request (approve **or** reject) | 15 | max 3 rewarded reviews per day. The same XP either way, so approving isn't rewarded over rejecting. |
 | Squad raid completed (each member) | 100 | once per squad per week |
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
 | Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
 
-Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Rejection XP uses the application ID as the XP event ID, so later edits or status toggles cannot pay the same rejection again. A brand-new application saved as Rejected can earn both the application and rejection rewards within the cap.
+Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Application status awards persist across edits, status changes, and deletion followed by re-adding the same normalized company, role, and applied date. Previously earned rejection XP remains in the ledger.
 
 ---
 

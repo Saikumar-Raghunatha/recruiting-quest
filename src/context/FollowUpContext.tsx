@@ -1,21 +1,27 @@
-// Persists and reconciles coffee chat reminders for the signed-in account on this device.
+// Persists and reconciles coffee chat and application reminders for the signed-in account on this device.
 import storage from 'expo-sqlite/kv-store';
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { followUpTime, snoozeFollowUp } from '@/game/followUp';
-import { listMyCoffeeChats, markCoffeeChatThankYouSent, type CoffeeChat } from '@/repo/logsRepo';
+import { listMyApplications, listMyCoffeeChats, markCoffeeChatThankYouSent, type Application, type CoffeeChat } from '@/repo/logsRepo';
 import {
   configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
   requestFollowUpPermission, supportsFollowUpNotifications, type FollowUpPermission,
 } from '@/reminders/nativeNotifications';
-import { reconcileFollowUps, type FollowUpReminder } from '@/reminders/reconcile';
+import { applicationFollowUps, reconcileFollowUps, type ApplicationFollowUp, type FollowUpReminder } from '@/reminders/reconcile';
 
-type FollowUpData = { enabled: boolean; defaultTime: string; reminders: FollowUpReminder[] };
+type FollowUpData = {
+  enabled: boolean;
+  defaultTime: string;
+  reminders: FollowUpReminder[];
+  applicationReminders: ApplicationFollowUp[];
+};
 type ChatDetails = Pick<CoffeeChat, 'id' | 'userId' | 'personName' | 'company' | 'notes' | 'thankYouSent'>;
 
-const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [] };
+const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [], applicationReminders: [] };
+// Keep the existing key so the saved switch value and coffee chat reminders carry over.
 const storageKey = (userId: string) => `coffee-chat-reminders:${userId}`;
 
 function readData(userId: string): FollowUpData {
@@ -29,6 +35,9 @@ function readData(userId: string): FollowUpData {
       row && row.userId === userId && typeof row.chatId === 'string' && typeof row.at === 'string'
       && Number.isFinite(Date.parse(row.at)) && typeof row.name === 'string' && typeof row.company === 'string'
       && (row.note === null || typeof row.note === 'string')) : [],
+    applicationReminders: Array.isArray(data.applicationReminders) ? data.applicationReminders.filter((row) =>
+      row && row.userId === userId && typeof row.applicationId === 'string' && typeof row.at === 'string'
+      && Number.isFinite(Date.parse(row.at)) && typeof row.role === 'string' && typeof row.company === 'string') : [],
   };
 }
 
@@ -41,6 +50,7 @@ type FollowUpContextValue = FollowUpData & {
   setDefaultTime: (time: string) => void;
   updateReminder: (chat: ChatDetails, at?: string) => void;
   removeReminder: (chatId: string) => void;
+  syncApplicationReminder: (id: string, application?: Application) => void;
   markDone: (chatId: string) => Promise<void>;
   updateJourneyNudge: (chatId: string, at: string, action: 'snooze' | 'dismiss') => void;
   clearReminders: () => void;
@@ -59,6 +69,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const permissionRequest = useRef<Promise<void> | null>(null);
+  const applicationVersion = useRef(0);
   const loaded = useMemo(() => {
     try {
       return { data: userId ? readData(userId) : defaults, error: null };
@@ -80,7 +91,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
         const status = await getFollowUpPermission();
         if (account.current !== currentUser) return;
         setPermission(status);
-        await reconcileFollowUps(followUpNotificationPort, current.reminders,
+        await reconcileFollowUps(followUpNotificationPort, [...current.reminders, ...current.applicationReminders],
           Boolean(currentUser && current.enabled && status === 'allowed'));
         if (account.current === currentUser) setNotificationError(null);
       } catch {
@@ -92,6 +103,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   const refreshWhenActive = useEffectEvent(() => {
     refreshNotifications();
     void refreshSavedChats();
+    void refreshSavedApplications();
   });
   useEffect(() => {
     configureFollowUpNotifications();
@@ -146,6 +158,34 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, write]);
 
+  async function refreshSavedApplications() {
+    if (!userId) return;
+    const version = ++applicationVersion.current;
+    try {
+      const applications = await listMyApplications(userId);
+      if (account.current !== userId || applicationVersion.current !== version) return;
+      const applicationReminders = applicationFollowUps(applications);
+      write((current) => JSON.stringify(applicationReminders) === JSON.stringify(current.applicationReminders)
+        ? current : { ...current, applicationReminders });
+    } catch {
+      // Keep the device queue when saved applications are temporarily unavailable.
+    }
+  }
+
+  function syncApplicationReminder(id: string, application?: Application) {
+    if (!userId || account.current !== userId || (application && application.userId !== userId)) return;
+    applicationVersion.current += 1;
+    try {
+      const updated = application ? applicationFollowUps([application]) : [];
+      write((current) => ({
+        ...current,
+        applicationReminders: [...current.applicationReminders.filter((row) => row.applicationId !== id), ...updated],
+      }));
+    } catch {
+      setNotificationError('Could not update phone notifications. Your reminders stay in Log.');
+    }
+  }
+
   function askPermission(): Promise<void> {
     if (permissionRequest.current) return permissionRequest.current;
     const request = (async () => {
@@ -157,7 +197,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
           return;
         }
         const accepted = await new Promise<boolean>((resolve) => {
-          Alert.alert('Coffee chat reminders', 'Allow notifications to get a nudge when it’s time to follow up.',
+          Alert.alert('Follow-up reminders', 'Allow notifications to get a nudge when it’s time to follow up.',
             [
               { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
               { text: 'Continue', onPress: () => resolve(true) },
@@ -221,7 +261,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   return (
     <FollowUpContext.Provider value={{
       ...data, permission, error: loaded.error ?? notificationError,
-      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, updateJourneyNudge,
+      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, updateJourneyNudge,
       markDone: async (chatId) => {
         if (!userId) return;
         await markCoffeeChatThankYouSent(userId, chatId);
@@ -229,7 +269,10 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
       },
       setEnabled: (enabled) => write((current) => ({ ...current, enabled })),
       setDefaultTime: (defaultTime) => write((current) => ({ ...current, defaultTime })),
-      clearReminders: () => write((current) => ({ ...current, reminders: [] })),
+      clearReminders: () => {
+        applicationVersion.current += 1;
+        write((current) => ({ ...current, reminders: [], applicationReminders: [] }));
+      },
     }}>
       {children}
     </FollowUpContext.Provider>

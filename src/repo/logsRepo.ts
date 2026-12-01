@@ -1,5 +1,6 @@
 // Reads and writes application, coffee chat and interview logs.
 
+import type { ApplicationSource } from '@/game/application';
 import { validateCoffeeChat, type CoffeeChatFields, type CoffeeChatOrigin } from '@/game/coffeeChat';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
@@ -8,7 +9,7 @@ import { UserFacingError } from '@/utils/userFacingError';
 
 /** Read full histories in stable pages so dashboard totals are not capped by PostgREST. */
 async function listLogRows<Row>(
-  table: 'applications' | 'coffee_chats' | 'interviews',
+  table: 'my_applications' | 'coffee_chats' | 'interviews',
   dateColumn: 'applied_on' | 'chat_date' | 'interview_date',
   userId: string,
   label: string,
@@ -46,7 +47,13 @@ export type Application = {
   company: string;
   role: string;
   jobUrl: string | null;
+  jobLink: string | null;
   tailoringNote: string | null;
+  source: ApplicationSource | null;
+  contact: string | null;
+  deadline: string | null;
+  followUpAt: string | null;
+  followUpDone: boolean;
   appliedOn: string;
   status: ApplicationStatus;
   createdAt: string;
@@ -60,6 +67,11 @@ type ApplicationRow = {
   role: string;
   job_url: string | null;
   tailoring_note?: string | null;
+  source?: ApplicationSource | null;
+  contact?: string | null;
+  deadline?: string | null;
+  follow_up_at?: string | null;
+  follow_up_done?: boolean;
   applied_on: string;
   status: ApplicationStatus;
   created_at: string;
@@ -73,7 +85,13 @@ function toApplication(row: ApplicationRow): Application {
     company: row.company,
     role: row.role,
     jobUrl: row.job_url,
+    jobLink: row.job_url,
     tailoringNote: row.tailoring_note ?? null,
+    source: row.source ?? null,
+    contact: row.contact ?? null,
+    deadline: row.deadline ?? null,
+    followUpAt: row.follow_up_at ?? null,
+    followUpDone: row.follow_up_done ?? false,
     appliedOn: row.applied_on,
     status: row.status,
     createdAt: row.created_at,
@@ -81,22 +99,23 @@ function toApplication(row: ApplicationRow): Application {
   };
 }
 
-export type NewApplicationInput = {
-  company: string;
-  role: string;
-  jobUrl: string | null;
-  tailoringNote?: string | null;
-  appliedOn: string;
-  status: ApplicationStatus;
-};
+export type ApplicationInput = Pick<Application,
+  'company' | 'role' | 'jobLink' | 'tailoringNote' | 'appliedOn' | 'status' | 'source' | 'contact' |
+  'deadline' | 'followUpAt' | 'followUpDone'>;
+
+export class DuplicateApplicationError extends UserFacingError {
+  constructor() {
+    super('Looks like you already logged this. Save anyway?');
+  }
+}
 
 /** Newest first, by the date the user applied (not when the row was logged). */
 export async function listMyApplications(userId: string): Promise<Application[]> {
-  return (await listLogRows<ApplicationRow>('applications', 'applied_on', userId, 'applications')).map(toApplication);
+  return (await listLogRows<ApplicationRow>('my_applications', 'applied_on', userId, 'applications')).map(toApplication);
 }
 
 export async function getApplication(id: string): Promise<Application | null> {
-  const { data, error } = await supabase.from('applications').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('my_applications').select('*').eq('id', id).maybeSingle();
 
   if (error) {
     logSupabaseError('logsRepo.getApplication', error);
@@ -106,50 +125,36 @@ export async function getApplication(id: string): Promise<Application | null> {
   return data ? toApplication(data as ApplicationRow) : null;
 }
 
-export async function createApplication(userId: string, input: NewApplicationInput): Promise<Application> {
-  const { data, error } = await supabase
-    .from('applications')
-    .insert({
-      user_id: userId,
-      company: input.company,
-      role: input.role,
-      job_url: input.jobUrl,
-      ...(input.tailoringNote !== undefined ? { tailoring_note: input.tailoringNote } : {}),
-      applied_on: input.appliedOn,
-      status: input.status,
-    })
-    .select('*')
-    .single();
+export async function saveApplication(id: string | null, input: ApplicationInput, allowDuplicate = false) {
+  const { data, error } = await supabase.rpc('save_my_application', {
+    entry_id: id,
+    details: {
+      company: input.company.trim(), role: input.role.trim(), job_url: input.jobLink,
+      tailoring_note: input.tailoringNote?.trim() || null,
+      applied_on: input.appliedOn, status: input.status, source: input.source,
+      contact: input.contact?.trim() || null, deadline: input.deadline,
+      follow_up_at: input.followUpAt, follow_up_done: input.followUpDone,
+    },
+    allow_duplicate: allowDuplicate,
+    local_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  });
 
   if (error) {
-    logSupabaseError('logsRepo.createApplication', error);
+    if (error.code === '23505' && error.message === 'DUPLICATE_APPLICATION') throw new DuplicateApplicationError();
+    logSupabaseError('logsRepo.saveApplication', error);
     throw new UserFacingError('Could not save that application. Check your connection and try again.');
   }
-
-  return toApplication(data as ApplicationRow);
+  const result = data as { application: ApplicationRow; milestone_xp: number; total: number; status_changed: boolean };
+  return { application: toApplication(result.application), milestoneXp: result.milestone_xp, total: result.total, statusChanged: result.status_changed };
 }
 
-export async function updateApplication(id: string, input: NewApplicationInput): Promise<Application> {
-  const { data, error } = await supabase
-    .from('applications')
-    .update({
-      company: input.company,
-      role: input.role,
-      job_url: input.jobUrl,
-      ...(input.tailoringNote !== undefined ? { tailoring_note: input.tailoringNote } : {}),
-      applied_on: input.appliedOn,
-      status: input.status,
-    })
-    .eq('id', id)
-    .select('*')
-    .single();
-
+export async function updateApplicationFollowUp(id: string, at: string | null, done: boolean): Promise<void> {
+  const { error } = await supabase.from('applications').update({ follow_up_at: at, follow_up_done: done })
+    .eq('id', id).select('id').single();
   if (error) {
-    logSupabaseError('logsRepo.updateApplication', error);
-    throw new UserFacingError('Could not save that application. Check your connection and try again.');
+    logSupabaseError('logsRepo.updateApplicationFollowUp', error);
+    throw new UserFacingError('Could not update this reminder. Check your connection and try again.');
   }
-
-  return toApplication(data as ApplicationRow);
 }
 
 export async function deleteApplication(id: string): Promise<void> {

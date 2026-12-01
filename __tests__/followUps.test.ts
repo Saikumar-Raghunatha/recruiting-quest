@@ -1,5 +1,5 @@
 // Exercises one-shot coffee chat reminder scheduling, replacement, and cancellation.
-import { reconcileFollowUps, type FollowUpNotification, type FollowUpPort } from '@/reminders/reconcile';
+import { applicationFollowUps, reconcileFollowUps, type FollowUpNotification, type FollowUpPort } from '@/reminders/reconcile';
 import { followUpTime, getJourneyFollowUps, quickFollowUp, snoozeFollowUp } from '@/game/followUp';
 
 const now = new Date(2026, 10, 30, 16, 30);
@@ -124,4 +124,30 @@ test('updates scheduled notifications with the old title without duplicating the
   expect(cancel).toHaveBeenCalledWith(id);
   expect(schedule).toHaveBeenLastCalledWith(expect.objectContaining({ id, title: 'Time to follow up with Ada' }));
   expect(await port.list()).toHaveLength(1);
+});
+
+test('application reminders share the queue and cancel on completion or deletion', async () => {
+  const { port, schedule, cancel } = notificationPort();
+  const application = { userId: entry.userId, id: entry.chatId, company: 'Dell', role: 'Engineer',
+    followUpAt: entry.at, followUpDone: false };
+  const desired = [entry, ...applicationFollowUps([application])];
+  await reconcileFollowUps(port, desired, true, now.getTime());
+  await reconcileFollowUps(port, desired, true, now.getTime());
+  expect(schedule).toHaveBeenCalledTimes(2);
+  const id = 'rq-follow-up:user:application:chat';
+  expect(schedule).toHaveBeenLastCalledWith(expect.objectContaining({ id, title: 'Time to follow up on Engineer at Dell' }));
+  const snoozed = { ...application, role: 'Designer', followUpAt: new Date(2026, 11, 5, 14).toISOString() };
+  await reconcileFollowUps(port, [entry, ...applicationFollowUps([snoozed])], true, now.getTime());
+  expect(schedule).toHaveBeenLastCalledWith(expect.objectContaining({
+    id, title: 'Time to follow up on Designer at Dell', at: snoozed.followUpAt,
+  }));
+  await reconcileFollowUps(port, [entry, ...applicationFollowUps([{ ...snoozed, followUpDone: true }])], true, now.getTime());
+  expect(cancel).toHaveBeenCalledTimes(2);
+  expect(await port.list()).toHaveLength(1);
+  await reconcileFollowUps(port, desired, true, now.getTime());
+  await reconcileFollowUps(port, [entry], true, now.getTime());
+  expect(cancel).toHaveBeenCalledTimes(3);
+  expect(await port.list()).toHaveLength(1);
+  await reconcileFollowUps(port, desired, false, now.getTime());
+  expect(await port.list()).toHaveLength(0);
 });

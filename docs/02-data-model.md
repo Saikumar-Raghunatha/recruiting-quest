@@ -169,13 +169,20 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK → profiles.id | |
-| company | text | |
-| role | text | |
-| job_url | text, nullable | |
-| tailoring_note | text, nullable | Optional sentence about changes made for this role. Follows the application row's existing read and write policies. |
-| applied_on | date | |
-| status | text | `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
-| created_at / updated_at | timestamptz | |
+| company | text | Required |
+| role | text | Required |
+| job_url | text, nullable | Owner only. HTTPS job link. |
+| tailoring_note | text, nullable | Owner only. What changed for this role. |
+| source | text, nullable | Owner only. `linkedin` \| `company_site` \| `referral` \| `event` \| `other` |
+| contact | text, nullable | Owner only. Free text. |
+| deadline | date, nullable | Owner only. |
+| follow_up_at | timestamptz, nullable | Owner only. Chosen in the phone’s local timezone. |
+| follow_up_done | boolean | Owner only. Defaults to false. |
+| applied_on | date | Defaults to today. The form and save RPC reject dates after today in the device’s timezone. |
+| status | text | Defaults to `applied`. `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
+| created_at / updated_at | timestamptz | Owner only. |
+
+The `my_applications` view returns full rows for the signed-in owner. The base table grants clients read access to the row identifiers, company, role, status, and applied date. Its row policy limits these reads to owners and active squadmates. Owners save through `save_my_application`, which confirms duplicates by normalized company, role, and applied date. The RPC awards status XP in the save transaction. The internal `application_milestone_claims` table retains each claim after a log entry is deleted. Deleting an application clears its link from any interview and keeps the interview row.
 
 **Response rate** = applications whose status is anything other than `applied` ÷ all applications. A rejection email counts as a response, because the company replied.
 **Offers** are applications with status `offer`, so there's no separate offers table. That keeps the model smaller.
@@ -298,7 +305,8 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | squad_mission_credits | the credited member and squad members | written by the completion transaction |
 | squad_weekly_goals | members of that squad | current owner schedules changes through the settings function |
 | profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
-| user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
+| user_missions, evidence, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
+| applications | yourself and active squadmates can read identifiers, company, role, status, and applied date. Owners read full rows through `my_applications`. | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
 | xp_events | yourself + squadmates | only your own 1–500 XP individual awards. Raid awards are reserved for the payout function. |
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
@@ -314,7 +322,7 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Apply [application details](../supabase/migrations/20261130_application_details.sql) after the earlier migrations to upgrade application reads and enable the new form.
 
 ---
 

@@ -1,4 +1,4 @@
-// Keeps the device's pending coffee chat notifications aligned with saved reminders.
+// Keeps the device's pending follow-up notifications aligned with saved reminders.
 
 export const FOLLOW_UP_NOTIFICATION_PREFIX = 'rq-follow-up:';
 
@@ -12,14 +12,30 @@ export type FollowUpReminder = {
   nudgeDismissed?: boolean;
 };
 
+export type ApplicationFollowUp = {
+  userId: string;
+  applicationId: string;
+  at: string;
+  role: string;
+  company: string;
+};
+
+type SavedApplicationReminder = {
+  id: string; userId: string; role: string; company: string; followUpAt: string | null; followUpDone: boolean;
+};
+
+export function applicationFollowUps(entries: readonly SavedApplicationReminder[]): ApplicationFollowUp[] {
+  return entries.flatMap(({ id, userId, role, company, followUpAt, followUpDone }) =>
+    followUpAt && !followUpDone ? [{ applicationId: id, userId, role, company, at: followUpAt }] : []);
+}
+
 export type FollowUpNotification = {
   id: string;
   userId: string;
-  chatId: string;
   at: string;
   title: string;
   note: string | null;
-};
+} & ({ chatId: string; applicationId?: never } | { applicationId: string; chatId?: never });
 
 export type FollowUpPort = {
   list: () => Promise<FollowUpNotification[]>;
@@ -29,19 +45,24 @@ export type FollowUpPort = {
 
 export async function reconcileFollowUps(
   port: FollowUpPort,
-  reminders: FollowUpReminder[],
+  reminders: readonly (FollowUpReminder | ApplicationFollowUp)[],
   canNotify: boolean,
   now = Date.now(),
 ): Promise<void> {
   const desired = new Map<string, FollowUpNotification>();
   if (canNotify) {
     for (const reminder of reminders) {
-      const id = `${FOLLOW_UP_NOTIFICATION_PREFIX}${reminder.userId}:${reminder.chatId}`;
-      desired.set(id, {
-        id, userId: reminder.userId, chatId: reminder.chatId, at: reminder.at,
-        title: `Time to follow up with ${reminder.name}`,
-        note: reminder.note?.trim() || null,
-      });
+      const prefix = `${FOLLOW_UP_NOTIFICATION_PREFIX}${reminder.userId}:`;
+      const base = { userId: reminder.userId, at: reminder.at };
+      if ('applicationId' in reminder) {
+        const id = `${prefix}application:${reminder.applicationId}`;
+        desired.set(id, { ...base, id, applicationId: reminder.applicationId,
+          title: `Time to follow up on ${reminder.role} at ${reminder.company}`, note: null });
+      } else {
+        const id = `${prefix}${reminder.chatId}`;
+        desired.set(id, { ...base, id, chatId: reminder.chatId,
+          title: `Time to follow up with ${reminder.name}`, note: reminder.note?.trim() || null });
+      }
     }
   }
   const pending = await port.list();

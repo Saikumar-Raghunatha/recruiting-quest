@@ -5,7 +5,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
+import { jobLink } from '@/game/application';
 import { followUpLabel } from '@/game/followUp';
 import {
   listMyApplications,
@@ -126,6 +127,14 @@ export default function LogScreen() {
     router.push({ pathname: '/log-entry', params: id ? { kind, id } : { kind } });
   }
 
+  async function openJobLink(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setError('Could not open this job link.');
+    }
+  }
+
   const isLoading = applications === null || coffeeChats === null || interviews === null;
   const showApplicationStart = segment === 'application' && applications?.length === 0 && !error;
 
@@ -183,23 +192,40 @@ export default function LogScreen() {
               <Button label="Log an application" onPress={() => openEntry('application')} />
             </Card>
           ) : (
-            applications.map((application) => (
-              <AccessiblePressable
-                key={application.id}
-                style={styles.row}
-                accessibilityHint="Opens this application for editing"
-                onPress={() => openEntry('application', application.id)}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{application.company}</Text>
-                  <Text style={styles.rowSubtitle}>
-                    {application.role} · {formatDate(application.appliedOn)}
-                  </Text>
+            applications.map((application) => {
+              const link = application.jobLink && jobLink(application.jobLink).value;
+              return (
+                <View key={application.id} style={styles.applicationCard}>
+                  <AccessiblePressable style={styles.applicationEntry}
+                    accessibilityHint="Opens this application for editing"
+                    onPress={() => openEntry('application', application.id)}>
+                    <View style={styles.rowMain}>
+                      <Text style={styles.rowTitle}>{application.company}</Text>
+                      <Text style={styles.rowSubtitle}>
+                        {application.role} · {formatDate(application.appliedOn)}
+                      </Text>
+                      {application.followUpDone ? (
+                        <Text style={styles.rowSubtitle}>Follow-up done</Text>
+                      ) : application.followUpAt ? (
+                        <Text style={styles.rowSubtitle}>Follow-up · {followUpLabel(application.followUpAt)}</Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.chip}>
+                      <Text style={[styles.chipLabel, { color: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>
+                        {APPLICATION_STATUS_LABEL[application.status]}
+                      </Text>
+                    </View>
+                  </AccessiblePressable>
+                  {link ? (
+                    <AccessiblePressable style={styles.applicationLink} accessibilityRole="link"
+                      accessibilityLabel={`Open job link for ${application.role} at ${application.company}`}
+                      onPress={() => void openJobLink(link)}>
+                      <Text style={styles.applicationLinkText}>Open job link</Text>
+                    </AccessiblePressable>
+                  ) : null}
                 </View>
-                <View style={styles.chip}>
-                  <Text style={[styles.chipLabel, { color: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
-                </View>
-              </AccessiblePressable>
-            ))
+              );
+            })
           )
         ) : null}
 
@@ -306,6 +332,33 @@ const useStyles = createThemedStyles((colors) => ({
   sectionTitle: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   overdueRow: { borderColor: colors.danger },
   overdue: { color: colors.danger, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
+  applicationCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+  },
+  applicationEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radii.xl,
+  },
+  applicationLink: {
+    alignItems: 'flex-start',
+    borderTopWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: radii.xl,
+    borderBottomRightRadius: radii.xl,
+  },
+  applicationLinkText: {
+    color: colors.text,
+    fontSize: fontSizes.sm,
+    textDecorationLine: 'underline',
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

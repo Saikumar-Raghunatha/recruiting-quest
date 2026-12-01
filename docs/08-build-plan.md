@@ -221,3 +221,15 @@ Run on a real iPhone and Android phone. Expo Go supports local alerts. Also test
 - With three due chats, check that only the oldest card appears and **+2 more** opens **Follow-ups due** in Log. Check the warm card in both themes and the overdue highlight in Log.
 - Tap **Draft a note** and verify the starter includes the saved note. Snooze the reminder and confirm the new local time is tomorrow. Use **Done** on another reminder and verify Thank-you sent and no nudge. Delete a chat and verify it disappears.
 - Dismiss a nudge and reopen the app to verify it stays hidden on Journey while its entry remains in Log. Turn off follow-up reminders in Settings and verify Journey shows neither a nudge nor its greeting line.
+
+### Step 12 follow-up – Application logging
+
+Apply [the application details migration](../supabase/migrations/20261130_application_details.sql) before checking an existing project.
+
+✅ Accept on iPhone and Android
+
+- Open **Log → Applications → Add application**. Tap **Save** with blank company and role and verify both inline errors. Use **Next** through company, role, link, contact and tailoring note. Tap a blank area to dismiss the keyboard. Check both device themes and verify tomorrow is unavailable for **Applied on**.
+- Enter a job link without a scheme and save all optional fields. Confirm **Application N logged** and XP, tap **Done**, and reopen the row. Check the saved values and test **Open job link** in Log. Enter `http://example.com` and verify the inline HTTPS error. Tap a source twice to clear it.
+- Add the same company, role and applied date with different capitalization or spacing. Cancel the first duplicate warning, then confirm it on a second attempt. Change a saved entry to Responded (+10 XP), Interviewing (+40 XP), Offer (+100 XP), then Rejected (+0 XP). Re-save, toggle back, and delete and re-add the same application, then verify earned milestone XP is never paid again.
+- Choose each reminder shortcut and confirm the local date and default time. Use the custom sheet to verify Morning, Afternoon, Evening and a custom time. Set a reminder a few minutes ahead, background the app and check that one alert says **Time to follow up on [Role] at [Company]**. Edit the role and snooze another alert and verify only the updated notification arrives. Mark one reminder done and delete another application, and verify neither original alert arrives.
+- On an account with the old reminder setting off, confirm the renamed **Follow-up reminders** switch stays off and both kinds of phone alerts are suppressed. Turn it on and verify both schedule without duplicates. On a squadmate’s phone, verify that a newly logged application still counts toward squad progress.

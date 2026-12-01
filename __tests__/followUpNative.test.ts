@@ -74,3 +74,17 @@ test('recognizes only follow-up taps', () => {
   expect(followUpFromResponse(response)).toEqual({ userId: item.userId, chatId: item.chatId, identifier: item.id });
   expect(followUpFromResponse({ ...response, actionIdentifier: 'other' })).toBeNull();
 });
+
+test('application alerts use the shared channel and do not open the coffee chat nudge', async () => {
+  Platform.OS = 'android';
+  const { chatId: _chatId, ...base } = item;
+  await followUpNotificationPort.schedule({
+    ...base, id: 'rq-follow-up:owner:application:job', applicationId: 'job',
+    title: 'Time to follow up on Engineer at Dell', note: null,
+  });
+  const request = (Notifications.scheduleNotificationAsync as jest.Mock).mock.lastCall?.[0];
+  expect(request.trigger.channelId).toBe('coffee-chat-follow-ups');
+  expect(request.content.data).toEqual({ userId: 'owner', applicationId: 'job', at: item.at });
+  expect(request.content.title).toBe('Time to follow up on Engineer at Dell');
+  expect(followUpFromResponse({ actionIdentifier: 'default', notification: { request, date: Date.now() } })).toBeNull();
+});

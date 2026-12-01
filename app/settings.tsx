@@ -224,7 +224,7 @@ function AccountSettings() {
       </Section>
 
       <Section title="Notifications">
-        <AccessibleSwitch label="Coffee chat follow-up reminders" value={followUps.enabled} disabledReason={busyReason}
+        <AccessibleSwitch label="Follow-up reminders" value={followUps.enabled} disabledReason={busyReason}
           onValueChange={(enabled) => void run('notifications', async () => followUps.setEnabled(enabled),
             'Could not change follow-up reminders. Try again.')} />
         {defaultTimeDraft !== null ? (
@@ -243,7 +243,7 @@ function AccountSettings() {
           <Button label={`Default reminder time · ${followUpTimeLabel(followUps.defaultTime)}`} variant="secondary"
             disabledReason={busyReason} onPress={() => setDefaultTimeDraft(followUps.defaultTime)} />
         )}
-        <FollowUpStatus allowPrompt={followUps.reminders.length > 0} />
+        <FollowUpStatus allowPrompt={followUps.reminders.length > 0 || followUps.applicationReminders.length > 0} />
         {message('notifications')}
         <AccessibleSwitch label="Daily reminder" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
         <AccessibleSwitch label="Squad activity" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />

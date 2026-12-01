@@ -1,4 +1,4 @@
-// Displays the coffee chat reminder, shortcuts, and reminder actions.
+// Displays the shared follow-up reminder, shortcuts, and reminder actions.
 import { useRef, useState } from 'react';
 import { Keyboard, Platform, Text, View } from 'react-native';
 
@@ -12,18 +12,21 @@ import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles } from '@/theme/ThemeProvider';
 import { parseLocalDateString } from '@/utils/dates';
 
-export function FollowUpReminderField({ at, legacyDate, note, done, onSet, onRemove, onDone, onClearLegacy, markingDone }: {
+export function FollowUpReminderField({ at, legacyDate, note, done, onSet, onRemove, onDone, onClearLegacy, markingDone, kind = 'coffee_chat', onRestart }: {
   at?: string;
-  legacyDate: string | null;
-  note: string | null;
+  legacyDate?: string | null;
+  note?: string | null;
   done: boolean;
   onSet: (at: Date) => void;
   onRemove: () => void;
   onDone?: () => void;
-  onClearLegacy: () => void;
+  onClearLegacy?: () => void;
+  onRestart?: () => void;
+  kind?: 'coffee_chat' | 'application';
   markingDone?: boolean;
 }) {
   const styles = useStyles();
+  const isApplication = kind === 'application';
   const { defaultTime } = useFollowUps();
   const [sheet, setSheet] = useState<'open' | 'closing' | null>(null);
   const pickedDate = useRef<Date | null>(null);
@@ -55,12 +58,17 @@ export function FollowUpReminderField({ at, legacyDate, note, done, onSet, onRem
   return (
     <View style={styles.field}>
       <Text style={styles.label}>Remind me to follow up</Text>
-      {done ? <Text style={styles.note}>Thank-you sent</Text> : at ? (
+      {done ? (
         <>
-          <Text style={styles.pill}>Reminder: {followUpLabel(at)}</Text>
+          <Text style={styles.note}>{isApplication ? 'Follow-up done' : 'Thank-you sent'}</Text>
+          {onRestart ? <Button label="Set another reminder" variant="secondary" onPress={onRestart} /> : null}
+        </>
+      ) : at ? (
+        <>
+          <Text style={[styles.pill, isApplication && styles.neutralPill]}>Reminder: {followUpLabel(at)}</Text>
           {note?.trim() ? <Text style={styles.note}>{note}</Text> : null}
           <View style={styles.chips}>
-            <Chip label="Edit" selected={false} onPress={() => { Keyboard.dismiss(); setSheet('open'); }} />
+            <Chip label={isApplication ? 'Edit date and time' : 'Edit'} selected={false} onPress={() => { Keyboard.dismiss(); setSheet('open'); }} />
             <Chip label="Snooze" selected={snooze} onPress={() => { Keyboard.dismiss(); setSnooze(!snooze); }} />
             <Chip label="Remove reminder" selected={false} onPress={onRemove} />
           </View>
@@ -70,20 +78,20 @@ export function FollowUpReminderField({ at, legacyDate, note, done, onSet, onRem
               <Chip label="3 days" selected={false} onPress={() => choose(snoozeFollowUp(next, 3))} />
             </View>
           ) : null}
-          {!onDone ? <Text style={styles.note}>Save this chat to start the reminder.</Text> : null}
-          {onDone ? <Button label="Mark thank-you sent / done" variant="secondary" loading={markingDone} onPress={onDone} /> : null}
+          {!onDone ? <Text style={styles.note}>Save this {isApplication ? 'application' : 'chat'} to start the reminder.</Text> : null}
+          {onDone ? <Button label={isApplication ? 'Mark done' : 'Mark thank-you sent / done'} variant="secondary" loading={markingDone} onPress={onDone} /> : null}
           <FollowUpStatus allowPrompt />
         </>
       ) : (
         <>
-          {legacyDate ? (
+          {legacyDate && onClearLegacy ? (
             <>
               <Text style={styles.note}>Previous follow-up date: {parseLocalDateString(legacyDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text>
               <Button label="Clear previous date" variant="secondary" onPress={onClearLegacy} />
             </>
           ) : null}
           <View style={styles.chips}>
-            {FOLLOW_UP_SHORTCUTS.map(({ label, days }) => (
+            {FOLLOW_UP_SHORTCUTS.filter(({ days }) => !isApplication || days !== 1).map(({ label, days }) => (
               <Chip key={days} label={label} selected={false} onPress={() => choose(quickFollowUp(days, defaultTime))} />
             ))}
           </View>
@@ -91,7 +99,7 @@ export function FollowUpReminderField({ at, legacyDate, note, done, onSet, onRem
         </>
       )}
       {sheet ? (
-        <FollowUpPickerSheet initial={next} visible={sheet === 'open'} onClose={() => closeSheet(null)}
+        <FollowUpPickerSheet initial={next} neutralToday={isApplication} visible={sheet === 'open'} onClose={() => closeSheet(null)}
           onDismiss={dismissSheet} onSelect={closeSheet} />
       ) : null}
     </View>
@@ -103,6 +111,7 @@ const useStyles = createThemedStyles((colors) => ({
   label: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold },
   note: { color: colors.textMuted, fontSize: fontSizes.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  neutralPill: { borderColor: colors.controlBorder },
   pill: {
     alignSelf: 'flex-start', color: colors.text, backgroundColor: colors.surfaceAlt,
     borderRadius: radii.pill, borderColor: colors.accentButton, borderWidth: 1,
