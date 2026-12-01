@@ -4,15 +4,18 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
+import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
+import { useFollowUps } from '@/context/FollowUpContext';
+import { followUpLabel } from '@/game/followUp';
 import {
   listMyApplications,
   listMyCoffeeChats,
@@ -70,12 +73,22 @@ export default function LogScreen() {
   const { colors } = useAppTheme();
   const { session } = useAuth();
   const router = useRouter();
+  const { reminders } = useFollowUps();
 
   const [segment, setSegment] = useState<LogEntryKind>('application');
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [coffeeChats, setCoffeeChats] = useState<CoffeeChat[] | null>(null);
   const [interviews, setInterviews] = useState<Interview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const followUps = [...reminders].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
+  useEffect(() => {
+    if (reminders.length === 0) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [reminders.length]);
 
   // Refetch on focus and ignore responses after the tab closes or the account changes.
   useFocusEffect(useCallback(() => {
@@ -128,6 +141,29 @@ export default function LogScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <ScrollView contentContainerStyle={styles.list}>
+        {followUps.length > 0 ? (
+          <View style={styles.followUps}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Follow-ups due</Text>
+            {followUps.map((item) => {
+              const overdue = Date.parse(item.at) <= now;
+              return (
+                <AccessiblePressable key={item.chatId} style={[styles.row, overdue && styles.overdueRow]}
+                  accessibilityHint="Opens the saved chat and follow-up draft"
+                  onPress={() => router.push({ pathname: '/log-entry',
+                    params: { kind: 'coffee_chat', id: item.chatId, reminder: '1' } })}>
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle}>{item.name} · {item.company}</Text>
+                    <Text style={overdue ? styles.overdue : styles.rowSubtitle}>
+                      {overdue ? 'Overdue · ' : 'Upcoming · '}{followUpLabel(item.at)}
+                    </Text>
+                    {item.note?.trim() ? <Text style={styles.rowSubtitle}>{item.note}</Text> : null}
+                  </View>
+                </AccessiblePressable>
+              );
+            })}
+            <FollowUpStatus allowPrompt />
+          </View>
+        ) : null}
         {isLoading && !error ? <ActivityIndicator color={colors.textMuted} /> : null}
 
         {segment === 'application' && applications ? (
@@ -256,6 +292,10 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxxl * 2,
   },
+  followUps: { gap: spacing.sm },
+  sectionTitle: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
+  overdueRow: { borderColor: colors.danger },
+  overdue: { color: colors.danger, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

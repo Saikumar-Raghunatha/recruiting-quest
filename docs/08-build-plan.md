@@ -202,3 +202,14 @@ Should items (photo evidence, challenge, XP chart, bots) start only after Step 1
 - Fill or toggle every optional field. Close and reopen **Add coffee chat** to verify the draft. Save and check the XP and mission count on the confirmation, then open **Add coffee chat** again to confirm it starts blank.
 - Try the same name and chat date with different case, spacing, or company. Check the inline duplicate message. Open the original from the list, edit its details, reopen it, then delete it.
 - With Dev tools enabled on a demo account, tap **Unlock all stages** and add three distinct qualifying chats. Check that **Log 3 coffee chats** completes on its own.
+
+### Step 12 follow-up – Coffee chat reminders
+
+Run on a real iPhone and Android phone. Expo Go supports local alerts. Also test a development build if it will be used for the demo, especially cold-start taps and the app-specific notification settings. Android best-effort delivery can be delayed by system settings.
+
+✅ Accept:
+- Open a coffee chat and choose a shortcut. On first use, read the explanation and allow alerts. Verify tomorrow uses 9 AM and the longer shortcuts use the Settings default. Open the custom picker and verify the themed sheet, local date, presets, and custom time.
+- Save a new chat with a short note and a reminder a few minutes ahead. Fully close and reopen the app before it fires. Check the pill and the date-sorted Log section. Background or close the app and verify one notification with the chat name, company, and note. Tap it and check the correct entry and copyable follow-up draft. Repeat with the app open.
+- On a device with denied permissions, open **Follow-ups due**, verify the entry still appears, then tap **Open settings**. After granting access and returning to the app, verify a future reminder can deliver.
+- Edit an entry’s name, company or note and save before the reminder fires. Verify the notification uses the updated details. Snooze a second reminder by 1 or 3 days and verify only the new reminder remains. Mark another done or delete its entry and verify its original alert does not fire.
+- Turn off coffee chat alerts in Settings and verify reminders still appear in Log. Turn alerts back on and verify future reminders resume without duplicates. Leave an expired, unfinished reminder in Log and verify the overdue highlight.

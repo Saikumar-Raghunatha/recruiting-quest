@@ -300,6 +300,15 @@ export async function updateCoffeeChat(id: string, input: CoffeeChatFields): Pro
   return toCoffeeChat(data as CoffeeChatRow);
 }
 
+export async function markCoffeeChatThankYouSent(userId: string, id: string): Promise<void> {
+  const { error } = await supabase.from('coffee_chats').update({ thank_you_sent: true })
+    .eq('id', id).eq('user_id', userId).select('id').single();
+  if (error) {
+    logSupabaseError('logsRepo.markCoffeeChatThankYouSent', error);
+    throw new UserFacingError('Could not mark the thank-you as sent. Try again.');
+  }
+}
+
 export async function deleteCoffeeChat(id: string): Promise<void> {
   const { error } = await supabase.from('coffee_chats').delete().eq('id', id);
 

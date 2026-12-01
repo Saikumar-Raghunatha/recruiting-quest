@@ -18,6 +18,7 @@ export type CoffeeChatFields = {
   howWeMet: CoffeeChatOrigin | null;
   notes: string;
   followUpDate: string | null;
+  remindAt?: string;
   thankYouSent: boolean;
 };
 
@@ -50,6 +51,7 @@ export function parseCoffeeChatDraft(raw: string | null): CoffeeChatFields | nul
     const draft: Partial<CoffeeChatFields> | null = raw === null ? null : JSON.parse(raw);
     if (!draft || typeof draft.personName !== 'string' || typeof draft.company !== 'string'
       || typeof draft.role !== 'string' || typeof draft.notes !== 'string'
+      || (draft.remindAt !== undefined && (typeof draft.remindAt !== 'string' || !Number.isFinite(Date.parse(draft.remindAt))))
       || typeof draft.thankYouSent !== 'boolean' || !isCalendarDay(draft.chatDate)
       || (draft.followUpDate !== null && !isCalendarDay(draft.followUpDate))
       || (draft.howWeMet !== null && (typeof draft.howWeMet !== 'string'
@@ -58,6 +60,7 @@ export function parseCoffeeChatDraft(raw: string | null): CoffeeChatFields | nul
       personName: draft.personName, company: draft.company, role: draft.role, notes: draft.notes,
       chatDate: draft.chatDate, followUpDate: draft.followUpDate, howWeMet: draft.howWeMet,
       thankYouSent: draft.thankYouSent,
+      ...(draft.remindAt ? { remindAt: draft.remindAt } : {}),
     };
   } catch {
     return null;

@@ -17,6 +17,13 @@
 - **Known issues:** Hosted migration and [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-logging) remain pending. The sandbox couldn’t connect to CoreSimulator.
 - **Tip and note follow-up:** The three-coffee-chat mission uses the new fixed tip with either title. The optional “Something that stuck with you” note appears on the Log row and beside the existing follow-up date. TypeScript and all 177 Jest tests passed. On the phone, expand the mission tip with AI on and off, then save a chat with a note and follow-up date and check both places.
 
+### Step 12 follow-up – Coffee chat reminders (2026-11-30)
+
+- **Built:** Local date and time shortcuts, a themed reminder sheet, edit/snooze/done actions, notification permissions with a Settings recovery action, and a date-sorted Follow-ups due list. A notification tap opens the chat with a copyable draft. Settings controls alerts and the default time.
+- **Storage:** Reminders and preferences persist in SQLite per account and device. Existing date-only follow-ups are available as picker starting dates. No Supabase schema change. Installed `expo-notifications` with `npx expo install` and kept SDK 58.
+- **Checks:** TypeScript passed, all 189 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Tests cover scheduling, rescheduling, cancellation, account isolation, permission, and notification tap data.
+- **Known issues:** [Real-device notification checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-reminders) are pending. Local notifications work in Expo Go, which uses the Expo Go identity and system settings. Verify cold-launch taps and app-specific settings in a development build if using one. Android delivery is best-effort.
+
 ## Environment
 | Item | Value |
 |---|---|

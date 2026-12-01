@@ -17,8 +17,10 @@ import { ApprovalBanner, ApprovalBannerProvider } from '@/components/ApprovalBan
 import { Button } from '@/components/Button';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { FollowUpProvider } from '@/context/FollowUpContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
+import { useFollowUpNavigation } from '@/reminders/useFollowUpNavigation';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
 import { fontFamilies, fontSizes, spacing } from '@/theme';
 import { AppThemeProvider, createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -59,6 +61,10 @@ function LaunchGate({ children }: { children: ReactNode }) {
   const setupScreen = segments[0] === '(setup)' ? (segments[1] as string | undefined) : null;
   const lookupKey = JSON.stringify([userId, setupScreen, profileAttempt]);
   const currentLookup = lookup?.key === lookupKey ? lookup : null;
+  const group = segments[0] as string | undefined;
+  const canOpenFollowUp = !isSessionLoading && !sessionError && Boolean(currentLookup?.profile)
+    && Boolean(group) && group !== '(auth)' && group !== 'join-squad' && !incomingInvite && !pendingInvite;
+  useFollowUpNavigation(canOpenFollowUp ? userId ?? null : null);
 
   useEffect(() => {
     if (!userId) {
@@ -92,7 +98,6 @@ function LaunchGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isSessionLoading || sessionError) return;
 
-    const group = segments[0] as string | undefined;
     const screen = segments[1] as string | undefined;
 
     if (!userId) {
@@ -118,7 +123,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
     if (group === '(auth)' || group === undefined || group === 'join-squad') {
       router.replace(profile.squadId ? '/(tabs)/journey' : '/(setup)/squad-setup');
     }
-  }, [isSessionLoading, sessionError, userId, currentLookup, segments, router, incomingInvite, pendingInvite]);
+  }, [isSessionLoading, sessionError, userId, currentLookup, group, segments, router, incomingInvite, pendingInvite]);
 
   const error = sessionError ?? currentLookup?.error;
   const isRetrying = isSessionLoading || (userId && !currentLookup);
@@ -261,7 +266,7 @@ function ThemedApp() {
     <AppThemeProvider userId={session?.user.id}>
       <GameProvider>
         <SquadProvider>
-          <AppNavigation />
+          <FollowUpProvider><AppNavigation /></FollowUpProvider>
         </SquadProvider>
       </GameProvider>
     </AppThemeProvider>

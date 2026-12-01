@@ -19,7 +19,7 @@ test('requires meaningful name and company and blocks future dates', () => {
 test('round-trips an unfinished draft including all optional fields', () => {
   const draft = {
     ...blank, role: 'Product Lead', howWeMet: 'event' as const,
-    notes: 'Send the article', followUpDate: '2026-12-02', thankYouSent: true,
+    notes: 'Send the article', remindAt: '2026-12-02T15:00:00.000Z', followUpDate: '2026-12-02', thankYouSent: true,
   };
   expect(parseCoffeeChatDraft(JSON.stringify(draft))).toEqual(draft);
 });

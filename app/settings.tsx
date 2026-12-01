@@ -8,13 +8,17 @@ import { AccessibleSwitch } from '@/components/AccessibleSwitch';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
+import { FollowUpStatus } from '@/components/FollowUpStatus';
+import { FollowUpTimeOptions } from '@/components/FollowUpTimeOptions';
 import { SettingsPassword } from '@/components/SettingsPassword';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { config } from '@/config';
 import { useAuth } from '@/context/AuthContext';
+import { useFollowUps } from '@/context/FollowUpContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
+import { followUpTime, followUpTimeLabel } from '@/game/followUp';
 import { PROFILE_TARGET_ROLES, type ProfileDetails } from '@/repo/profilesRepo';
 import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -39,10 +43,13 @@ function AccountSettings() {
   const { colors, preference, setPreference } = useAppTheme();
   const { session, signOut } = useAuth();
   const { profile, saveProfileDetails, isLoading, error: profileError, aiKeyRejected, setAiEnabled, loadSampleHistory, resetMyProgress } = useGame();
+  const followUps = useFollowUps();
   const { squad, squads, error: squadError, isLoading: squadLoading, getInviteCode, leave, refresh, saveSettings } = useSquad();
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const [goal, setGoal] = useState<{ squadId: string; input: string } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [defaultTimeDraft, setDefaultTimeDraft] = useState<string | null>(null);
+  const [defaultTimeError, setDefaultTimeError] = useState<string | null>(null);
   const operation = useRef<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ section: string; text: string; error?: boolean } | null>(null);
@@ -127,9 +134,27 @@ function AccountSettings() {
       { text: 'Reset progress', style: 'destructive', onPress: () => void run('data', async () => {
         await resetMyProgress();
         void refresh();
+        try {
+          followUps.clearReminders();
+        } catch {
+          return 'Progress reset. Could not clear local follow-up reminders. Restart the app to sync the reminders.';
+        }
         return 'Your progress was reset.';
       }, 'Could not reset your progress.') },
     ]);
+  }
+
+  function saveDefaultTime() {
+    const selected = followUpTime(defaultTimeDraft ?? '');
+    if (!selected) {
+      setDefaultTimeError('Enter a time like 09:30.');
+      return;
+    }
+    void run('notifications', async () => {
+      followUps.setDefaultTime(selected);
+      setDefaultTimeDraft(null);
+      return 'Default reminder time saved.';
+    }, 'Could not save the default time. Try again.');
   }
 
   function changeAppearance(value: ThemePreference) {
@@ -199,9 +224,28 @@ function AccountSettings() {
       </Section>
 
       <Section title="Notifications">
-        {/* TODO: Wire reminder scheduling, time selection, squad activity, and weekly summary delivery. */}
+        <AccessibleSwitch label="Coffee chat follow-up reminders" value={followUps.enabled} disabledReason={busyReason}
+          onValueChange={(enabled) => void run('notifications', async () => followUps.setEnabled(enabled),
+            'Could not change follow-up reminders. Try again.')} />
+        {defaultTimeDraft !== null ? (
+          <>
+            <FollowUpTimeOptions time={defaultTimeDraft} onChange={(value) => {
+              setDefaultTimeDraft(value);
+              setDefaultTimeError(null);
+            }} error={defaultTimeError} />
+            <Button label="Save default time" onPress={saveDefaultTime} disabledReason={busyReason} />
+            <Button label="Cancel time edit" variant="secondary" onPress={() => {
+              setDefaultTimeDraft(null);
+              setDefaultTimeError(null);
+            }} />
+          </>
+        ) : (
+          <Button label={`Default reminder time · ${followUpTimeLabel(followUps.defaultTime)}`} variant="secondary"
+            disabledReason={busyReason} onPress={() => setDefaultTimeDraft(followUps.defaultTime)} />
+        )}
+        <FollowUpStatus allowPrompt={followUps.reminders.length > 0} />
+        {message('notifications')}
         <AccessibleSwitch label="Daily reminder" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
-        <Button label="Reminder time" variant="secondary" disabledReason={COMING_SOON} onPress={() => {}} />
         <AccessibleSwitch label="Squad activity" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
         <AccessibleSwitch label="Weekly summary" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
       </Section>

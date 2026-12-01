@@ -1,0 +1,229 @@
+// Persists and reconciles coffee chat reminders for the signed-in account on this device.
+import storage from 'expo-sqlite/kv-store';
+import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, Linking } from 'react-native';
+
+import { useAuth } from '@/context/AuthContext';
+import { followUpTime } from '@/game/followUp';
+import { listMyCoffeeChats, markCoffeeChatThankYouSent, type CoffeeChat } from '@/repo/logsRepo';
+import {
+  configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
+  requestFollowUpPermission, supportsFollowUpNotifications, type FollowUpPermission,
+} from '@/reminders/nativeNotifications';
+import { reconcileFollowUps, type FollowUpReminder } from '@/reminders/reconcile';
+
+type FollowUpData = { enabled: boolean; defaultTime: string; reminders: FollowUpReminder[] };
+type ChatDetails = Pick<CoffeeChat, 'id' | 'userId' | 'personName' | 'company' | 'notes' | 'thankYouSent'>;
+
+const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [] };
+const storageKey = (userId: string) => `coffee-chat-reminders:${userId}`;
+
+function readData(userId: string): FollowUpData {
+  const raw = storage.getItemSync(storageKey(userId));
+  if (!raw) return defaults;
+  const data: Partial<FollowUpData> = JSON.parse(raw);
+  return {
+    enabled: typeof data.enabled === 'boolean' ? data.enabled : defaults.enabled,
+    defaultTime: typeof data.defaultTime === 'string' ? followUpTime(data.defaultTime) ?? defaults.defaultTime : defaults.defaultTime,
+    reminders: Array.isArray(data.reminders) ? data.reminders.filter((row) =>
+      row && row.userId === userId && typeof row.chatId === 'string' && typeof row.at === 'string'
+      && Number.isFinite(Date.parse(row.at)) && typeof row.name === 'string' && typeof row.company === 'string'
+      && (row.note === null || typeof row.note === 'string')) : [],
+  };
+}
+
+type FollowUpContextValue = FollowUpData & {
+  permission: FollowUpPermission;
+  error: string | null;
+  askPermission: () => Promise<void>;
+  openSettings: () => Promise<void>;
+  setEnabled: (enabled: boolean) => void;
+  setDefaultTime: (time: string) => void;
+  updateReminder: (chat: ChatDetails, at?: string) => void;
+  removeReminder: (chatId: string) => void;
+  markDone: (chatId: string) => Promise<void>;
+  clearReminders: () => void;
+  refreshNotifications: () => void;
+};
+
+const FollowUpContext = createContext<FollowUpContextValue | null>(null);
+
+export function FollowUpProvider({ children }: { children: ReactNode }) {
+  const { session, isLoading, sessionError } = useAuth();
+  const userId = session?.user.id ?? null;
+  const account = useRef(userId);
+  const [saved, setSaved] = useState<{ userId: string; data: FollowUpData } | null>(null);
+  const [permission, setPermission] = useState<FollowUpPermission>('unknown');
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const permissionRequest = useRef<Promise<void> | null>(null);
+  const loaded = useMemo(() => {
+    try {
+      return { data: userId ? readData(userId) : defaults, error: null };
+    } catch {
+      return { data: defaults, error: 'Could not read follow-up reminders on this device.' };
+    }
+  }, [userId]);
+  const data = saved?.userId === userId ? saved?.data ?? loaded.data : loaded.data;
+
+  function refreshNotifications() {
+    if (!supportsFollowUpNotifications) {
+      setPermission('unavailable');
+      return;
+    }
+    queue.current = queue.current.then(async () => {
+      const currentUser = account.current;
+      try {
+        const current = currentUser ? readData(currentUser) : defaults;
+        const status = await getFollowUpPermission();
+        if (account.current !== currentUser) return;
+        setPermission(status);
+        await reconcileFollowUps(followUpNotificationPort, current.reminders,
+          Boolean(currentUser && current.enabled && status === 'allowed'));
+        if (account.current === currentUser) setNotificationError(null);
+      } catch {
+        if (account.current === currentUser) setNotificationError('Could not update phone notifications. Your reminders stay in Log.');
+      }
+    });
+  }
+
+  const refreshWhenActive = useEffectEvent(() => {
+    refreshNotifications();
+    void refreshSavedChats();
+  });
+  useEffect(() => {
+    configureFollowUpNotifications();
+  }, []);
+  useEffect(() => {
+    if (isLoading || sessionError) return;
+    account.current = userId;
+    refreshWhenActive();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshWhenActive();
+    });
+    return () => subscription.remove();
+  }, [userId, isLoading, sessionError]);
+
+  function write(change: (current: FollowUpData) => FollowUpData) {
+    if (!userId) return;
+    const current = readData(userId);
+    const next = change(current);
+    if (next === current) return;
+    storage.setItemSync(storageKey(userId), JSON.stringify(next));
+    if (account.current === userId) {
+      setSaved({ userId, data: next });
+      refreshNotifications();
+    }
+  }
+
+  async function refreshSavedChats() {
+    if (!userId) return;
+    try {
+      const snapshot = new Map(readData(userId).reminders.map((row) => [row.chatId, JSON.stringify(row)]));
+      if (snapshot.size === 0) return;
+      const chats = new Map((await listMyCoffeeChats(userId)).map((row) => [row.id, row]));
+      if (account.current !== userId) return;
+      write((current) => {
+        let changed = false;
+        const reminders = current.reminders.flatMap((row) => {
+          // Keep changes made while the network request was in flight.
+          if (snapshot.get(row.chatId) !== JSON.stringify(row)) return [row];
+          const chat = chats.get(row.chatId);
+          if (!chat || chat.thankYouSent) {
+            changed = true;
+            return [];
+          }
+          if (row.name === chat.personName && row.company === chat.company && row.note === chat.notes) return [row];
+          changed = true;
+          return [{ ...row, name: chat.personName, company: chat.company, note: chat.notes }];
+        });
+        return changed ? { ...current, reminders } : current;
+      });
+    } catch {
+      // Keep local reminders when the saved chats are temporarily unavailable.
+    }
+  }
+
+  function askPermission(): Promise<void> {
+    if (permissionRequest.current) return permissionRequest.current;
+    const request = (async () => {
+      try {
+        if (!userId || !readData(userId).enabled || !supportsFollowUpNotifications) return;
+        const status = await getFollowUpPermission();
+        if (status !== 'ask') {
+          setPermission(status);
+          return;
+        }
+        const accepted = await new Promise<boolean>((resolve) => {
+          Alert.alert('Coffee chat reminders', 'Allow notifications to get a nudge when it’s time to follow up.',
+            [
+              { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Continue', onPress: () => resolve(true) },
+            ], { cancelable: true, onDismiss: () => resolve(false) });
+        });
+        if (account.current !== userId) return;
+        const result = accepted ? await requestFollowUpPermission() : 'ask';
+        if (account.current !== userId) return;
+        setPermission(result);
+        refreshNotifications();
+      } catch {
+        setNotificationError('Could not check notification permission. You can still use reminders in Log.');
+      }
+    })().finally(() => { permissionRequest.current = null; });
+    permissionRequest.current = request;
+    return request;
+  }
+
+  async function openSettings() {
+    try {
+      await Linking.openSettings();
+    } catch {
+      setNotificationError('Could not open device settings. Open your phone’s Settings app to allow notifications.');
+    }
+  }
+
+  function updateReminder(chat: ChatDetails, at?: string) {
+    if (chat.userId !== userId) return;
+    write((current) => {
+      const existing = current.reminders.find((row) => row.chatId === chat.id);
+      const nextTime = at ?? existing?.at;
+      if (!nextTime || (chat.thankYouSent && !existing)) return current;
+      const remaining = current.reminders.filter((row) => row.chatId !== chat.id);
+      if (chat.thankYouSent) return { ...current, reminders: remaining };
+      return { ...current, reminders: [...remaining, {
+        userId: chat.userId, chatId: chat.id, at: nextTime,
+        name: chat.personName, company: chat.company, note: chat.notes,
+      }] };
+    });
+  }
+
+  function removeReminder(chatId: string) {
+    write((current) => {
+      const remaining = current.reminders.filter((row) => row.chatId !== chatId);
+      return remaining.length === current.reminders.length ? current : { ...current, reminders: remaining };
+    });
+  }
+
+  return (
+    <FollowUpContext.Provider value={{
+      ...data, permission, error: loaded.error ?? notificationError,
+      askPermission, openSettings, refreshNotifications, updateReminder, removeReminder,
+      markDone: async (chatId) => {
+        if (!userId) return;
+        await markCoffeeChatThankYouSent(userId, chatId);
+        removeReminder(chatId);
+      },
+      setEnabled: (enabled) => write((current) => ({ ...current, enabled })),
+      setDefaultTime: (defaultTime) => write((current) => ({ ...current, defaultTime })),
+      clearReminders: () => write((current) => ({ ...current, reminders: [] })),
+    }}>
+      {children}
+    </FollowUpContext.Provider>
+  );
+}
+
+export function useFollowUps() {
+  const value = useContext(FollowUpContext);
+  if (!value) throw new Error('useFollowUps must be used inside FollowUpProvider.');
+  return value;
+}

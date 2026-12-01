@@ -125,6 +125,7 @@ flowchart TD
 **7. Log** (quick-add tab)
 - Segmented control at the top: **Applications | Coffee chats | Interviews**.
 - A list of entries, newest first. Each application row shows company, role, date and a status chip.
+- **Follow-ups due** appears above the entries when this account has reminders on the device. It sorts by reminder time, highlights overdue chats and opens each chat with a draft follow-up note. It also works when phone alerts are disabled or blocked.
 - Tapping an application opens the edit modal. That's where you change its status (applied → responded → interviewing → offer/rejected). **This matters:** response rate and the recommendation rules depend on statuses being updated.
 - The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
@@ -169,7 +170,8 @@ flowchart TD
 - **Résumé tailoring note** is optional on any application. The prompt asks, “What did you change for this role?” Notes on 3 distinct applications satisfy the tailoring requirement for the Stage 3 mission.
 - Tap a status at the top of the form and save when ready. Paste a public HTTPS posting into **Job link** and tap **Fill from link** to fill blank company and role fields. Supported links include direct Greenhouse postings and pages with Schema.org JobPosting JSON-LD. Both fields can also be entered by hand.
 - Selecting **Rejected** shows a short **What did you learn?** prompt before saving. The prompt is for personal reflection. Saving a rejection can earn XP once per application (topic 5, section 2).
-- **Coffee chat:** person name and company are required with inline errors. The chat date defaults to today and accepts past dates. Role or title, how you met (Alumni, Referral, Event, Cold outreach), notes, follow-up date, and Thank-you sent are optional. The optional note is labeled **Something that stuck with you**, with the placeholder “e.g. They mentioned how they moved from analytics into strategy”. The saved note appears on the Log row and alongside the follow-up date when one is set.
+- **Coffee chat:** person name and company are required with inline errors. The chat date defaults to today and accepts past dates. Role or title, how you met (Alumni, Referral, Event, Cold outreach), notes, the follow-up reminder, and Thank-you sent are optional. The optional note is labeled **Something that stuck with you**, with the placeholder “e.g. They mentioned how they moved from analytics into strategy”. The saved note appears on the Log row and beside the reminder pill.
+- **Remind me to follow up:** Tomorrow morning is 9 AM. The three longer shortcuts use the default time from Settings. The custom sheet uses a local date plus Morning (9 AM), Afternoon (2 PM), Evening (6 PM), or a custom time. Saving a new chat starts its reminder. Setting, editing, snoozing or removing a reminder on a saved chat takes effect immediately. **Mark thank-you sent / done** records the thank-you and cancels the phone alert. A notification tap opens that saved chat with a copyable draft.
 - A new coffee chat draft autosaves on this device for the signed-in account and clears after a successful save. Saved rows can be edited or deleted from Log. A same-person, same-date duplicate shows an inline error. After a coffee chat save, the confirmation shows XP earned and coffee chat mission progress, with **Done** to close.
 - **Interview:** pick an optional linked application from the scrollable row near the top. Each choice shows the company and role. The form prefills company from the selected application, and the date, round and outcome remain editable.
 - Buttons: **Save** and ✕ to close. Edit mode also has **Delete**.
@@ -187,7 +189,7 @@ flowchart TD
 **14. Settings** (stack, from Me)
 - **Profile:** edit the name and target role, view the sign-in email, and change the account password.
 - **Goals:** view the phone’s time zone and the active squad’s weekly application goal. The squad owner can schedule a new goal for next Monday in Austin time.
-- **Notifications:** daily reminder, reminder time, squad activity, and weekly summary are marked Coming soon.
+- **Notifications:** a coffee chat follow-up toggle and default time apply to this device. Turning off alerts preserves in-app reminders. Daily reminders, squad activity, and weekly summary are marked Coming soon.
 - **Squads:** list current memberships, show invite codes, and confirm a leave. Squad visibility choices are Coming soon.
 - **Appearance:** Dark by default, plus Light and System. The choice applies immediately and is stored on this device per signed-in account.
 - **Data and account:** Reset my progress requires confirmation and keeps the account and squads. Export and account deletion are Coming soon.

@@ -1,0 +1,106 @@
+// Adapts Expo's local notification and tap APIs for coffee chat reminders.
+import * as Notifications from 'expo-notifications';
+import storage from 'expo-sqlite/kv-store';
+import { Platform } from 'react-native';
+
+import { FOLLOW_UP_NOTIFICATION_PREFIX, type FollowUpPort } from './reconcile';
+
+const channelId = 'coffee-chat-follow-ups';
+const askedOnAndroidKey = 'coffee-chat-notification-permission-requested';
+
+export const supportsFollowUpNotifications = Platform.OS === 'ios' || Platform.OS === 'android';
+
+export function configureFollowUpNotifications() {
+  if (!supportsFollowUpNotifications) return;
+  Notifications.setNotificationHandler({
+    handleNotification: async ({ request }) => {
+      const followUp = request.identifier.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX);
+      return { shouldShowBanner: followUp, shouldShowList: followUp, shouldPlaySound: followUp && Platform.OS === 'android', shouldSetBadge: false };
+    },
+  });
+}
+
+export type FollowUpPermission = 'unknown' | 'allowed' | 'ask' | 'denied' | 'unavailable';
+
+function permissionStatus(result: Notifications.NotificationPermissionsStatus): FollowUpPermission {
+  if (result.status === 'granted' || result.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL
+    || result.ios?.status === Notifications.IosAuthorizationStatus.EPHEMERAL) return 'allowed';
+  return result.status === 'undetermined' && result.canAskAgain ? 'ask' : 'denied';
+}
+
+async function ensureChannel() {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(channelId, {
+      name: 'Coffee chat follow-ups',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+}
+
+export async function getFollowUpPermission(): Promise<FollowUpPermission> {
+  if (!supportsFollowUpNotifications) return 'unavailable';
+  const result = await Notifications.getPermissionsAsync();
+  const status = permissionStatus(result);
+  if (Platform.OS === 'android') {
+    if (status === 'allowed') {
+      const channel = await Notifications.getNotificationChannelAsync(channelId);
+      if (channel?.importance === Notifications.AndroidImportance.NONE) return 'denied';
+    } else if (result.canAskAgain && storage.getItemSync(askedOnAndroidKey) !== 'yes') {
+      // A fresh Android 13+ install can report denied before its first prompt.
+      return 'ask';
+    }
+  }
+  return status;
+}
+
+export async function requestFollowUpPermission(): Promise<FollowUpPermission> {
+  if (!supportsFollowUpNotifications) return 'unavailable';
+  await ensureChannel();
+  const result = await Notifications.requestPermissionsAsync();
+  if (Platform.OS === 'android') storage.setItemSync(askedOnAndroidKey, 'yes');
+  return permissionStatus(result);
+}
+
+export const followUpNotificationPort: FollowUpPort = {
+  async list() {
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    return pending.filter(({ identifier }) => identifier.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX))
+      .map(({ identifier, content }) => ({
+        id: identifier,
+        userId: String(content.data?.userId ?? ''),
+        chatId: String(content.data?.chatId ?? ''),
+        at: String(content.data?.at ?? ''),
+        title: content.title ?? '',
+        note: content.subtitle || content.body || null,
+      }));
+  },
+  async schedule({ id, title, note, at, userId, chatId }) {
+    await ensureChannel();
+    if (Date.parse(at) <= Date.now()) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: id,
+      content: {
+        title,
+        subtitle: Platform.OS === 'ios' ? note ?? undefined : undefined,
+        body: Platform.OS === 'android' ? note ?? undefined : undefined,
+        data: { userId, chatId, at },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(at),
+        ...(Platform.OS === 'android' ? { channelId } : {}),
+      },
+    });
+  },
+  async cancel(id) {
+    await Notifications.cancelScheduledNotificationAsync(id);
+  },
+};
+
+export function followUpFromResponse(response: Notifications.NotificationResponse) {
+  const { identifier, content } = response.notification.request;
+  if (!identifier.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX)
+    || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const { userId, chatId } = content.data ?? {};
+  return typeof userId === 'string' && typeof chatId === 'string' && chatId ? { userId, chatId, identifier } : null;
+}

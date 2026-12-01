@@ -4,6 +4,7 @@
 // recommendations and the Reward overlay come in later steps.
 
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import * as Clipboard from 'expo-clipboard';
 import storage from 'expo-sqlite/kv-store';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -11,11 +12,15 @@ import { ActivityIndicator, Alert, Keyboard, Platform, ScrollView, Text, View, t
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
+import { FollowUpReminderField } from '@/components/FollowUpReminderField';
+import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { StackScrollView } from '@/components/StackScrollView';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
+import { useFollowUps } from '@/context/FollowUpContext';
 import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
+import { followUpPrompt } from '@/game/followUp';
 import { coffeeChatOrigins, emptyCoffeeChat, parseCoffeeChatDraft, validateCoffeeChat, type CoffeeChatFields } from '@/game/coffeeChat';
 import {
   createApplication,
@@ -34,6 +39,7 @@ import {
   updateInterview,
   type Application,
   type ApplicationStatus,
+  type CoffeeChat,
   type InterviewOutcome,
   type InterviewRound,
   type LogEntryKind,
@@ -63,7 +69,7 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string };
+type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string; reminder?: string };
 type ChatSuccess = { xp?: number; progress?: string; reward?: RewardPayload; pending: boolean };
 
 export default function LogEntryRoute() {
@@ -72,13 +78,14 @@ export default function LogEntryRoute() {
   return <LogEntryScreen key={JSON.stringify([session?.user.id, params.kind, params.id])} {...params} />;
 }
 
-function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
+function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const styles = useStyles();
   const { colors, scheme } = useAppTheme();
   const router = useRouter();
   const { session } = useAuth();
   const { missions, recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile, getLogCountProgress } = useGame();
 
+  const { reminders, askPermission, updateReminder, removeReminder, markDone } = useFollowUps();
   const isEditing = Boolean(id);
 
   const [isLoading, setIsLoading] = useState(isEditing);
@@ -120,9 +127,12 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
     }
   });
   const [coffeeChat, setCoffeeChat] = useState(initialDraft.fields);
-  const [savedChatNote, setSavedChatNote] = useState<string | null>(null);
+  const [savedChat, setSavedChat] = useState<CoffeeChat | null>(null);
   const [draftError, setDraftError] = useState(initialDraft.error as string | null);
-  const [followUpPickerDate, setFollowUpPickerDate] = useState<Date | null>(null);
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
+  const [isMarkingDone, setIsMarkingDone] = useState(false);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const reminderAt = isEditing ? reminders.find((row) => row.chatId === id)?.at : coffeeChat.remindAt;
   const [chatSuccess, setChatSuccess] = useState<ChatSuccess | null>(null);
   const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollOffset = useRef(0);
@@ -211,7 +221,7 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
           const row = await getCoffeeChat(entryId);
           if (!row) throw new UserFacingError('Coffee chat not found.');
           if (!isCurrent) return;
-          setSavedChatNote(row.notes);
+          setSavedChat(row);
           setCoffeeChat({
             personName: row.personName, company: row.company, chatDate: row.chatDate,
             role: row.role ?? '', notes: row.notes ?? '', howWeMet: row.howWeMet,
@@ -247,13 +257,54 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
     else setDate(selected);
   }
 
-  function handleFollowUpChange(event: DateTimePickerEvent, selected?: Date) {
-    if (Platform.OS === 'ios') {
-      if (selected) setFollowUpPickerDate(selected);
-      return;
+  function setChatReminder(date: Date) {
+    if (isMutating.current) return;
+    try {
+      const at = date.toISOString();
+      if (savedChat) updateReminder(savedChat, at);
+      else changeCoffeeChat('remindAt', at);
+      setReminderNotice(null);
+      void askPermission();
+    } catch {
+      setReminderNotice('Could not save this reminder on the device. Try again.');
     }
-    setFollowUpPickerDate(null);
-    if (event.type !== 'dismissed' && selected) changeCoffeeChat('followUpDate', toLocalDateString(selected));
+  }
+
+  function clearChatReminder() {
+    if (isMutating.current) return;
+    try {
+      if (savedChat) removeReminder(savedChat.id);
+      else changeCoffeeChat('remindAt', undefined);
+      setReminderNotice(null);
+    } catch {
+      setReminderNotice('Could not remove this reminder. Try again.');
+    }
+  }
+
+  async function markChatDone() {
+    if (!savedChat || isMutating.current) return;
+    isMutating.current = true;
+    setIsMarkingDone(true);
+    setReminderNotice(null);
+    try {
+      await markDone(savedChat.id);
+      setSavedChat({ ...savedChat, thankYouSent: true });
+      setCoffeeChat((current) => ({ ...current, thankYouSent: true }));
+    } catch (error) {
+      setReminderNotice(userFacingMessage(error, 'Could not finish updating this reminder. Try again.'));
+    } finally {
+      isMutating.current = false;
+      setIsMarkingDone(false);
+    }
+  }
+
+  async function copyFollowUp(text: string) {
+    try {
+      const copied = await Clipboard.setStringAsync(text);
+      setCopyNotice(copied ? 'Follow-up draft copied.' : 'Could not copy the draft.');
+    } catch {
+      setCopyNotice('Could not copy the draft.');
+    }
   }
 
   function changeJobUrl(value: string) {
@@ -387,6 +438,7 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
     Keyboard.dismiss();
     setIsSaving(true);
     let submittedDraft: string | null = null;
+    let savedCoffeeChat: CoffeeChat | undefined;
     try {
       if (kind === 'application') {
         const note = tailoringNote.trim() || null;
@@ -412,8 +464,9 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
             setDraftError('Could not read the draft on this device.');
           }
         }
-        if (isEditing && id) await updateCoffeeChat(id, coffeeChat);
-        else await createCoffeeChat(session.user.id, coffeeChat);
+        savedCoffeeChat = isEditing && id
+          ? await updateCoffeeChat(id, coffeeChat)
+          : await createCoffeeChat(session.user.id, coffeeChat);
       } else if (kind === 'interview') {
         const input = {
           applicationId,
@@ -437,7 +490,16 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
       return;
     }
 
-    if (kind === 'coffee_chat') {
+    if (savedCoffeeChat) {
+      try {
+        const at = isEditing ? undefined : coffeeChat.remindAt;
+        if (at && Date.parse(at) <= Date.now()) {
+          setReminderNotice('This reminder is overdue. Open the saved chat in Log to choose a new time.');
+        }
+        updateReminder(savedCoffeeChat, at);
+      } catch {
+        setReminderNotice('Coffee chat saved. Open it from Log to set the reminder again.');
+      }
       if (draftKey && submittedDraft !== null) {
         try {
           // Another form may have autosaved after this one closed during the request.
@@ -478,6 +540,17 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
       return;
     }
 
+    if (kind === 'coffee_chat') {
+      try {
+        removeReminder(id);
+      } catch {
+        setLoadError('Coffee chat deleted. Restart the app to sync its reminder.');
+        setIsDeleting(false);
+        void recomputeAndProcessXp([], true);
+        return;
+      }
+    }
+
     // Deleted — leave the modal, then re-check mission progress as best-effort (a delete
     // never awards XP, but it can change a log_count mission's count).
     router.back();
@@ -516,6 +589,8 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
             <Text key={badge.key} style={styles.label}>{badge.icon} {badge.name}</Text>
           ))}
         </View>
+        {reminderNotice ? <Text accessibilityLiveRegion="polite" style={styles.error}>{reminderNotice}</Text> : null}
+        {reminderAt && !coffeeChat.thankYouSent ? <FollowUpStatus allowPrompt /> : null}
         {draftError ? <Text style={styles.error}>{draftError}</Text> : null}
         <Button label="Done" onPress={() => router.back()} />
       </StackScrollView>
@@ -546,7 +621,6 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
     <Button label={formatDate(chatDate)} accessibilityLabel={`Change date. ${formatDate(chatDate)}`} variant="secondary"
       onPress={() => {
         Keyboard.dismiss();
-        setFollowUpPickerDate(null);
         setShowDatePicker(true);
       }} />
   );
@@ -613,6 +687,15 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
 
       {kind === 'coffee_chat' ? (
         <>
+          {reminder === '1' && savedChat ? (
+            <View style={styles.successCard}>
+              <Text accessibilityRole="header" style={styles.reflectionTitle}>Follow-up note</Text>
+              <Text selectable style={styles.body}>{followUpPrompt(savedChat.personName, savedChat.notes)}</Text>
+              <Button label="Copy follow-up draft" variant="secondary"
+                onPress={() => void copyFollowUp(followUpPrompt(savedChat.personName, savedChat.notes))} />
+              {copyNotice ? <Text accessibilityLiveRegion="polite" style={styles.label}>{copyNotice}</Text> : null}
+            </View>
+          ) : null}
           <TextField
             ref={nameInput}
             label="Person's name (required)"
@@ -654,40 +737,11 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
           <TextField ref={notesInput} label="Something that stuck with you" accessibilityHint="Optional"
             placeholder="e.g. They mentioned how they moved from analytics into strategy"
             value={coffeeChat.notes} onFocus={() => keepChatInputVisible(notesInput.current)} onChangeText={(value) => changeCoffeeChat('notes', value)} multiline />
-          <View style={styles.field}>
-            <Text style={styles.label}>Follow-up date (optional)</Text>
-            {coffeeChat.followUpDate && savedChatNote?.trim() ? (
-              <Text style={styles.label}>{savedChatNote}</Text>
-            ) : null}
-            {followUpPickerDate ? (
-              <>
-                <DateTimePicker value={followUpPickerDate} mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                  themeVariant={scheme} onChange={handleFollowUpChange} style={styles.datePicker} />
-                {Platform.OS === 'ios' ? (
-                  <Button label="Use follow-up date" variant="secondary" onPress={() => {
-                    changeCoffeeChat('followUpDate', toLocalDateString(followUpPickerDate));
-                    setFollowUpPickerDate(null);
-                  }} />
-                ) : null}
-              </>
-            ) : (
-              <Button label={coffeeChat.followUpDate ? formatDate(parseLocalDateString(coffeeChat.followUpDate)) : 'Set follow-up date'}
-                accessibilityLabel={coffeeChat.followUpDate ? `Change follow-up date. ${formatDate(parseLocalDateString(coffeeChat.followUpDate))}` : undefined}
-                variant="secondary" onPress={() => {
-                  Keyboard.dismiss();
-                  setShowDatePicker(false);
-                  setFollowUpPickerDate(coffeeChat.followUpDate ? parseLocalDateString(coffeeChat.followUpDate) : new Date());
-                }} />
-            )}
-            {coffeeChat.followUpDate ? (
-              <Button label="Clear follow-up date" variant="secondary" onPress={() => {
-                Keyboard.dismiss();
-                setFollowUpPickerDate(null);
-                changeCoffeeChat('followUpDate', null);
-              }} />
-            ) : null}
-            {fieldErrors.followUpDate ? <Text accessibilityLiveRegion="polite" style={styles.error}>{fieldErrors.followUpDate}</Text> : null}
-          </View>
+          <FollowUpReminderField at={reminderAt} legacyDate={coffeeChat.followUpDate}
+            note={savedChat?.notes ?? null} done={Boolean(savedChat?.thankYouSent || coffeeChat.thankYouSent)}
+            onSet={setChatReminder} onRemove={clearChatReminder} onClearLegacy={() => changeCoffeeChat('followUpDate', null)}
+            onDone={savedChat ? () => void markChatDone() : undefined} markingDone={isMarkingDone} />
+          {reminderNotice ? <Text accessibilityLiveRegion="polite" style={styles.error}>{reminderNotice}</Text> : null}
           <AccessiblePressable accessibilityRole="checkbox" accessibilityLabel="Thank-you sent"
             accessibilityState={{ checked: coffeeChat.thankYouSent }} style={styles.checkboxRow} onPress={() => {
               Keyboard.dismiss();
@@ -749,9 +803,9 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
 
       {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
-      <Button label="Save" onPress={handleSave} loading={isSaving} disabledReason={isDeleting ? 'This entry is being deleted.' : null} />
+      <Button label="Save" onPress={handleSave} loading={isSaving} disabledReason={isMarkingDone ? 'Updating the reminder.' : isDeleting ? 'This entry is being deleted.' : null} />
       {isEditing ? (
-        <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabledReason={isSaving ? 'This entry is being saved.' : null} />
+        <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabledReason={isMarkingDone ? 'Updating the reminder.' : isSaving ? 'This entry is being saved.' : null} />
       ) : null}
     </StackScrollView>
   );
@@ -778,6 +832,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
   },
+  body: { color: colors.text, fontSize: fontSizes.md },
   reflectionTitle: {
     color: colors.text,
     fontSize: fontSizes.md,

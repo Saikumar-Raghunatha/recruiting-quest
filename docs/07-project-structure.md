@@ -144,6 +144,7 @@ Everything beyond the default `create-expo-app` template must be on this list. T
 | @react-native-community/datetimepicker | date fields | `npx expo install` |
 | expo-clipboard | copy invite code | `npx expo install` |
 | expo-haptics | small vibration on rewards (nice in a live demo) | `npx expo install` |
+| expo-notifications | local coffee chat follow-up alerts and notification taps | `npx expo install` |
 | jest-expo, jest, @types/jest (dev) | unit tests | `npx expo install -- --save-dev` |
 | *Should #1 only:* expo-image-picker | photo evidence | `npx expo install` |
 | *Should #3 only:* react-native-svg | hand-drawn XP line chart (no chart library) | `npx expo install` |
