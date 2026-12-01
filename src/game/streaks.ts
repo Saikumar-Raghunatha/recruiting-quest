@@ -3,7 +3,7 @@
 
 import { mondayOf, parseLocalDateString, toLocalDateString } from '@/utils/dates';
 
-export const STREAK_RULE = 'Complete a mission or log a new application, coffee chat, or interview on a day in your local timezone.';
+export const STREAK_RULE = 'A day counts when you log an application, coffee chat, or interview, or complete a mission.';
 export const STREAK_FREEZE_RULE = 'If you missed yesterday, you can use one freeze per streak before your next qualifying action. The freeze keeps your run going without adding a day.';
 
 export type Milestone = 'daily_3' | 'daily_7' | 'weekly_2' | 'weekly_4';
@@ -108,6 +108,9 @@ export function buildStreakHistory(activeDays: string[], frozenDays: string[], t
   let state: StreakState = { dailyStreak: 0, weeklyStreak: 0, lastActiveDate: null };
   let bestDailyStreak = 0;
   let bestWeeklyStreak = 0;
+  let bestWeekDays = 0;
+  let activeWeek: string | null = null;
+  let activeWeekDays = 0;
   let streakFrozenOn: string | null = null;
   let dailyRunStart: string | null = null;
   let weeklyRunStart: string | null = null;
@@ -115,6 +118,10 @@ export function buildStreakHistory(activeDays: string[], frozenDays: string[], t
 
   for (const key of active) {
     const day = parseLocalDateString(key);
+    const week = dayKey(mondayOf(day));
+    activeWeekDays = week === activeWeek ? activeWeekDays + 1 : 1;
+    activeWeek = week;
+    bestWeekDays = Math.max(bestWeekDays, activeWeekDays);
     const yesterday = dayKey(day, -1);
     const bridge = streakFrozenOn === null && frozen.has(yesterday) && state.lastActiveDate === dayKey(day, -2);
     const outcome = updateStreaks(state, day, bridge ? yesterday : undefined);
@@ -126,7 +133,7 @@ export function buildStreakHistory(activeDays: string[], frozenDays: string[], t
     }
     if (bridge) streakFrozenOn = yesterday;
     if (outcome.weeklyStreak === 1) {
-      weeklyRunStart = dayKey(mondayOf(day));
+      weeklyRunStart = week;
       delete milestoneDays.weekly_2;
       delete milestoneDays.weekly_4;
     }
@@ -142,7 +149,7 @@ export function buildStreakHistory(activeDays: string[], frozenDays: string[], t
   }
 
   return {
-    ...state, bestDailyStreak, bestWeeklyStreak, streakFrozenOn, milestoneDays, dailyRunStart, weeklyRunStart,
+    ...state, bestDailyStreak, bestWeeklyStreak, bestWeekDays, streakFrozenOn, milestoneDays, dailyRunStart, weeklyRunStart,
     milestones: Object.keys(milestoneDays) as Milestone[],
     canFreeze: missedYesterday && streakFrozenOn === null,
   };

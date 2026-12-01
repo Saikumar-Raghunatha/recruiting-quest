@@ -91,6 +91,7 @@ export type RewardPayload = {
 type GameContextValue = {
   profile: Profile | null;
   canUseStreakFreeze: boolean;
+  bestWeekDays: number | null;
   applyStreakFreeze: () => Promise<void>;
   missions: UserMission[];
   stageUnlockCounts: StageUnlockCounts | null;
@@ -155,7 +156,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const squadId = profile?.squadId ?? null;
   const activeSquad = useRef<string | null>(null);
   const membershipKey = userId && squadId ? `${userId}:${squadId}` : null;
-  const [freezeAvailableFor, setFreezeAvailableFor] = useState<string | null>(null);
+  const [streakDetails, setStreakDetails] = useState<{ key: string; canFreeze: boolean; bestWeekDays: number } | null>(null);
   const [missions, setMissions] = useState<UserMission[]>([]);
   const [stageProgress, setStageProgress] = useState<{ key: string; counts: StageUnlockCounts | null } | null>(null);
   const [stageUnlockNotice, setStageUnlockNotice] = useState<{ key: string; message: string } | null>(null);
@@ -227,7 +228,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         bestWeeklyStreak: Math.max(fresh.bestWeeklyStreak, streak.bestWeeklyStreak),
       } : fresh;
       activeSquad.current = current?.squadId ?? null;
-      setFreezeAvailableFor(selected && streak?.canFreeze ? `${userId}:${selected}` : null);
+      setStreakDetails(selected && streak
+        ? { key: `${userId}:${selected}`, canFreeze: streak.canFreeze, bestWeekDays: streak.bestWeekDays }
+        : null);
       setProfile(current && pending?.userId === userId ? { ...current, aiEnabled: pending.enabled } : current);
       setProfileError(null);
     } catch (err) {
@@ -762,7 +765,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const value = useMemo<GameContextValue>(
     () => ({
       profile,
-      canUseStreakFreeze: Boolean(membershipKey && membershipKey === freezeAvailableFor),
+      canUseStreakFreeze: Boolean(membershipKey && membershipKey === streakDetails?.key && streakDetails.canFreeze),
+      bestWeekDays: membershipKey && membershipKey === streakDetails?.key ? streakDetails.bestWeekDays : null,
       applyStreakFreeze,
       missions: missions.filter((mission) => mission.userId === userId && mission.squadId === squadId),
       stageUnlockCounts: membershipKey && stageProgress?.key === membershipKey ? stageProgress.counts : null,
@@ -799,7 +803,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       userId,
       squadId,
       membershipKey,
-      freezeAvailableFor,
+      streakDetails,
       applyStreakFreeze,
       missions,
       stageProgress,

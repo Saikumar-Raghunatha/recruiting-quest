@@ -116,8 +116,8 @@ flowchart TD
 ### Main tabs
 
 **6. Journey** (home tab)
-- **Header** (also shown on every tab): active squad switcher with create/join and archived squads, avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), 🔥 daily streak, 📅 weekly streak.
-- The flame opens the streak rule and offers a one-day freeze when it is available. With no active daily streak, the header shows **Start your streak today** and **Log an application**.
+- **Header** (also shown on every tab): active squad switcher with create/join and archived squads, avatar, level badge (e.g. "Lv 3"), XP progress bar ("240 / 400 XP"), and one 🔥 personal daily streak chip.
+- The streak chip and adjacent info icon open a sheet with the current and best daily streaks, the most active days in a Monday–Sunday week, and how an activity counts. The sheet offers a one-day freeze when it is available. With no active daily streak, the header shows **Start your streak today** and **Log an application**.
 - With 0 XP, the header shows the starting rank and Journey offers a shortcut to log an application and earn the First Application badge. The progress bar and streak counters appear after XP is earned.
 - With coffee chat follow-up reminders enabled, Journey shows one warm nudge for the oldest due or overdue reminder above the stages. The greeting includes the due count. The card offers a draft based on the saved note, a snooze to tomorrow at the original local time, and Done. Dismissing hides that occurrence from Journey while keeping it in Log. The more link opens **Follow-ups due** in Log.
 - **"Recommended for you"** section, shown only when the engine has suggestions:

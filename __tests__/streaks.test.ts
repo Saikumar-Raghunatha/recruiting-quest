@@ -146,3 +146,12 @@ describe('streak history and a one-day freeze', () => {
     expect(buildStreakHistory(['2026-10-31', '2026-11-02'], ['2026-11-01'], fallMonday).dailyStreak).toBe(2);
   });
 });
+
+test('best week counts distinct active days from Monday to Sunday without counting freezes', () => {
+  const history = buildStreakHistory([
+    '2026-11-16', '2026-11-18', '2026-11-18', '2026-11-22',
+    '2026-11-23', '2026-11-24', '2026-11-29',
+  ], ['2026-11-17'], new Date(2026, 10, 24));
+  expect(history.bestWeekDays).toBe(3);
+  expect(buildStreakHistory([], [], new Date(2026, 10, 24)).bestWeekDays).toBe(0);
+});

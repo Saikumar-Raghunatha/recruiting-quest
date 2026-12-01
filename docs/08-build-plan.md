@@ -313,3 +313,9 @@ revoke select on table vault.decrypted_secrets from public, anon, authenticated;
 ```
 
 Enable enhanced push security on the Expo project and add its access token to Supabase Vault with the name `request_nudge_expo_access_token`. The server skips push while that secret or the protected queue is unavailable. The device registers only when Follow-up reminders and OS permission allow notifications. [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/) · [Expo push security](https://docs.expo.dev/push-notifications/sending-notifications/#additional-security) · [Supabase pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
+
+
+### Step 12 follow-up – Personal streak chip
+
+- In Journey, verify one daily streak chip with no weekly chip. Start with a fresh account, then log one and two consecutive active days and check the labels.
+- On a small phone in both themes, tap the info icon. Check **Current streak**, **Best streak**, **Best week**, the activity rule, and **Close** at a large text size. Multiple actions on one local date count once toward the best Monday–Sunday week. A freeze carries a daily run without adding an active day.

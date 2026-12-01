@@ -1,12 +1,16 @@
 // Shown at the top of every tab (docs/03 #6): level + title, an XP progress bar, and the
-// daily/weekly streaks with the display rule applied (docs/05 §4). Reads straight from
+// a daily streak chip and details from saved activity (docs/05 §4). Reads from
 // GameContext — renders nothing until the profile has loaded.
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
+import { Button } from '@/components/Button';
+import { Chip } from '@/components/Chip';
 import { SquadSwitcher } from '@/components/SquadSwitcher';
 import { useGame } from '@/context/GameContext';
 import { displayStreaks, STREAK_FREEZE_RULE, STREAK_RULE } from '@/game/streaks';
@@ -15,11 +19,18 @@ import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { userFacingMessage } from '@/utils/userFacingError';
 
+function formatDays(days: number, active = false) {
+  return `${days} ${active ? 'active ' : ''}${days === 1 ? 'day' : 'days'}`;
+}
+
 export function HeaderBar({ onJourney = false, hasApplicationHero = false }: { onJourney?: boolean; hasApplicationHero?: boolean }) {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const router = useRouter();
-  const { profile, canUseStreakFreeze, applyStreakFreeze } = useGame();
+  const { profile, bestWeekDays, canUseStreakFreeze, applyStreakFreeze } = useGame();
+  const [showStreakInfo, setShowStreakInfo] = useState(false);
+  const [freezeBusy, setFreezeBusy] = useState(false);
+  const [freezeError, setFreezeError] = useState<string | null>(null);
 
   if (!profile) return null;
 
@@ -29,46 +40,54 @@ export function HeaderBar({ onJourney = false, hasApplicationHero = false }: { o
   const hasStreak = streaks.dailyStreak > 0;
   const fraction = levelProgress.xpSpanToNext > 0 ? levelProgress.xpIntoLevel / levelProgress.xpSpanToNext : 1;
 
-  function showStreakInfo() {
-    Alert.alert('Daily streak', `${STREAK_RULE}
-
-${STREAK_FREEZE_RULE}`, [
-      { text: 'Close', style: 'cancel' },
-      ...(canUseStreakFreeze ? [{
-        text: 'Use one-day freeze',
-        onPress: () => {
-          void applyStreakFreeze().catch((err) => {
-            Alert.alert('Streak freeze', userFacingMessage(err, 'Could not use your streak freeze. Try again.'));
-          });
-        },
-      }] : []),
-    ]);
+  function openStreakInfo() {
+    setFreezeError(null);
+    setShowStreakInfo(true);
   }
 
-  const flame = (
-    <AccessiblePressable
-      accessibilityRole="button"
-      accessibilityLabel={hasStreak ? `${streaks.dailyStreak}-day streak. Show streak rules` : 'Start your streak today. Show streak rules'}
-      onPress={showStreakInfo}
-      style={styles.flame}>
-      <Ionicons name="flame-outline" size={fontSizes.lg} color={colors.warning} />
-      <Text style={styles.streakText}>{hasStreak ? `${streaks.dailyStreak}-day streak` : 'Start your streak today'}</Text>
-      <Ionicons name="information-circle-outline" size={fontSizes.md} color={colors.textMuted} />
-    </AccessiblePressable>
-  );
-
-  const streakLine = (
-    <View style={styles.streakLine}>
-      {flame}
-      {streaks.weeklyStreak > 0 ? (
-        <Text style={styles.streakText}>{streaks.weeklyStreak}-week streak</Text>
-      ) : null}
-    </View>
-  );
+  async function useFreeze() {
+    setFreezeBusy(true);
+    setFreezeError(null);
+    try {
+      await applyStreakFreeze();
+    } catch (err) {
+      setFreezeError(userFacingMessage(err, 'Could not use your streak freeze. Try again.'));
+    } finally {
+      setFreezeBusy(false);
+    }
+  }
 
   return (
     <View style={[styles.container, onJourney && styles.journeyContainer]}>
-      {streakLine}
+      <View style={styles.streakLine}>
+        <Chip label={hasStreak ? `🔥 ${streaks.dailyStreak}-day streak` : '🔥 Start your streak today'}
+          selected={false} onPress={openStreakInfo} />
+        <AccessiblePressable accessibilityLabel="Streak details" accessibilityState={{ expanded: showStreakInfo }}
+          onPress={openStreakInfo} style={styles.infoButton}>
+          <Ionicons name="information-circle-outline" size={fontSizes.lg} color={colors.textMuted} />
+        </AccessiblePressable>
+      </View>
+      <Modal visible={showStreakInfo} transparent animationType="slide" onRequestClose={() => setShowStreakInfo(false)}>
+        <View style={styles.backdrop}>
+          <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.sheet} accessibilityViewIsModal>
+            <ScrollView contentContainerStyle={styles.sheetContent}>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>Your streak</Text>
+              <Text style={styles.sheetText}>Current streak · {formatDays(streaks.dailyStreak)}</Text>
+              <Text style={styles.sheetText}>Best streak · {formatDays(profile.bestDailyStreak)}</Text>
+              <Text style={styles.sheetText}>Best week · {bestWeekDays == null ? 'Unavailable' : formatDays(bestWeekDays, true)}</Text>
+              <Text style={styles.sheetNote}>{STREAK_RULE}</Text>
+              {canUseStreakFreeze ? (
+                <>
+                  <Text style={styles.sheetNote}>{STREAK_FREEZE_RULE}</Text>
+                  <Button label="Use one-day freeze" variant="secondary" loading={freezeBusy} onPress={() => void useFreeze()} />
+                </>
+              ) : null}
+              {freezeError ? <Text style={styles.error} accessibilityRole="alert">{freezeError}</Text> : null}
+              <Button label="Close" variant="secondary" onPress={() => setShowStreakInfo(false)} />
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
       <View style={styles.topRow}>
         <Text style={styles.levelLabel}>
           {hasXp ? `Lv ${levelProgress.level} ${levelProgress.title}` : levelProgress.title}
@@ -121,16 +140,17 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
   },
-  streakLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.md },
-  flame: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%' },
+  streakLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.xs },
+  infoButton: { alignItems: 'center' },
   action: { alignSelf: 'flex-start' },
   actionLabel: { color: colors.text, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
-  streakText: {
-    flexShrink: 1,
-    color: colors.textMuted,
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.semibold,
-  },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: { maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl },
+  sheetContent: { padding: spacing.xl, gap: spacing.md },
+  sheetTitle: { color: colors.text, fontSize: fontSizes.xl, fontWeight: fontWeights.bold },
+  sheetText: { color: colors.text, fontSize: fontSizes.md },
+  sheetNote: { color: colors.textMuted, fontSize: fontSizes.sm },
+  error: { color: colors.danger, fontSize: fontSizes.sm },
   barTrack: {
     height: spacing.sm,
     borderRadius: radii.pill,
