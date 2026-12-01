@@ -1,28 +1,30 @@
-// Persists and reconciles coffee chat and application reminders for the signed-in account on this device.
+// Persists and reconciles follow-up reminders for the signed-in account on this device.
 import storage from 'expo-sqlite/kv-store';
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useGame } from '@/context/GameContext';
+import { useSquad } from '@/context/SquadContext';
 import { mergeChatReminders } from '@/game/logDuplicates';
 import { followUpTime, snoozeFollowUp } from '@/game/followUp';
-import { listApplicationReminderEntries, listCoffeeChatReminderEntries, markCoffeeChatThankYouSent, type Application, type CoffeeChat } from '@/repo/logsRepo';
+import { listApplicationReminderEntries, listCoffeeChatReminderEntries, listMyInterviews, markCoffeeChatThankYouSent, type Application, type CoffeeChat, type Interview } from '@/repo/logsRepo';
 import {
   configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
   requestFollowUpPermission, supportsFollowUpNotifications, type FollowUpPermission,
 } from '@/reminders/nativeNotifications';
-import { applicationFollowUps, reconcileFollowUps, type ApplicationFollowUp, type FollowUpReminder } from '@/reminders/reconcile';
+import { applicationFollowUps, reconcileFollowUps, type ApplicationFollowUp, type FollowUpReminder, type InterviewFollowUp } from '@/reminders/reconcile';
 
 type FollowUpData = {
   enabled: boolean;
   defaultTime: string;
   reminders: FollowUpReminder[];
   applicationReminders: ApplicationFollowUp[];
+  interviewReminders: InterviewFollowUp[];
 };
 type ChatDetails = Pick<CoffeeChat, 'id' | 'userId' | 'personName' | 'company' | 'notes' | 'thankYouSent' | 'squadIds'>;
 
-const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [], applicationReminders: [] };
+const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [], applicationReminders: [], interviewReminders: [] };
 // Keep the existing key so the saved switch value and coffee chat reminders carry over.
 const storageKey = (userId: string) => `coffee-chat-reminders:${userId}`;
 
@@ -40,6 +42,9 @@ function readData(userId: string): FollowUpData {
     applicationReminders: Array.isArray(data.applicationReminders) ? data.applicationReminders.filter((row) =>
       row && row.userId === userId && typeof row.applicationId === 'string' && typeof row.at === 'string'
       && Number.isFinite(Date.parse(row.at)) && typeof row.role === 'string' && typeof row.company === 'string') : [],
+    interviewReminders: Array.isArray(data.interviewReminders) ? data.interviewReminders.filter((row) =>
+      row && row.userId === userId && typeof row.interviewId === 'string' && typeof row.squadId === 'string'
+      && Number.isFinite(Date.parse(row.at))) : [],
   };
 }
 
@@ -53,6 +58,7 @@ type FollowUpContextValue = FollowUpData & {
   setDefaultTime: (time: string) => void;
   updateReminder: (chat: ChatDetails, at?: string) => void;
   removeReminder: (chatId: string) => void;
+  syncInterviewReminder: (id: string, interview?: Interview) => void;
   syncApplicationReminder: (id: string, application?: Application) => void;
   mergeLogReminders: (entry: Application | CoffeeChat, removed: string[], beforeMerge?: FollowUpReminder[]) => void;
   markDone: (squadId: string, chatId: string) => Promise<void>;
@@ -68,6 +74,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   const { session, isLoading, sessionError } = useAuth();
   const userId = session?.user.id ?? null;
   const { profile } = useGame();
+  const { squads } = useSquad();
   const squadId = profile?.squadId;
   const account = useRef(userId);
   const [saved, setSaved] = useState<{ userId: string; data: FollowUpData } | null>(null);
@@ -76,6 +83,8 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const permissionRequest = useRef<Promise<void> | null>(null);
   const applicationVersion = useRef(0);
+  const interviewVersion = useRef(0);
+  const activeSquadIds = useRef<string[] | null>(null);
   const loaded = useMemo(() => {
     try {
       return { data: userId ? readData(userId) : defaults, error: null };
@@ -97,7 +106,9 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
         const status = await getFollowUpPermission();
         if (account.current !== currentUser) return;
         setPermission(status);
-        await reconcileFollowUps(followUpNotificationPort, [...current.reminders, ...current.applicationReminders],
+        const interviewReminders = current.interviewReminders.filter((row) =>
+          activeSquadIds.current === null || activeSquadIds.current.includes(row.squadId));
+        await reconcileFollowUps(followUpNotificationPort, [...current.reminders, ...current.applicationReminders, ...interviewReminders],
           Boolean(currentUser && current.enabled && status === 'allowed'));
         if (account.current === currentUser) setNotificationError(null);
       } catch {
@@ -110,6 +121,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     refreshNotifications();
     void refreshSavedChats();
     void refreshSavedApplications();
+    void refreshSavedInterviews();
   });
   useEffect(() => {
     configureFollowUpNotifications();
@@ -123,6 +135,12 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     });
     return () => subscription.remove();
   }, [userId, isLoading, sessionError]);
+
+  const activeSquadKey = squads.length ? JSON.stringify(squads.filter((squad) => !squad.archivedAt).map((squad) => squad.id).sort()) : null;
+  useEffect(() => {
+    activeSquadIds.current = activeSquadKey ? JSON.parse(activeSquadKey) : null;
+    refreshNotifications();
+  }, [activeSquadKey, refreshNotifications, userId]);
 
   const write = useCallback((change: (current: FollowUpData) => FollowUpData) => {
     if (!userId) return;
@@ -164,6 +182,43 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
       // Keep local reminders when the saved chats are temporarily unavailable.
     }
   }, [userId, write]);
+
+  function toInterviewReminder(interview: Interview): InterviewFollowUp[] {
+    const { id, userId: owner, squadIds, reminderAt, prep, createdAt } = interview;
+    if (!squadIds.length || !reminderAt || Date.parse(reminderAt) <= Date.parse(createdAt)) return [];
+    const target = squadIds.find((id) => activeSquadIds.current?.includes(id)) ?? squadIds[0];
+    return [{ userId: owner, interviewId: id, squadId: target, at: reminderAt, prep }];
+  }
+
+  async function refreshSavedInterviews() {
+    if (!userId) return;
+    const version = ++interviewVersion.current;
+    try {
+      const interviews = await listMyInterviews(userId, null);
+      if (account.current !== userId || interviewVersion.current !== version) return;
+      const interviewReminders = interviews.flatMap(toInterviewReminder);
+      write((current) => JSON.stringify(current.interviewReminders) === JSON.stringify(interviewReminders)
+        ? current : { ...current, interviewReminders });
+    } catch {
+      // Keep the last saved schedule when the connection is unavailable.
+    }
+  }
+
+  function syncInterviewReminder(id: string, interview?: Interview) {
+    interviewVersion.current += 1;
+    try {
+      write((current) => ({
+        ...current,
+        interviewReminders: [
+          ...current.interviewReminders.filter((row) => row.interviewId !== id),
+          ...(interview ? toInterviewReminder(interview) : []),
+        ],
+      }));
+    } catch {
+      setNotificationError('Could not update phone notifications. Your interview is saved in Log.');
+    }
+    void refreshSavedInterviews();
+  }
 
   async function refreshSavedApplications() {
     if (!userId) return;
@@ -312,7 +367,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   return (
     <FollowUpContext.Provider value={{
       ...data, reminders, journeyReminders, permission, error: loaded.error ?? notificationError,
-      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, mergeLogReminders, updateJourneyNudge,
+      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, syncInterviewReminder, mergeLogReminders, updateJourneyNudge,
       markDone: async (targetSquad, chatId) => {
         if (!userId) return;
         await markCoffeeChatThankYouSent(userId, targetSquad, chatId);
@@ -333,6 +388,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
           }),
         }));
         void refreshSavedApplications();
+        void refreshSavedInterviews();
       },
     }}>
       {children}

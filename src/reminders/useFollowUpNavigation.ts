@@ -1,4 +1,4 @@
-// Opens Journey for the signed-in user when their follow-up alert is tapped.
+// Opens Journey or the saved interview when the signed-in user taps a reminder.
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent } from 'react';
@@ -26,7 +26,12 @@ export function useFollowUpNavigation(userId: string | null, onMainTabs: boolean
       if (key === handled) return;
       handled = key;
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
-      openJourney(key);
+      if (target.interviewId) {
+        router.navigate({
+          pathname: '/log-entry',
+          params: { kind: 'interview', id: target.interviewId, interviewSquad: target.squadId },
+        });
+      } else openJourney(key);
     }
 
     const listener = Notifications.addNotificationResponseReceivedListener(open);

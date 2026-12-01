@@ -17,14 +17,14 @@ Status: DRAFT for review (Round 1, topic 5 of 8)
 
 ## 2. XP values, weighted by verification strength
 
-The guiding rule: **XP follows proof, not effort claims.** A mission that anyone could fake by pasting a link earns little. A mission proven by an outside party (a company's interview invite or offer, which a squadmate has seen) earns the most.
+The guiding rule: **XP follows proof, not effort claims.** A mission that anyone could fake by pasting a link earns little. An offer or another externally evidenced outcome earns a higher reward. The first real interview keeps its 250 XP reward when self-reported after the mock.
 
 | Tier | Verification | Missions | XP |
 |---|---|---|---|
 | **T1 Self + format check** | App checks the link format and site | S1_UPLOAD_RESUME, S1_UPDATE_LINKEDIN | **30** each |
-| **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
+| **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · S4_REAL_INTERVIEW **250** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
 | **T3 Peer-verified effort** | Squadmate approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
-| **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S4_REAL_INTERVIEW **250** · S5_LOG_OUTCOME **500** | as listed |
+| **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S5_LOG_OUTCOME **500** | as listed |
 
 T3 (peer-verified) earns less than T2 count missions on purpose. A friend approving your effort is the easiest thing to inflate, while T4 needs something from outside the squad.
 
@@ -93,7 +93,7 @@ Checked after individual XP events by a pure function: `newBadges(stats, profile
 | FIRST_APPLICATION | First Application | 📨 | ≥ 1 application logged |
 | NETWORKER | Networker | ☕ | ≥ 3 coffee chats logged |
 | TEN_APPS_CLUB | 10 Apps Club | 🔟 | ≥ 10 applications logged |
-| FIRST_INTERVIEW | Foot in the Door | 🎤 | S4_REAL_INTERVIEW approved |
+| FIRST_INTERVIEW | Foot in the Door | 🎤 | S4_REAL_INTERVIEW completed |
 | SQUAD_HELPER | Squad Helper | 🤝 | reviewed ≥ 3 requests (approve or reject) |
 | ON_FIRE | On Fire | 🔥 | daily streak ≥ 7 |
 | STEADY | Steady Climber | 📅 | weekly streak ≥ 4 |
@@ -122,7 +122,6 @@ Each approval mission has a checklist in the catalog. **Approve** is enabled onl
 |---|---|
 | S1_RESUME_FEEDBACK | I opened the résumé link · My comment is specific: what works well, and what to change (or why no changes are needed) · The résumé targets the stated role |
 | S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names specific strengths and what to improve |
-| S4_REAL_INTERVIEW | I saw the interview invite or calendar email · The company and date match what was logged |
 | S5_LOG_OUTCOME | I saw the offer or final decision email · The company matches what was logged |
 | REC_REWORK_RESUME | I opened the new résumé link · The top bullets now show measurable results |
 | REC_GET_REFERRALS | I saw 2 messages where someone agreed to refer · They are from 2 different people |

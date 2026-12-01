@@ -4,6 +4,7 @@
 import { Text, View } from 'react-native';
 
 import { MissionNode } from '@/components/MissionNode';
+import { MOCK_INTERVIEW_REQUIRED } from '@/game/interview';
 import type { Stage } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
@@ -33,15 +34,24 @@ export function StageIsland({ stage, missions, aiEnabled, lockedReason, onPressM
 
       <View style={styles.nodes}>
         {isStageLocked ? <Text style={styles.lockedReason}>{lockedReason}</Text> : null}
-        {missions.map((mission) => (
-          <MissionNode
-            key={mission.id}
-            title={getMissionTitle(mission, aiEnabled)}
-            status={mission.status}
-            lockedReason={lockedReason}
-            onPress={() => onPressMission(mission.id)}
-          />
-        ))}
+        {missions.map((mission) => {
+          const needsMock = mission.templateKey === 'S4_REAL_INTERVIEW' && mission.status === 'locked';
+          const node = (
+            <MissionNode
+              key={mission.id}
+              title={getMissionTitle(mission, aiEnabled)}
+              status={mission.status}
+              lockedReason={needsMock ? MOCK_INTERVIEW_REQUIRED : lockedReason}
+              onPress={() => onPressMission(mission.id)}
+            />
+          );
+          return needsMock ? (
+            <View key={mission.id} style={styles.nodes}>
+              {node}
+              <Text style={styles.lockedReason}>{MOCK_INTERVIEW_REQUIRED}</Text>
+            </View>
+          ) : node;
+        })}
       </View>
     </View>
   );

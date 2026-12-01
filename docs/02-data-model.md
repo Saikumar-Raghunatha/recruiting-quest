@@ -212,18 +212,25 @@ The owner can call `merge_my_log_entries` through duplicate review. The transact
 Coffee chat reminders and default notification times are stored in SQLite on the device, keyed by account. Active reminders store the chat ID and selected instant, plus the display details needed for the local alert. The app schedules an OS notification with a stable account-and-chat identifier and reconciles saved chat changes when it returns to the foreground. Existing dates alone do not schedule alerts.
 
 ### 4.8 `interviews`
-Real interviews only. Mock interviews are proved by squad approval on the mission instead.
+Real-interview rounds are owner-only. One application can link to multiple rounds. The mock interview uses mission review.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK → profiles.id | |
-| application_id | uuid FK → applications.id, nullable | link to the application if there is one |
-| company | text | |
-| interview_date | date | |
-| round | text | `screen` \| `technical` \| `behavioral` \| `case` \| `final` |
-| outcome | text | `pending` \| `passed` \| `failed` |
+| application_id | uuid FK → applications.id, nullable | an optional application owned by the same user |
+| company | text | required |
+| role | text, nullable for legacy rows | required on new saves and edits. Existing linked logs inherit their application role. |
+| interview_date | date | required, local calendar date |
+| interview_time | time, nullable | optional local time |
+| round | text | required. `screen` (recruiter screen) \| `case` \| `technical` \| `behavioral` \| `final` \| `other` |
+| outcome | text | `pending` (default) \| `passed` \| `failed` |
+| prep | text, nullable | `day` \| `hours` \| `both`. Null skips prep alerts. |
+| reminder_at | timestamptz, nullable | absolute interview time for scheduling. With prep selected and no time entered, this uses the device’s default reminder time at save. |
+| notes | jsonb | defaults to an empty object. Stores the optional format, interviewer names and titles, questions, reflections, confidence, thank-you status, next steps and evidence link. |
 | created_at | timestamptz | |
+
+The `create_my_interview` function saves the entry, applies the existing per-entry XP cap and posts an `interview_logged` celebration to the selected squad. The entry contributes to the squad’s existing aggregate progress calculations. The feed item shares company, role and that the member got an interview. The entire log is available only to its owner. The real mission counts one interview in the same membership after the mock is complete. Existing completed missions retain their completion and XP. The migration removes pending confirmations for the real mission.
 
 ### 4.9 `xp_events`
 Every XP gain is a row. This drives the level and the XP-over-time chart. Streaks use the saved actions and optional freeze records.
@@ -259,7 +266,7 @@ The squad's live feed. **Realtime enabled.**
 | id | uuid PK | |
 | squad_id | uuid FK → squads.id | |
 | actor_id | uuid FK → profiles.id | who did it |
-| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` \| `raid_complete` |
+| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` \| `interview_logged` \| `raid_complete` |
 | message | text | ready-to-show text, e.g. "Priya approved Sai's résumé feedback ✅" |
 | created_at | timestamptz | |
 
@@ -328,7 +335,8 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | squad_weekly_goals | members of that squad | current owner schedules changes through the settings function |
 | profiles | account identity and preferences for yourself and your squadmates | edit your own identity and preferences. Squad selection uses membership RPCs. |
 | user_missions, evidence, user_badges | yourself, plus the assigned reviewer’s specific mission and proof | only your own rows in an active membership or an authorized review transaction |
-| coffee_chats, interviews | yourself and current squadmates in explicitly tagged squads | scoped log operations |
+| coffee_chats | yourself and current squadmates in explicitly tagged squads | scoped log operations |
+| interviews | yourself | scoped log operations |
 | applications | yourself and active squadmates can read identifiers, company, role, status, and applied date. Owners read full rows through `my_applications`. | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
 | xp_events | yourself | scoped server award functions |

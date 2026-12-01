@@ -18,6 +18,7 @@ export type ActivityFeedType =
   | 'rejected'
   | 'joined_squad'
   | 'application_logged'
+  | 'interview_logged'
   | 'raid_complete';
 
 export async function awardReviewXp(squadId: string, requestId: string): Promise<number> {

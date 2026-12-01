@@ -273,3 +273,13 @@ Apply [the membership progress migration](../supabase/migrations/20261201_member
 - In A, save an application and a coffee chat with the default tag. Check they appear in A only. Then explicitly tick both squads for new entries. Check both memberships count each entry once. Change the application to Interviewing, toggle away, and change back. Check one +40 XP award in each membership. Reach the daily cap in one squad and verify another tagged log can still earn XP in the other.
 - On Phone A, use a squadmate account that only shares one squad with Phone B. Check that only the logs explicitly tagged to the shared squad feed its roster and goal meter. On an upgraded test account, verify legacy logs still count privately and do not add to the shared meter.
 - Leave one squad from Phone B, switch to the remaining squad, and confirm its progress is unchanged. Rejoin using the invite and check the previous membership’s progress returns. Remove a multi-tagged log from one squad and check the other still has it.
+
+### Step 12 follow-up – Interview stage
+
+Accept on two demo phones after running the Interview migration.
+
+1. Open Stage 4 on Phone A. Check **Mock Interview Quest** is first and the real mission shows **Finish your mock interview first.** Verify the mock tip reads **Explain why you chose a metric and how you checked the data.**
+2. Tap **Get feedback from your squadmate**. Approve the mock on Phone B. Check that Phone A can now open **Log my interview** and has no real-interview confirmation action. Verify the real tip reads **Write down the questions while they're fresh.**
+3. Save a round with only company, role, round type and date. Check the log XP and one-time real mission XP, then check Offer opens. Edit the round, fill all optional fields, and add a second round linked to the same application. Reopen each round and check that its details persisted and the mission reward did not repeat.
+4. On Phone B, check the feed shows who got an interview, the company and the role. Check there is no real-interview review request or way to open the interview notes or link from the feed.
+5. Turn **Follow-up reminders** off and verify the form shows the prompt and sends no alerts. Turn it back on. Test each prep choice with a future interview and confirm the checklist and alert times. Verify an interview scheduled a few minutes ahead sends **Log how it went** after the saved time. Tap the nudge while backgrounded and from a cold launch, and check it opens that round, including when a different squad is selected. Edit and delete scheduled rounds and check old alerts do not fire.

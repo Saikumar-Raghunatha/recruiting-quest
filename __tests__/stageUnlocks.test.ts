@@ -69,6 +69,7 @@ describe('persisting log stage unlocks', () => {
   const update = {
     update: jest.fn().mockReturnThis(),
     eq: jest.fn().mockReturnThis(),
+    neq: jest.fn().mockReturnThis(),
     in: jest.fn().mockReturnThis(),
     select: jest.fn(),
   };
@@ -96,6 +97,7 @@ describe('persisting log stage unlocks', () => {
     expect(update.update).toHaveBeenCalledWith({ status: 'available' });
     expect(update.eq.mock.calls).toEqual([['user_id', userId], ['squad_id', 'squad'], ['source', 'base'], ['status', 'locked']]);
     expect(update.in).toHaveBeenCalledWith('stage', [3, 4]);
+    expect(update.neq).toHaveBeenCalledWith('template_key', 'S4_REAL_INTERVIEW');
     expect(setCurrentStage).toHaveBeenCalledWith(userId, 'squad', 4);
     expect(result.unlocked).toEqual([3, 4]);
     expect(result.missions.map(({ status }) => status)).toEqual(['available', 'available', 'available']);

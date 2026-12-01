@@ -147,7 +147,14 @@ export async function listMyMissions(userId: string, squadId: string): Promise<U
     throw new UserFacingError('Could not load your missions. Check your connection and try again.');
   }
 
-  return (data as UserMissionRow[]).map(toUserMission);
+  const missions = (data as UserMissionRow[]).map(toUserMission);
+  const mockIndex = missions.findIndex((mission) => mission.templateKey === 'S4_MOCK_INTERVIEW');
+  const realIndex = missions.findIndex((mission) => mission.templateKey === 'S4_REAL_INTERVIEW');
+  if (mockIndex >= 0 && realIndex >= 0 && realIndex < mockIndex) {
+    const [mock] = missions.splice(mockIndex, 1);
+    missions.splice(realIndex, 0, mock);
+  }
+  return missions;
 }
 
 /**
@@ -419,7 +426,7 @@ export async function reconcileLogStageUnlocks(userId: string, squadId: string, 
   let counts: StageUnlockCounts | null = null;
   let unlocked: LogUnlockStage[] = [];
   if (missions.some((mission) => mission.source === 'base' && mission.status === 'locked'
-    && LOG_STAGE_UNLOCK_RULES.some(({ stage }) => stage === mission.stage))) {
+    && mission.templateKey !== 'S4_REAL_INTERVIEW' && LOG_STAGE_UNLOCK_RULES.some(({ stage }) => stage === mission.stage))) {
     const [chats, applications] = await Promise.all([listMyCoffeeChats(userId, squadId), listMyApplications(userId, squadId)]);
     counts = {
       coffeeChats: new Set(chats.map(logDuplicateKey)).size,
@@ -432,6 +439,7 @@ export async function reconcileLogStageUnlocks(userId: string, squadId: string, 
         .eq('user_id', userId).eq('squad_id', squadId)
         .eq('source', 'base')
         .eq('status', 'locked')
+        .neq('template_key', 'S4_REAL_INTERVIEW')
         .in('stage', eligible)
         .select('id, stage');
       if (error) {
@@ -443,6 +451,20 @@ export async function reconcileLogStageUnlocks(userId: string, squadId: string, 
       missions = await listMyMissions(userId, squadId).catch(() => currentMissions.map((mission) =>
         updated.has(mission.id) ? { ...mission, status: 'available' as const } : mission));
     }
+  }
+  if (missions.some((mission) => mission.templateKey === 'S4_MOCK_INTERVIEW' && mission.status === 'completed')
+    && missions.some((mission) => mission.templateKey === 'S4_REAL_INTERVIEW' && mission.status === 'locked')) {
+    const { data, error } = await supabase.from('user_missions')
+      .update({ status: 'available' satisfies MissionStatus })
+      .eq('user_id', userId).eq('squad_id', squadId)
+      .eq('template_key', 'S4_REAL_INTERVIEW').eq('status', 'locked')
+      .select('*').maybeSingle();
+    if (error) {
+      logSupabaseError('missionsRepo.reconcileLogStageUnlocks (interview)', error);
+      throw new UserFacingError('Could not unlock your real interview mission. Try again.');
+    }
+    missions = data ? missions.map((mission) => mission.id === data.id ? toUserMission(data as UserMissionRow) : mission)
+      : await listMyMissions(userId, squadId);
   }
   const latest = LOG_STAGE_UNLOCK_RULES.reduce(
     (highest, { stage }) => isStageUnlocked(stage, missions) ? Math.max(highest, stage) : highest,
@@ -465,7 +487,8 @@ export async function devUnlockAllStages(userId: string, squadId: string): Promi
     .update({ status: 'available' satisfies MissionStatus })
     .eq('user_id', userId).eq('squad_id', squadId)
     .eq('source', 'base')
-    .eq('status', 'locked');
+    .eq('status', 'locked')
+    .neq('template_key', 'S4_REAL_INTERVIEW');
 
   if (error) {
     logSupabaseError('missionsRepo.devUnlockAllStages (missions)', error);

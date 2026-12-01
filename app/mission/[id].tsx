@@ -17,6 +17,7 @@ import { squadInviteMessage } from '@/utils/squadInvite';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
+import { MOCK_INTERVIEW_REQUIRED } from '@/game/interview';
 import { getMissionCopy } from '@/game/missionCopy';
 import { applicationWorkRemaining, APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
 import { logMissionUnlockCopy, stageUnlockRequirement } from '@/game/stageUnlocks';
@@ -86,6 +87,8 @@ export default function MissionDetailScreen() {
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
   const isApplicationMission = mission?.templateKey === APPLICATION_TAILORING_MISSION;
+  const isRealInterview = mission?.templateKey === 'S4_REAL_INTERVIEW';
+  const isMockInterview = mission?.templateKey === 'S4_MOCK_INTERVIEW';
   const isResumeFeedback = mission?.templateKey === 'S1_RESUME_FEEDBACK';
   const resumeOwnerId = isResumeFeedback && mission.status === 'available'
     ? profile?.id : undefined;
@@ -131,7 +134,7 @@ export default function MissionDetailScreen() {
   );
 
   useEffect(() => {
-    if (isApplicationMission) return;
+    if (isApplicationMission || isRealInterview) return;
     if (!mission || mission.evidenceType !== 'log_count' || mission.status !== 'available') {
       setProgress(null);
       return;
@@ -150,14 +153,14 @@ export default function MissionDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [mission, getLogCountProgress, isApplicationMission]);
+  }, [mission, getLogCountProgress, isApplicationMission, isRealInterview]);
 
   useFocusEffect(useCallback(() => {
-    if (!mission || !isApplicationMission || mission.status === 'locked') return;
+    if (!mission || (!isApplicationMission && !isRealInterview) || mission.status === 'locked') return;
     let focused = true;
     setProgressError(null);
 
-    async function loadApplicationProgress(currentMission: UserMission) {
+    async function loadMissionProgress(currentMission: UserMission) {
       try {
         const current = await getLogCountProgress(currentMission);
         if (!focused) return;
@@ -169,13 +172,13 @@ export default function MissionDetailScreen() {
           await processEvent(completed.map((earned) => ({ kind: 'mission', mission: earned })), currentMission.squadId);
         }
       } catch (error) {
-        if (focused) setProgressError(userFacingMessage(error, 'Could not check your application progress.'));
+        if (focused) setProgressError(userFacingMessage(error, isRealInterview ? 'Could not check your interview progress.' : 'Could not check your application progress.'));
       }
     }
 
-    void loadApplicationProgress(mission);
+    void loadMissionProgress(mission);
     return () => { focused = false; };
-  }, [mission, isApplicationMission, getLogCountProgress, recomputeLogCountMissions, processEvent]));
+  }, [mission, isApplicationMission, isRealInterview, getLogCountProgress, recomputeLogCountMissions, processEvent]));
 
   async function handleSubmitLink() {
     if (!mission) return;
@@ -266,7 +269,7 @@ export default function MissionDetailScreen() {
   const unlockCopy = isUnlockLogMission && mission.status !== 'locked'
     ? logMissionUnlockCopy(mission.stage, missions, mission.status === 'completed')
     : null;
-  const lockedReason = mission.source === 'base' && mission.stage > 1
+  const lockedReason = isRealInterview ? MOCK_INTERVIEW_REQUIRED : mission.source === 'base' && mission.stage > 1
     ? stageUnlockRequirement(mission.stage, missions, stageUnlockCounts)
     : 'Locked — finish earlier missions to unlock this one.';
   const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled, profile?.targetRole ?? null);
@@ -386,9 +389,9 @@ export default function MissionDetailScreen() {
           ) : (
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
-                : progress === null ? <ActivityIndicator color={colors.textMuted} />
+                : isRealInterview ? null : progress === null ? <ActivityIndicator color={colors.textMuted} />
                 : <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>}
-              <Button label={`Add ${logKindLabel}`} onPress={handleAddLogEntry} />
+              <Button label={isRealInterview ? 'Log my interview' : `Add ${logKindLabel}`} onPress={handleAddLogEntry} />
             </>
           )
         ) : mission.evidenceType === 'approval' ? (
@@ -401,7 +404,7 @@ export default function MissionDetailScreen() {
             </Text>
           ) : mission.status === 'pending_approval' ? (
             <Text style={styles.progress}>
-              {isResumeFeedback
+              {isResumeFeedback || isMockInterview
                 ? `Waiting for feedback from ${memberName(latestRequest?.reviewerId)}.`
                 : `⏳ Waiting for ${memberName(latestRequest?.reviewerId)} to review.`}
             </Text>
@@ -444,7 +447,7 @@ export default function MissionDetailScreen() {
                     keyboardType="url"
                     error={approvalError}
                   /> : null}
-                  <Button label={isResumeFeedback ? 'Request feedback' : 'Ask squad to confirm'}
+                  <Button label={isResumeFeedback ? 'Request feedback' : isMockInterview ? 'Get feedback from your squadmate' : 'Ask squad to confirm'}
                     onPress={handleAskSquad} loading={isAskingSquad} />
                 </>
               ) : isSquadLoading ? (

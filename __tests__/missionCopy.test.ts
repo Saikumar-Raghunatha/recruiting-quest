@@ -21,11 +21,13 @@ test.each([
   expect(copy.tip).toMatch(example);
 });
 
-test('retains the AI title while giving role-specific advice for an interview mission', () => {
-  const copy = getMissionCopy({ ...resumeMission, templateKey: 'S4_MOCK_INTERVIEW' }, true, 'Data Scientist');
-  expect(copy.title).toBe('✨ Résumé refresh');
-  expect(copy.tip).toMatch(/model/);
-  expect(copy.tip).not.toContain('Tableau');
+test.each([true, false])('uses the interview-specific copy with AI enabled = %s', (aiEnabled) => {
+  expect(getMissionCopy({ ...resumeMission, templateKey: 'S4_MOCK_INTERVIEW' }, aiEnabled, 'Data Scientist')).toEqual({
+    title: 'Mock Interview Quest',
+    tip: 'Explain why you chose a metric and how you checked the data.',
+  });
+  expect(getMissionCopy({ ...resumeMission, templateKey: 'S4_REAL_INTERVIEW' }, aiEnabled, 'Data Scientist').tip)
+    .toBe("Write down the questions while they're fresh.");
 });
 
 test('uses the saved AI tip for a general networking mission when AI is enabled', () => {

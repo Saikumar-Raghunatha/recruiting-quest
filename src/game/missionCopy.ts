@@ -48,11 +48,8 @@ function getRoleTip(templateKey: string, targetRole: string | null): string | nu
       return `Group similar postings. For each application, adapt a bullet about how you ${project}.`;
     case 'REC_STRETCH_ROLES':
       return `Pick roles one level above your target. Show how you ${project}.`;
-    case 'S4_MOCK_INTERVIEW':
     case 'REC_PRACTICE_CASE':
       return interview;
-    case 'S4_REAL_INTERVIEW':
-      return `Write down the questions while they’re fresh. For practice, describe how you ${project}.`;
     case 'REC_PRACTICE_BEHAVIORAL':
       return `Use STAR to describe how you ${project}. Include a setback and what you learned.`;
     default:
@@ -60,7 +57,8 @@ function getRoleTip(templateKey: string, targetRole: string | null): string | nu
   }
 }
 
-export function getMissionTitle(mission: Pick<MissionCopy, 'title' | 'aiTitle'>, aiEnabled: boolean): string {
+export function getMissionTitle(mission: Pick<MissionCopy, 'templateKey' | 'title' | 'aiTitle'>, aiEnabled: boolean): string {
+  if (mission.templateKey === 'S4_MOCK_INTERVIEW') return 'Mock Interview Quest';
   return aiEnabled && mission.aiTitle ? `✨ ${mission.aiTitle}` : mission.title;
 }
 
@@ -69,6 +67,13 @@ export function getMissionCopy(mission: MissionCopy, aiEnabled: boolean, targetR
     return {
       title: 'Launch 10 Applications',
       tip: 'Tailor one résumé bullet to each posting. Mirror one keyword from the job description and lead with your strongest relevant result.',
+    };
+  }
+
+  if (mission.templateKey === 'S4_MOCK_INTERVIEW' || mission.templateKey === 'S4_REAL_INTERVIEW') {
+    return {
+      title: getMissionTitle(mission, aiEnabled),
+      tip: getMissionTemplate(mission.templateKey)?.builtInTip ?? '',
     };
   }
 

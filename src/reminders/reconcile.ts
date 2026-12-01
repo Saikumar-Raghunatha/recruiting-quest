@@ -1,5 +1,7 @@
 // Keeps the device's pending follow-up notifications aligned with saved reminders.
 
+import type { InterviewPrep } from '@/game/interview';
+
 export const FOLLOW_UP_NOTIFICATION_PREFIX = 'rq-follow-up:';
 
 export type FollowUpReminder = {
@@ -22,6 +24,16 @@ export type ApplicationFollowUp = {
   company: string;
 };
 
+export type InterviewFollowUp = {
+  userId: string;
+  interviewId: string;
+  squadId: string;
+  at: string;
+  prep: InterviewPrep | null;
+};
+
+const INTERVIEW_PREP_CHECKLIST = 'Research the company. Have 2 stories ready. Bring 3 questions to ask. Test your video or route.';
+
 type SavedApplicationReminder = {
   id: string; userId: string; role: string; company: string; followUpAt: string | null; followUpDone: boolean;
 };
@@ -37,7 +49,11 @@ export type FollowUpNotification = {
   at: string;
   title: string;
   note: string | null;
-} & ({ chatId: string; applicationId?: never } | { applicationId: string; chatId?: never });
+} & (
+  | { chatId: string; applicationId?: never; interviewId?: never; squadId?: never }
+  | { applicationId: string; chatId?: never; interviewId?: never; squadId?: never }
+  | { interviewId: string; squadId: string; chatId?: never; applicationId?: never }
+);
 
 export type FollowUpPort = {
   list: () => Promise<FollowUpNotification[]>;
@@ -47,7 +63,7 @@ export type FollowUpPort = {
 
 export async function reconcileFollowUps(
   port: FollowUpPort,
-  reminders: readonly (FollowUpReminder | ApplicationFollowUp)[],
+  reminders: readonly (FollowUpReminder | ApplicationFollowUp | InterviewFollowUp)[],
   canNotify: boolean,
   now = Date.now(),
 ): Promise<void> {
@@ -56,7 +72,21 @@ export async function reconcileFollowUps(
     for (const reminder of reminders) {
       const prefix = `${FOLLOW_UP_NOTIFICATION_PREFIX}${reminder.userId}:`;
       const base = { userId: reminder.userId, at: reminder.at };
-      if ('applicationId' in reminder) {
+      if ('interviewId' in reminder) {
+        const interview = { userId: reminder.userId, interviewId: reminder.interviewId, squadId: reminder.squadId };
+        const interviewAt = Date.parse(reminder.at);
+        const interviewPrefix = `${prefix}interview:${reminder.interviewId}:`;
+        const prepHours = reminder.prep === 'both' ? [24, 2]
+          : reminder.prep === 'day' ? [24] : reminder.prep === 'hours' ? [2] : [];
+        for (const hours of prepHours) {
+          const id = `${interviewPrefix}prep-${hours}`;
+          desired.set(id, { ...interview, id, at: new Date(interviewAt - hours * 3_600_000).toISOString(),
+            title: 'Time to prep for your interview', note: INTERVIEW_PREP_CHECKLIST });
+        }
+        const id = `${interviewPrefix}reflect`;
+        desired.set(id, { ...interview, id, at: new Date(interviewAt + 60_000).toISOString(),
+          title: 'Log how it went', note: 'Jot down the questions while they’re fresh.' });
+      } else if ('applicationId' in reminder) {
         const id = `${prefix}application:${reminder.applicationId}`;
         desired.set(id, { ...base, id, applicationId: reminder.applicationId,
           title: `Time to follow up on ${reminder.role} at ${reminder.company}`, note: null });
@@ -72,7 +102,7 @@ export async function reconcileFollowUps(
   for (const current of pending) {
     if (!current.id.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX)) continue;
     const next = desired.get(current.id);
-    if (next && next.at === current.at && next.title === current.title && next.note === current.note) {
+    if (next && next.at === current.at && next.title === current.title && next.note === current.note && next.squadId === current.squadId) {
       desired.delete(current.id);
       continue;
     }

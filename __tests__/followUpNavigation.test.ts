@@ -1,8 +1,9 @@
-// Checks that warm and cold notification taps land on Journey for the signed-in account.
+// Checks warm and cold notification navigation for the signed-in account.
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 
+import { followUpFromResponse } from '@/reminders/nativeNotifications';
 import { useFollowUpNavigation } from '@/reminders/useFollowUpNavigation';
 
 jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: jest.fn(), useEffectEvent: (callback: unknown) => callback }));
@@ -14,7 +15,7 @@ jest.mock('expo-notifications', () => ({
 }));
 jest.mock('@/reminders/nativeNotifications', () => ({
   supportsFollowUpNotifications: true,
-  followUpFromResponse: () => ({ userId: 'owner', chatId: 'chat', identifier: 'follow-up' }),
+  followUpFromResponse: jest.fn(),
 }));
 
 const response = { notification: { date: 123 } };
@@ -33,6 +34,7 @@ beforeEach(() => {
   });
   (Notifications.clearLastNotificationResponseAsync as jest.Mock).mockResolvedValue(undefined);
   getLastResponse.mockResolvedValue(null);
+  jest.mocked(followUpFromResponse).mockReturnValue({ userId: 'owner', chatId: 'chat', identifier: 'follow-up' });
 });
 
 test('a warm tab tap switches to Journey and a duplicate is consumed once', () => {
@@ -68,4 +70,16 @@ test('a tap belonging to another account does not navigate', () => {
   onResponse(response);
   expect(dismissTo).not.toHaveBeenCalled();
   expect(navigate).not.toHaveBeenCalled();
+});
+
+test('a cold interview nudge opens the saved round with its squad', async () => {
+  jest.mocked(followUpFromResponse).mockReturnValue({
+    userId: 'owner', interviewId: 'round', squadId: 'other-squad', identifier: 'interview-reflect',
+  });
+  (getLastResponse as jest.Mock).mockResolvedValue(response);
+  useFollowUpNavigation('owner', true);
+  await Promise.resolve();
+  expect(navigate).toHaveBeenCalledWith({
+    pathname: '/log-entry', params: { kind: 'interview', id: 'round', interviewSquad: 'other-squad' },
+  });
 });

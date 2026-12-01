@@ -23,7 +23,10 @@ import { useSquad } from '@/context/SquadContext';
 import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
 import { applicationSources, jobLink, validateApplication, type ApplicationSource } from '@/game/application';
 import { runWithSaveLock } from '@/game/logDuplicates';
-import { followUpPrompt } from '@/game/followUp';
+import { followUpPrompt, followUpTimeLabel, followUpTimeOf, localFollowUp } from '@/game/followUp';
+import {
+  INTERVIEW_ROUND_LABELS, interviewReminderTime, type InterviewFormat, type InterviewPrep, type InterviewRound,
+} from '@/game/interview';
 import { coffeeChatOrigins, emptyCoffeeChat, parseCoffeeChatDraft, validateCoffeeChat, type CoffeeChatFields } from '@/game/coffeeChat';
 import {
   createInterview,
@@ -44,8 +47,9 @@ import {
   type ApplicationInput,
   type ApplicationStatus,
   type CoffeeChat,
+  type Interview,
+  type InterviewNotes,
   type InterviewOutcome,
-  type InterviewRound,
   type LogEntryKind,
 } from '@/repo/logsRepo';
 import { syncMyStreak } from '@/repo/xpRepo';
@@ -60,7 +64,19 @@ const APPLICATION_CELEBRATIONS: Partial<Record<ApplicationStatus, string>> = {
   interviewing: 'You landed an interview!',
   offer: 'Congratulations on your offer!',
 };
-const INTERVIEW_ROUNDS: InterviewRound[] = ['screen', 'technical', 'behavioral', 'case', 'final'];
+const INTERVIEW_ROUNDS = Object.keys(INTERVIEW_ROUND_LABELS) as InterviewRound[];
+const INTERVIEW_FORMATS: { label: string; value: InterviewFormat }[] = [
+  { label: 'Phone', value: 'phone' }, { label: 'Video', value: 'video' }, { label: 'Onsite', value: 'onsite' },
+];
+const INTERVIEW_PREP_CHOICES: { label: string; value: InterviewPrep | null }[] = [
+  { label: 'Off', value: null }, { label: '1 day before', value: 'day' },
+  { label: '2 hours before', value: 'hours' }, { label: 'Both', value: 'both' },
+];
+const INTERVIEW_REFLECTION_FIELDS = [
+  ['struggled', 'A question I struggled with'],
+  ['story', 'A story or example I used'],
+  ['differently', "What I'd do differently"],
+] as const;
 const INTERVIEW_OUTCOMES: InterviewOutcome[] = ['pending', 'passed', 'failed'];
 
 const KIND_TITLE: Record<LogEntryKind, string> = {
@@ -77,7 +93,7 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string; reminder?: string };
+type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string; reminder?: string; interviewSquad?: string };
 type ApplicationSuccess = { title: string; celebration?: string; xp?: number; reward?: RewardPayload; pending: boolean };
 type ChatSuccess = { xp?: number; progress?: string; reward?: RewardPayload; pending: boolean };
 
@@ -85,7 +101,10 @@ export default function LogEntryRoute() {
   const params = useLocalSearchParams<LogEntryParams>();
   const { session } = useAuth();
   const { profile } = useGame();
-  const squadId = profile?.squadId;
+  const { squads } = useSquad();
+  const linkedSquad = params.kind === 'interview' && params.id
+    ? squads.find((squad) => squad.id === params.interviewSquad && !squad.archivedAt)?.id : undefined;
+  const squadId = linkedSquad ?? profile?.squadId;
   if (!squadId) return null;
   return <LogEntryScreen key={JSON.stringify([session?.user.id, squadId, params.kind, params.id])}
     {...params} squadId={squadId} />;
@@ -98,7 +117,10 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
   const { session } = useAuth();
   const { missions, recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile, getLogCountProgress } = useGame();
 
-  const { reminders, askPermission, updateReminder, removeReminder, markDone, syncApplicationReminder, refreshSavedChats } = useFollowUps();
+  const {
+    reminders, enabled: followUpsEnabled, defaultTime, askPermission, updateReminder, removeReminder, markDone,
+    syncApplicationReminder, syncInterviewReminder, refreshSavedChats,
+  } = useFollowUps();
   const { squad, squads } = useSquad();
   const [taggedSquads, setTaggedSquads] = useState([squadId]);
   const squadOptions = squads.filter((item) => !item.archivedAt);
@@ -200,7 +222,24 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
   }
 
   // Interview fields.
-  const [round, setRound] = useState<InterviewRound>('screen');
+  const [round, setRound] = useState<InterviewRound | null>(null);
+  const [interviewTime, setInterviewTime] = useState<string | null>(null);
+  const [showInterviewTimePicker, setShowInterviewTimePicker] = useState(false);
+  const [interviewPrep, setInterviewPrep] = useState<InterviewPrep | null>(null);
+  const [interviewNotes, setInterviewNotes] = useState<InterviewNotes>({});
+  const [savedInterview, setSavedInterview] = useState<Interview | null>(null);
+
+  function setInterviewNote<Key extends keyof InterviewNotes>(key: Key, value: InterviewNotes[Key]) {
+    setInterviewNotes((current) => ({ ...current, [key]: value }));
+  }
+
+  function setInterviewQuestion(index: number, value: string) {
+    setInterviewNotes((current) => {
+      const questions: [string, string, string] = current.questions ? [...current.questions] : ['', '', ''];
+      questions[index] = value;
+      return { ...current, questions };
+    });
+  }
   const [outcome, setOutcome] = useState<InterviewOutcome>('pending');
   const [applicationId, setApplicationId] = useState<string | null>(null);
   const [myApplications, setMyApplications] = useState<Application[]>([]);
@@ -263,7 +302,12 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
           if (!row) throw new UserFacingError('Interview not found.');
           if (!isCurrent) return;
           setCompany(row.company);
+          setRole(row.role);
           setRound(row.round);
+          setInterviewTime(row.interviewTime);
+          setInterviewPrep(row.prep);
+          setInterviewNotes(row.notes);
+          setSavedInterview(row);
           setOutcome(row.outcome);
           setApplicationId(row.applicationId);
           setDate(parseLocalDateString(row.interviewDate));
@@ -426,9 +470,15 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
 
   function selectInterviewApplication(application: Application | null) {
     if (application && application.id !== applicationId) {
-      const previousCompany = myApplications.find((row) => row.id === applicationId)?.company;
-      setCompany((current) => !current.trim() || current === previousCompany ? application.company : current);
-      setFieldErrors((current) => ({ ...current, company: '' }));
+      const previous = myApplications.find((row) => row.id === applicationId);
+      if (!company.trim() || company === previous?.company) {
+        setCompany(application.company);
+        clearFieldError('company');
+      }
+      if (!role.trim() || role === previous?.role) {
+        setRole(application.role);
+        clearFieldError('role');
+      }
     }
     setApplicationId(application?.id ?? null);
   }
@@ -442,6 +492,8 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
       Object.assign(errors, validateCoffeeChat(coffeeChat));
     } else if (kind === 'interview') {
       if (!company.trim()) errors.company = 'Enter a company.';
+      if (!role.trim()) errors.role = 'Enter a role.';
+      if (!round) errors.round = 'Choose a round type.';
     }
 
     setFieldErrors(errors);
@@ -586,20 +638,36 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
           logSources.push({ kind: 'log_entry', xp: saved.xpBySquad[squadId] ?? 0, qualifiesForStreak: true });
         }
         processOtherSquads(savedCoffeeChat.squadIds, saved.xpBySquad, !isEditing);
-      } else if (kind === 'interview') {
+      } else if (kind === 'interview' && round) {
+        const interviewDate = toLocalDateString(date);
+        const unchangedSchedule = savedInterview && savedInterview.interviewDate === interviewDate
+          && savedInterview.interviewTime === interviewTime
+          && (interviewTime !== null || Boolean(savedInterview.prep) === Boolean(interviewPrep));
+        const reminderAt = unchangedSchedule ? savedInterview.reminderAt
+          : interviewReminderTime(date, interviewTime, defaultTime, interviewPrep);
         const input = {
           applicationId,
           company: company.trim(),
-          interviewDate: toLocalDateString(date),
+          role: role.trim(),
+          interviewDate,
+          interviewTime,
           round,
           outcome,
+          prep: interviewPrep,
+          reminderAt,
+          notes: { ...interviewNotes, evidenceLink: interviewNotes.evidenceLink?.trim() || undefined },
         };
-        if (isEditing && id) await updateInterview(id, squadId, input);
-        else {
-          const { xp } = await createInterview(squadId, input);
-          logSources.push({ kind: 'log_entry', xp, qualifiesForStreak: true });
+        let interview: Interview;
+        if (isEditing && id) {
+          interview = await updateInterview(id, squadId, input);
+        } else {
+          const result = await createInterview(squadId, input);
+          interview = result.interview;
+          logSources.push({ kind: 'log_entry', xp: result.xp, qualifiesForStreak: true });
         }
         savedOnce.current = true;
+        syncInterviewReminder(interview.id, interview);
+        if (reminderAt && Date.parse(reminderAt) > Date.now() && followUpsEnabled) void askPermission();
       }
     } catch (err) {
       setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
@@ -658,6 +726,7 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
       return;
     }
 
+    if (kind === 'interview' && removed) syncInterviewReminder(id);
     if (kind === 'application' && removed) syncApplicationReminder(id);
     if (kind === 'coffee_chat') {
       try {
@@ -964,19 +1033,112 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
               ))}
             </ScrollView>
           </View>
-          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <TextField label="Company" value={company} error={fieldErrors.company}
+            onChangeText={(value) => { setCompany(value); clearFieldError('company'); }} />
+          <TextField label="Role" value={role} error={fieldErrors.role}
+            onChangeText={(value) => { setRole(value); clearFieldError('role'); }} />
           <View style={styles.field}>
             <Text style={styles.label}>Date</Text>
             {dateControl}
           </View>
           <View style={styles.field}>
-            <Text style={styles.label}>Round</Text>
+            <Text style={styles.label}>Time (optional)</Text>
+            {showInterviewTimePicker ? (
+              <>
+                <DateTimePicker value={localFollowUp(date, interviewTime ?? defaultTime)} mode="time"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'} themeVariant={scheme}
+                  onChange={(event, selected) => {
+                    if (Platform.OS !== 'ios') setShowInterviewTimePicker(false);
+                    if (event.type !== 'dismissed' && selected) setInterviewTime(followUpTimeOf(selected));
+                  }} />
+                {Platform.OS === 'ios' ? (
+                  <Button label="Set time" variant="secondary" onPress={() => {
+                    setInterviewTime(interviewTime ?? defaultTime);
+                    setShowInterviewTimePicker(false);
+                  }} />
+                ) : null}
+              </>
+            ) : (
+              <Button label={interviewTime ? followUpTimeLabel(interviewTime) : 'Choose a time'} variant="secondary"
+                onPress={() => { Keyboard.dismiss(); setShowInterviewTimePicker(true); }} />
+            )}
+            {interviewTime ? <Button label="Clear time" variant="secondary" onPress={() => {
+              setInterviewTime(null);
+              setShowInterviewTimePicker(false);
+            }} /> : null}
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Round type</Text>
             <View style={styles.chipRow}>
               {INTERVIEW_ROUNDS.map((value) => (
-                <Chip key={value} label={capitalize(value)} selected={round === value} onPress={() => setRound(value)} />
+                <Chip key={value} label={INTERVIEW_ROUND_LABELS[value]} selected={round === value} onPress={() => {
+                  setRound(value);
+                  clearFieldError('round');
+                }} />
+              ))}
+            </View>
+            {fieldErrors.round ? <Text accessibilityRole="alert" style={styles.error}>{fieldErrors.round}</Text> : null}
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Format (optional)</Text>
+            <View style={styles.chipRow}>
+              {INTERVIEW_FORMATS.map(({ label, value }) => (
+                <Chip key={value} label={label} selected={interviewNotes.format === value}
+                  onPress={() => setInterviewNote('format', interviewNotes.format === value ? undefined : value)} />
               ))}
             </View>
           </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Remind me to prep</Text>
+            <View style={styles.chipRow}>
+              {INTERVIEW_PREP_CHOICES.map(({ label, value }) => (
+                <Chip key={label} label={label} selected={interviewPrep === value} onPress={() => setInterviewPrep(value)} />
+              ))}
+            </View>
+            {!followUpsEnabled ? <Text style={styles.body}>Turn on Follow-up reminders in Settings to get alerts.</Text> : null}
+            {interviewPrep && !interviewTime ? <Text style={styles.body}>
+              {savedInterview?.prep && savedInterview.reminderAt && savedInterview.interviewDate === toLocalDateString(date)
+                && !savedInterview.interviewTime
+                ? new Date(savedInterview.reminderAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+                : followUpTimeLabel(defaultTime)} is used when you leave the interview time blank.
+            </Text> : null}
+            {followUpsEnabled && (interviewPrep || interviewTime) ? <FollowUpStatus allowPrompt /> : null}
+          </View>
+          <TextField label="Interviewer names and titles (optional)" value={interviewNotes.interviewers ?? ''}
+            onChangeText={(value) => setInterviewNote('interviewers', value)} multiline />
+          <TextField label="Evidence link (optional)" value={interviewNotes.evidenceLink ?? ''}
+            onChangeText={(value) => setInterviewNote('evidenceLink', value)} keyboardType="url" autoCapitalize="none" autoCorrect={false} />
+          <View style={styles.field}>
+            <Text style={styles.label}>Top 3 questions they asked (optional)</Text>
+            {[0, 1, 2].map((index) => (
+              <TextField key={index} label={`Question ${index + 1}`} value={interviewNotes.questions?.[index] ?? ''}
+                onChangeText={(value) => setInterviewQuestion(index, value)} multiline />
+            ))}
+          </View>
+          {INTERVIEW_REFLECTION_FIELDS.map(([key, label]) => (
+            <TextField key={key} label={label} value={interviewNotes[key] ?? ''}
+              onChangeText={(value) => setInterviewNote(key, value)} multiline />
+          ))}
+          <View style={styles.field}>
+            <Text style={styles.label}>How confident I felt (optional)</Text>
+            <View style={styles.chipRow}>
+              {[1, 2, 3, 4, 5].map((value) => (
+                <Chip key={value} label={String(value)} selected={interviewNotes.confidence === value}
+                  onPress={() => setInterviewNote('confidence', interviewNotes.confidence === value ? undefined : value)} />
+              ))}
+            </View>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Thank-you note sent? (optional)</Text>
+            <View style={styles.chipRow}>
+              <Chip label="Yes" selected={interviewNotes.thankYouSent === true}
+                onPress={() => setInterviewNote('thankYouSent', interviewNotes.thankYouSent === true ? undefined : true)} />
+              <Chip label="No" selected={interviewNotes.thankYouSent === false}
+                onPress={() => setInterviewNote('thankYouSent', interviewNotes.thankYouSent === false ? undefined : false)} />
+            </View>
+          </View>
+          <TextField label="Next steps or expected timeline (optional)" value={interviewNotes.nextSteps ?? ''}
+            onChangeText={(value) => setInterviewNote('nextSteps', value)} multiline />
           <View style={styles.field}>
             <Text style={styles.label}>Outcome</Text>
             <View style={styles.chipRow}>
@@ -995,7 +1157,7 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
 
       {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
-      <Button label="Save" onPress={() => void handleSave()} loading={isSaving} disabledReason={isMarkingDone ? 'Updating the reminder.' : isDeleting ? 'This entry is being deleted.' : null} />
+      <Button label={kind === 'interview' && !isEditing ? 'Log my interview' : 'Save'} onPress={() => void handleSave()} loading={isSaving} disabledReason={isMarkingDone ? 'Updating the reminder.' : isDeleting ? 'This entry is being deleted.' : null} />
       {isEditing ? (
         <Button label="Delete" variant="secondary" onPress={handleDeletePress} loading={isDeleting} disabledReason={isMarkingDone ? 'Updating the reminder.' : isSaving ? 'This entry is being saved.' : null} />
       ) : null}

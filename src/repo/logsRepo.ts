@@ -2,6 +2,7 @@
 
 import type { ApplicationSource } from '@/game/application';
 import { validateCoffeeChat, type CoffeeChatFields, type CoffeeChatOrigin } from '@/game/coffeeChat';
+import type { InterviewFormat, InterviewPrep, InterviewRound } from '@/game/interview';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
@@ -324,31 +325,56 @@ export async function markCoffeeChatThankYouSent(userId: string, squadId: string
 
 export const deleteCoffeeChat = (id: string, squadId: string) => deleteLogEntry(id, squadId, 'coffee_chat');
 
-export type InterviewRound = 'screen' | 'technical' | 'behavioral' | 'case' | 'final';
 export type InterviewOutcome = 'pending' | 'passed' | 'failed';
 
-/** One row from `interviews` (docs/02 §4.8), converted to camelCase. */
-export type Interview = {
+export type InterviewNotes = {
+  format?: InterviewFormat;
+  interviewers?: string;
+  questions?: [string, string, string];
+  struggled?: string;
+  story?: string;
+  differently?: string;
+  confidence?: number;
+  thankYouSent?: boolean;
+  nextSteps?: string;
+  evidenceLink?: string;
+};
+
+export type NewInterviewInput = {
+  applicationId: string | null;
+  company: string;
+  role: string;
+  interviewDate: string;
+  interviewTime: string | null;
+  round: InterviewRound;
+  outcome: InterviewOutcome;
+  prep: InterviewPrep | null;
+  reminderAt: string | null;
+  notes: InterviewNotes;
+};
+
+/** The owner's real-interview log, converted to camelCase. */
+export type Interview = NewInterviewInput & {
   id: string;
   userId: string;
   squadIds: string[];
-  applicationId: string | null;
-  company: string;
-  interviewDate: string;
-  round: InterviewRound;
-  outcome: InterviewOutcome;
   createdAt: string;
 };
 
 type InterviewRow = {
   id: string;
   user_id: string;
-  squad_ids?: string[];
+  squad_ids: string[];
   application_id: string | null;
   company: string;
+  role: string | null;
   interview_date: string;
+  interview_time: string | null;
   round: InterviewRound;
   outcome: InterviewOutcome;
+  prep: InterviewPrep | null;
+  reminder_at: string | null;
+  notes: InterviewNotes;
   created_at: string;
 };
 
@@ -356,25 +382,37 @@ function toInterview(row: InterviewRow): Interview {
   return {
     id: row.id,
     userId: row.user_id,
-    squadIds: row.squad_ids ?? [],
+    squadIds: row.squad_ids,
     applicationId: row.application_id,
     company: row.company,
+    role: row.role ?? '',
     interviewDate: row.interview_date,
+    interviewTime: row.interview_time?.slice(0, 5) ?? null,
     round: row.round,
     outcome: row.outcome,
+    prep: row.prep,
+    reminderAt: row.reminder_at,
+    notes: row.notes,
     createdAt: row.created_at,
   };
 }
 
-export type NewInterviewInput = {
-  applicationId: string | null;
-  company: string;
-  interviewDate: string;
-  round: InterviewRound;
-  outcome: InterviewOutcome;
-};
+function interviewPayload(input: NewInterviewInput) {
+  return {
+    application_id: input.applicationId,
+    company: input.company,
+    role: input.role,
+    interview_date: input.interviewDate,
+    interview_time: input.interviewTime,
+    round: input.round,
+    outcome: input.outcome,
+    prep: input.prep,
+    reminder_at: input.reminderAt,
+    notes: input.notes,
+  };
+}
 
-export async function listMyInterviews(userId: string, squadId: string): Promise<Interview[]> {
+export async function listMyInterviews(userId: string, squadId: string | null): Promise<Interview[]> {
   return (await listLogRows<InterviewRow>('interviews', 'interview_date', userId, 'interviews', squadId)).map(toInterview);
 }
 
@@ -393,10 +431,7 @@ export async function createInterview(squadId: string, input: NewInterviewInput)
   const { data, error } = await supabase.rpc('create_my_interview', {
     target_squad: squadId,
     local_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    details: {
-      application_id: input.applicationId, company: input.company, interview_date: input.interviewDate,
-      round: input.round, outcome: input.outcome,
-    },
+    details: interviewPayload(input),
   });
 
   if (error) {
@@ -409,13 +444,7 @@ export async function createInterview(squadId: string, input: NewInterviewInput)
 export async function updateInterview(id: string, squadId: string, input: NewInterviewInput): Promise<Interview> {
   const { data, error } = await supabase
     .from('interviews')
-    .update({
-      application_id: input.applicationId,
-      company: input.company,
-      interview_date: input.interviewDate,
-      round: input.round,
-      outcome: input.outcome,
-    })
+    .update(interviewPayload(input))
     .eq('id', id).contains('squad_ids', [squadId])
     .select('*')
     .single();

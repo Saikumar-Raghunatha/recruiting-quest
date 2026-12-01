@@ -16,6 +16,7 @@ import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
+import { INTERVIEW_ROUND_LABELS } from '@/game/interview';
 import { useGame } from '@/context/GameContext';
 import { duplicateGroups, logDuplicateKey } from '@/game/logDuplicates';
 import { jobLink } from '@/game/application';
@@ -320,9 +321,9 @@ function MembershipLog({ squadId }: { squadId: string | null }) {
             interviews.map((interview) => (
               <AccessiblePressable key={interview.id} style={styles.row} accessibilityHint="Opens this interview for editing" onPress={() => openEntry('interview', interview.id)}>
                 <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{interview.company}</Text>
+                  <Text style={styles.rowTitle}>{[interview.company, interview.role].filter(Boolean).join(' · ')}</Text>
                   <Text style={styles.rowSubtitle}>
-                    {capitalize(interview.round)} · {formatDate(interview.interviewDate)}
+                    {INTERVIEW_ROUND_LABELS[interview.round]} · {formatDate(interview.interviewDate)}
                   </Text>
                 </View>
                 <View style={styles.chip}>
