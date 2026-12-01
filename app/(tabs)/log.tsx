@@ -11,13 +11,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
+import { DuplicateLogReview, type DuplicateReviewGroup } from '@/components/DuplicateLogReview';
 import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
+import { useGame } from '@/context/GameContext';
+import { duplicateGroups, logDuplicateKey } from '@/game/logDuplicates';
 import { jobLink } from '@/game/application';
 import { followUpLabel } from '@/game/followUp';
 import {
+  deleteApplication,
+  deleteCoffeeChat,
+  mergeLogEntries,
   listMyApplications,
   listMyCoffeeChats,
   listMyInterviews,
@@ -77,7 +83,9 @@ export default function LogScreen() {
   const { focusFollowUps } = useLocalSearchParams<{ focusFollowUps?: string }>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastFollowUpLink = useRef<string | undefined>(undefined);
-  const { reminders } = useFollowUps();
+  const { reminders, mergeLogReminders, removeReminder, syncApplicationReminder } = useFollowUps();
+  const { refresh } = useGame();
+  const [reviewingDuplicates, setReviewingDuplicates] = useState(false);
 
   const [segment, setSegment] = useState<LogEntryKind>('application');
   const [applications, setApplications] = useState<Application[] | null>(null);
@@ -135,6 +143,52 @@ export default function LogScreen() {
     }
   }
 
+  const reviewGroups: DuplicateReviewGroup[] = [
+    ...duplicateGroups(applications ?? [], logDuplicateKey).map((rows) => ({
+      id: rows[0].id, kind: 'application' as const, title: `${rows[0].role} · ${rows[0].company}`,
+      entries: rows.map((row) => ({
+        id: row.id, date: formatDate(row.appliedOn), detail: row.tailoringNote ?? row.contact ?? '',
+        fields: [row.jobLink, row.tailoringNote, row.source, row.contact, row.deadline, row.followUpAt, row.status !== 'applied'],
+      })),
+    })),
+    ...duplicateGroups(coffeeChats ?? [], logDuplicateKey).map((rows) => ({
+      id: rows[0].id, kind: 'coffee_chat' as const, title: `${rows[0].personName} · ${rows[0].company}`,
+      entries: rows.map((row) => ({
+        id: row.id, date: formatDate(row.chatDate), detail: row.notes ?? row.role ?? '',
+        fields: [row.role, row.howWeMet, row.notes, row.followUpDate,
+          row.thankYouSent, reminders.some(({ chatId }) => chatId === row.id)],
+      })),
+    })),
+  ];
+
+  async function deleteDuplicate(kind: DuplicateReviewGroup['kind'], id: string) {
+    if (kind === 'application') {
+      await deleteApplication(id);
+      syncApplicationReminder(id);
+      setApplications((rows) => rows?.filter((row) => row.id !== id) ?? null);
+    } else {
+      await deleteCoffeeChat(id);
+      setCoffeeChats((rows) => rows?.filter((row) => row.id !== id) ?? null);
+      try { removeReminder(id); } catch { setError('Entry deleted. Reopen the app to sync its reminder.'); }
+    }
+    void refresh();
+  }
+
+  async function mergeDuplicates(kind: DuplicateReviewGroup['kind'], keeper: string, removed: string[]) {
+    const ids = new Set([keeper, ...removed]);
+    const before = kind === 'coffee_chat' ? reminders.filter((row) => ids.has(row.chatId)) : [];
+    const result = await mergeLogEntries(kind, keeper, removed, before.length > 0);
+    if (result.kind === 'application') {
+      setApplications((rows) => rows?.filter((row) => !removed.includes(row.id))
+        .map((row) => row.id === keeper ? result.entry : row) ?? null);
+    } else {
+      setCoffeeChats((rows) => rows?.filter((row) => !removed.includes(row.id))
+        .map((row) => row.id === keeper ? result.entry : row) ?? null);
+    }
+    mergeLogReminders(result.entry, removed, before);
+    void refresh();
+  }
+
   const isLoading = applications === null || coffeeChats === null || interviews === null;
   const showApplicationStart = segment === 'application' && applications?.length === 0 && !error;
 
@@ -184,6 +238,9 @@ export default function LogScreen() {
           </View>
         ) : null}
         {isLoading && !error ? <ActivityIndicator color={colors.textMuted} /> : null}
+        {reviewGroups.length > 0 ? (
+          <Button label="Review duplicate entries" variant="secondary" onPress={() => setReviewingDuplicates(true)} />
+        ) : null}
 
         {segment === 'application' && applications ? (
           showApplicationStart ? (
@@ -267,6 +324,11 @@ export default function LogScreen() {
           )
         ) : null}
       </ScrollView>
+
+      {reviewingDuplicates ? (
+        <DuplicateLogReview groups={reviewGroups} onClose={() => setReviewingDuplicates(false)}
+          onDelete={deleteDuplicate} onMerge={mergeDuplicates} />
+      ) : null}
 
       {!showApplicationStart ? (
         <AccessiblePressable

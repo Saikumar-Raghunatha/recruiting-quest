@@ -124,7 +124,7 @@ One row per mission a user can see on their journey map. They're created from ca
 | completed_at | timestamptz, nullable | |
 | created_at | timestamptz | |
 
-**How `log_count` missions complete:** the app checks the log tables after a log addition, edit, or deletion. "Log 10 applications" completes once there are at least 10 applications and at least 3 distinct applications have a nonblank résumé tailoring note.
+**How `log_count` missions complete:** the app checks the log tables after a log addition, edit, or deletion. "Log 10 applications" completes once there are at least 10 distinct company and role pairs and at least 3 pairs have a nonblank résumé tailoring note. Coffee chat missions count distinct person and company pairs.
 
 ### 4.4 `evidence`
 What the user submitted as proof. One row per submission.
@@ -182,7 +182,7 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 | status | text | Defaults to `applied`. `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
 | created_at / updated_at | timestamptz | Owner only. |
 
-The `my_applications` view returns full rows for the signed-in owner. The base table grants clients read access to the row identifiers, company, role, status, and applied date. Its row policy limits these reads to owners and active squadmates. Owners save through `save_my_application`, which confirms duplicates by normalized company, role, and applied date. The RPC awards status XP in the save transaction. The internal `application_milestone_claims` table retains each claim after a log entry is deleted. Deleting an application clears its link from any interview and keeps the interview row.
+The `my_applications` view returns full rows for the signed-in owner. The base table grants clients read access to the row identifiers, company, role, status, and applied date. Its row policy limits these reads to owners and active squadmates. Owners save through `save_my_application`, which confirms duplicates by trimmed, case-insensitive company and role across dates. The RPC awards each status milestone once per pair in the save transaction. The internal `application_milestone_claims` table retains each claim after a log entry is deleted. Deleting an application clears its link from any interview and keeps the interview row.
 
 **Response rate** = applications whose status is anything other than `applied` ÷ all applications. A rejection email counts as a response, because the company replied.
 **Offers** are applications with status `offer`, so there's no separate offers table. That keeps the model smaller.
@@ -203,7 +203,9 @@ The `my_applications` view returns full rows for the signed-in owner. The base t
 | notes | text, nullable | |
 | created_at | timestamptz | |
 
-The database blocks new duplicate entries for the same account, person name, and chat date. Name matching ignores case and normalizes whitespace, regardless of company. Existing rows stay intact and can be edited without changing their duplicate key.
+The owner saves through `save_my_coffee_chat`. A matching trimmed, case-insensitive person name and company returns the earliest saved matching date for confirmation. A confirmed repeat remains visible in the log. Entry XP, log-count missions, and stage unlocks count each matching pair once.
+
+The owner can call `merge_my_log_entries` through duplicate review. The transaction fills empty fields on the selected keeper, retains the earliest pending reminder stored in the database, and removes the selected duplicate rows. Application merges preserve links from interviews. Coffee chat notification scheduling is reconciled on the device that performs the merge.
 
 Coffee chat reminders and default notification times are stored in SQLite on the device, keyed by account. Active reminders store the chat ID and selected instant, plus the display details needed for the local alert. The app schedules an OS notification with a stable account-and-chat identifier and reconciles saved chat changes when it returns to the foreground. Existing dates alone do not schedule alerts.
 
@@ -322,7 +324,7 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Apply [application details](../supabase/migrations/20261130_application_details.sql) after the earlier migrations to upgrade application reads and enable the new form.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Apply [application details](../supabase/migrations/20261130_application_details.sql) after the earlier migrations to upgrade application reads and enable the new form. Then apply [log duplicates](../supabase/migrations/20261201_log_duplicates.sql) after the coffee chat details migration to enable duplicate confirmation and manual cleanup.
 
 ---
 

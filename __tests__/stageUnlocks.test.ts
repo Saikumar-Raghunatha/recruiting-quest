@@ -90,8 +90,8 @@ describe('persisting log stage unlocks', () => {
   });
 
   test('opens only locked base missions and reports the stages changed by this write', async () => {
-    jest.mocked(listMyCoffeeChats).mockResolvedValue([{} as CoffeeChat, {} as CoffeeChat]);
-    jest.mocked(listMyApplications).mockResolvedValue([{} as Application]);
+    jest.mocked(listMyCoffeeChats).mockResolvedValue([{ personName: 'Ada', company: 'One' } as CoffeeChat, { personName: 'Bex', company: 'Two' } as CoffeeChat]);
+    jest.mocked(listMyApplications).mockResolvedValue([{ company: 'One', role: 'Analyst' } as Application]);
     const result = await reconcileLogStageUnlocks(userId, journey() as UserMission[]);
     expect(update.update).toHaveBeenCalledWith({ status: 'available' });
     expect(update.eq.mock.calls).toEqual([['user_id', userId], ['source', 'base'], ['status', 'locked']]);
@@ -102,8 +102,8 @@ describe('persisting log stage unlocks', () => {
   });
 
   test('does not announce an unlock already persisted by another request', async () => {
-    jest.mocked(listMyCoffeeChats).mockResolvedValue([{} as CoffeeChat, {} as CoffeeChat]);
-    jest.mocked(listMyApplications).mockResolvedValue([{} as Application]);
+    jest.mocked(listMyCoffeeChats).mockResolvedValue([{ personName: 'Ada', company: 'One' } as CoffeeChat, { personName: 'Bex', company: 'Two' } as CoffeeChat]);
+    jest.mocked(listMyApplications).mockResolvedValue([{ company: 'One', role: 'Analyst' } as Application]);
     update.select.mockResolvedValue({ data: [], error: null });
     const result = await reconcileLogStageUnlocks(userId, journey() as UserMission[]);
     expect(result.unlocked).toEqual([]);

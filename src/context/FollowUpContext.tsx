@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useEffectEvent, useM
 import { Alert, AppState, Linking } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { mergeChatReminders } from '@/game/logDuplicates';
 import { followUpTime, snoozeFollowUp } from '@/game/followUp';
 import { listMyApplications, listMyCoffeeChats, markCoffeeChatThankYouSent, type Application, type CoffeeChat } from '@/repo/logsRepo';
 import {
@@ -51,6 +52,7 @@ type FollowUpContextValue = FollowUpData & {
   updateReminder: (chat: ChatDetails, at?: string) => void;
   removeReminder: (chatId: string) => void;
   syncApplicationReminder: (id: string, application?: Application) => void;
+  mergeLogReminders: (entry: Application | CoffeeChat, removed: string[], beforeMerge?: FollowUpReminder[]) => void;
   markDone: (chatId: string) => Promise<void>;
   updateJourneyNudge: (chatId: string, at: string, action: 'snooze' | 'dismiss') => void;
   clearReminders: () => void;
@@ -186,6 +188,35 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  function mergeLogReminders(entry: Application | CoffeeChat, removed: string[], beforeMerge: FollowUpReminder[] = []) {
+    if (!userId || account.current !== userId || entry.userId !== userId) return;
+    const ids = new Set([entry.id, ...removed]);
+    try {
+      if ('followUpDone' in entry) {
+        applicationVersion.current += 1;
+        write((current) => ({
+          ...current,
+          applicationReminders: [
+            ...current.applicationReminders.filter((row) => !ids.has(row.applicationId)),
+            ...applicationFollowUps([entry]),
+          ],
+        }));
+      } else {
+        write((current) => {
+          // A concurrent refresh may have already removed a deleted chat from the local queue.
+          const restored = beforeMerge.filter((row) => ids.has(row.chatId)
+            && !current.reminders.some((saved) => saved.chatId === row.chatId));
+          const reminders = mergeChatReminders([...current.reminders, ...restored], entry.id, removed);
+          return { ...current, reminders: reminders.map((row) => row.chatId === entry.id
+            ? { ...row, name: entry.personName, company: entry.company, note: entry.notes }
+            : row) };
+        });
+      }
+    } catch {
+      setNotificationError('Could not update phone notifications. Your reminders stay in Log.');
+    }
+  }
+
   function askPermission(): Promise<void> {
     if (permissionRequest.current) return permissionRequest.current;
     const request = (async () => {
@@ -261,7 +292,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   return (
     <FollowUpContext.Provider value={{
       ...data, permission, error: loaded.error ?? notificationError,
-      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, updateJourneyNudge,
+      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, mergeLogReminders, updateJourneyNudge,
       markDone: async (chatId) => {
         if (!userId) return;
         await markCoffeeChatThankYouSent(userId, chatId);

@@ -4,7 +4,7 @@ import type { ApplicationSource } from '@/game/application';
 import { validateCoffeeChat, type CoffeeChatFields, type CoffeeChatOrigin } from '@/game/coffeeChat';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
-import { toLocalDateString } from '@/utils/dates';
+import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
 import { UserFacingError } from '@/utils/userFacingError';
 
 /** Read full histories in stable pages so dashboard totals are not capped by PostgREST. */
@@ -144,8 +144,8 @@ export async function saveApplication(id: string | null, input: ApplicationInput
     logSupabaseError('logsRepo.saveApplication', error);
     throw new UserFacingError('Could not save that application. Check your connection and try again.');
   }
-  const result = data as { application: ApplicationRow; milestone_xp: number; total: number; status_changed: boolean };
-  return { application: toApplication(result.application), milestoneXp: result.milestone_xp, total: result.total, statusChanged: result.status_changed };
+  const result = data as { application: ApplicationRow; milestone_xp: number; total: number; status_changed: boolean; counts_as_new: boolean };
+  return { application: toApplication(result.application), milestoneXp: result.milestone_xp, total: result.total, statusChanged: result.status_changed, countsAsNew: result.counts_as_new };
 }
 
 export async function updateApplicationFollowUp(id: string, at: string | null, done: boolean): Promise<void> {
@@ -237,8 +237,9 @@ function toCoffeeChat(row: CoffeeChatRow): CoffeeChat {
 }
 
 export class DuplicateCoffeeChatError extends UserFacingError {
-  constructor() {
-    super('You already logged a coffee chat with this person on this date.');
+  constructor(readonly match: { person_name: string; company: string; chat_date: string }) {
+    const date = parseLocalDateString(match.chat_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    super(`You've already logged a chat with ${match.person_name} at ${match.company} on ${date}. Add another?`);
   }
 }
 
@@ -272,37 +273,29 @@ export async function getCoffeeChat(id: string): Promise<CoffeeChat | null> {
   return data ? toCoffeeChat(data as CoffeeChatRow) : null;
 }
 
-export async function createCoffeeChat(userId: string, input: CoffeeChatFields): Promise<CoffeeChat> {
-  const { data, error } = await supabase
-    .from('coffee_chats')
-    .insert({ user_id: userId, ...coffeeChatColumns(input) })
-    .select('*')
-    .single();
-
+export async function saveCoffeeChat(id: string | null, input: CoffeeChatFields, allowDuplicate = false) {
+  const { data, error } = await supabase.rpc('save_my_coffee_chat', {
+    entry_id: id, details: coffeeChatColumns(input), allow_duplicate: allowDuplicate,
+  });
   if (error) {
-    if (error.code === '23505' && error.message === 'COFFEE_CHAT_DUPLICATE') throw new DuplicateCoffeeChatError();
-    logSupabaseError('logsRepo.createCoffeeChat', error);
+    logSupabaseError('logsRepo.saveCoffeeChat', error);
     throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
   }
-
-  return toCoffeeChat(data as CoffeeChatRow);
+  if (data.duplicate) throw new DuplicateCoffeeChatError(data.duplicate);
+  return { coffeeChat: toCoffeeChat(data.coffee_chat as CoffeeChatRow), countsAsNew: Boolean(data.counts_as_new) };
 }
 
-export async function updateCoffeeChat(id: string, input: CoffeeChatFields): Promise<CoffeeChat> {
-  const { data, error } = await supabase
-    .from('coffee_chats')
-    .update(coffeeChatColumns(input))
-    .eq('id', id)
-    .select('*')
-    .single();
-
+export async function mergeLogEntries(kind: 'coffee_chat' | 'application', keepId: string, removeIds: string[], keepChatReminder: boolean) {
+  const { data, error } = await supabase.rpc('merge_my_log_entries', {
+    entry_kind: kind, keep_id: keepId, remove_ids: removeIds, keep_chat_reminder: keepChatReminder,
+  });
   if (error) {
-    if (error.code === '23505' && error.message === 'COFFEE_CHAT_DUPLICATE') throw new DuplicateCoffeeChatError();
-    logSupabaseError('logsRepo.updateCoffeeChat', error);
-    throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
+    logSupabaseError('logsRepo.mergeLogEntries', error);
+    throw new UserFacingError('Could not merge these entries. Reopen duplicate review and try again.');
   }
-
-  return toCoffeeChat(data as CoffeeChatRow);
+  return kind === 'coffee_chat'
+    ? { kind, entry: toCoffeeChat(data as CoffeeChatRow) } as const
+    : { kind, entry: toApplication(data as ApplicationRow) } as const;
 }
 
 export async function markCoffeeChatThankYouSent(userId: string, id: string): Promise<void> {

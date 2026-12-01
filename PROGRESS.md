@@ -9,6 +9,15 @@
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
+### Step 12 follow-up – Duplicate log entries (2026-12-01)
+
+- **Root cause:** The former coffee-chat trigger grouped by person and date, ignoring company. The application RPC also used the date. Two same-pair rows on different dates reproduced the report against the pre-fix schema. The reported hosted rows were unavailable for inspection.
+- **Built:** Trimmed, case-insensitive pairs drive duplicate warnings, per-entry XP, mission progress, and stage unlocks. A confirmed repeat can stay in Log. The Save lock stays held through confirmation and the network write. Log offers a review with explicit confirmations for merges and deletions.
+- **Merge:** Keeps the most complete entry, fills missing fields, and retains the earliest pending reminder. Historic XP remains in the ledger. Application interview links move to the surviving entry. Coffee chat notification transfers use the schedule stored on the device performing the merge.
+- **Schema:** Apply [20261201_log_duplicates.sql](supabase/migrations/20261201_log_duplicates.sql) in Supabase SQL Editor after the application details and coffee-chat details migrations. Fresh projects use `supabase/schema.sql`.
+- **Checks:** TypeScript, 225 Jest tests, Expo Doctor (20/20), and both mobile bundles passed. Local PostgreSQL passed fresh schema, upgrade, migration replay, and duplicate merge tests. Log rendered in headless iPhone Expo Go.
+- **Known issues:** Hosted migration, the [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--review-duplicate-entries), and actual notification delivery after a merge remain pending.
+
 ### Step 12 follow-up – Stage unlock rules (2026-11-30)
 
 - **Built:** Finishing Foundation still opens Network. Two saved coffee chats open Apply. A saved application opens Interview after Apply, including applications logged earlier. Finishing the Interview base missions still opens Offer.

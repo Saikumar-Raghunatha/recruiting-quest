@@ -36,8 +36,8 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 
 | Action | XP | Limit |
 |---|---|---|
-| Log an application | 5 | per-entry XP capped at **60 per day** in total (stops spam-logging) |
-| Log a coffee chat | 10 | same cap |
+| Log an application | 5 | One credit per saved company and role pair. Per-entry XP is capped at **60 per day** in total. |
+| Log a coffee chat | 10 | One credit per saved person and company pair. Same cap. |
 | Log an interview | 10 | same cap |
 | Change a saved application to Responded | 10 | once per application, outside the per-entry cap |
 | Change a saved application to Interviewing | 40 | once per application, outside the per-entry cap |
@@ -48,7 +48,7 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
 | Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
 
-Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Application status awards persist across edits, status changes, and deletion followed by re-adding the same normalized company, role, and applied date. Previously earned rejection XP remains in the ledger.
+Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Application status awards persist across edits, status changes, and deletion followed by re-adding the same normalized company and role. Duplicate review keeps the historical XP ledger. Previously earned rejection XP remains in the ledger.
 
 ---
 

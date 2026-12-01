@@ -6,7 +6,7 @@ import { toLocalDateString } from '@/utils/dates';
 export const APPLICATION_TAILORING_MISSION = 'S3_APPLICATIONS_10';
 export const APPLICATION_TAILORING_TARGET = 3;
 
-export type LogProgressEntry = { createdAt: string; chatDate?: string; tailoringNote?: string | null };
+export type LogProgressEntry = { createdAt: string; chatDate?: string; tailoringNote?: string | null; duplicateKey?: string };
 export type LogProgress = { count: number; tailored: number | null; reachedTarget: boolean };
 
 /** The minimal shape needed from a `user_missions` row to count its progress. */
@@ -38,17 +38,23 @@ export function getLogProgress(
   entries: LogProgressEntry[],
   today = new Date(),
 ): LogProgress {
+  const localDay = toLocalDateString(today);
+  const distinct = new Map<string | number, LogProgressEntry>();
+  entries.forEach((entry, index) => {
+    if (entry.chatDate && entry.chatDate > localDay) return;
+    if (mission.source === 'recommended' && entry.createdAt < mission.createdAt) return;
+    const key = entry.duplicateKey ?? index;
+    if (!distinct.has(key) || entry.tailoringNote?.trim()) distinct.set(key, entry);
+  });
+
   if (mission.templateKey === APPLICATION_TAILORING_MISSION) {
     const { totalApplications: count, tailoredApplications: tailored } = applicationCounts(
-      entries.map(({ tailoringNote }) => ({ tailoringNote: tailoringNote ?? null })),
+      [...distinct.values()].map(({ tailoringNote }) => ({ tailoringNote: tailoringNote ?? null })),
     );
     return { count, tailored, reachedTarget: count >= mission.targetCount && tailored >= APPLICATION_TAILORING_TARGET };
   }
 
-  const localDay = toLocalDateString(today);
-  const count = countQualifyingEntries(mission, entries
-    .filter(({ chatDate }) => !chatDate || chatDate <= localDay)
-    .map(({ createdAt }) => createdAt));
+  const count = distinct.size;
   return { count, tailored: null, reachedTarget: count >= mission.targetCount };
 }
 

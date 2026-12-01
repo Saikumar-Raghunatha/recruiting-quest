@@ -32,10 +32,10 @@ test('sends trimmed details and returns the confirmed milestone XP and total', a
     status: input.status, applied_on: input.appliedOn, source: input.source, contact: 'Pat',
     deadline: input.deadline, tailoring_note: 'Updated note', follow_up_at: input.followUpAt, follow_up_done: true };
   (supabase.rpc as jest.Mock).mockResolvedValue({ data: {
-    application: { ...legacyRow, ...details }, milestone_xp: 40, total: 12, status_changed: true,
+    application: { ...legacyRow, ...details }, milestone_xp: 40, total: 12, status_changed: true, counts_as_new: false,
   }, error: null });
   await expect(saveApplication('entry', input, true)).resolves.toMatchObject({
-    milestoneXp: 40, total: 12, statusChanged: true,
+    milestoneXp: 40, total: 12, statusChanged: true, countsAsNew: false,
     application: { contact: 'Pat', followUpAt: input.followUpAt, followUpDone: true },
   });
   expect(supabase.rpc).toHaveBeenCalledWith('save_my_application', {

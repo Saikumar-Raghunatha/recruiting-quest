@@ -2,6 +2,7 @@
 
 import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } from '@/game/catalog';
 import type { Recommendation, ReasonUpdate, RuleId } from '@/game/engine';
+import { logDuplicateKey } from '@/game/logDuplicates';
 import { validateLink } from '@/game/links';
 import { getLogProgress, type LogProgress, type LogProgressEntry } from '@/game/missionProgress';
 import {
@@ -421,7 +422,10 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
   if (missions.some((mission) => mission.source === 'base' && mission.status === 'locked'
     && LOG_STAGE_UNLOCK_RULES.some(({ stage }) => stage === mission.stage))) {
     const [chats, applications] = await Promise.all([listMyCoffeeChats(userId), listMyApplications(userId)]);
-    counts = { coffeeChats: chats.length, applications: applications.length };
+    counts = {
+      coffeeChats: new Set(chats.map(logDuplicateKey)).size,
+      applications: new Set(applications.map(logDuplicateKey)).size,
+    };
     const eligible = logStagesToUnlock(missions, counts);
     if (eligible.length > 0) {
       const { data, error } = await supabase.from('user_missions')
@@ -479,14 +483,14 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
 async function entriesForMission(mission: UserMission): Promise<LogProgressEntry[]> {
   switch (mission.logKind) {
     case 'application':
-      return listMyApplications(mission.userId);
+      return (await listMyApplications(mission.userId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case 'coffee_chat':
-      return listMyCoffeeChats(mission.userId);
+      return (await listMyCoffeeChats(mission.userId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case 'interview':
       return listMyInterviews(mission.userId);
     case 'offer':
       return (await listMyApplications(mission.userId))
-        .filter((row) => row.status === 'offer');
+        .filter((row) => row.status === 'offer').map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case null:
     case undefined:
       return [];

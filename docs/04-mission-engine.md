@@ -41,7 +41,7 @@ S4_REAL_INTERVIEW and S5_LOG_OUTCOME use **approval**, not log_count. They're th
 Saved log thresholds are configured in `src/game/stageUnlocks.ts`. Opening a stage makes its locked base missions available and advances `profiles.current_stage`. The app catches up existing accounts on load. Deleting logs after an unlock leaves the stage open. The coffee-chat and application missions use their own completion targets and XP.
 
 **How log_count progress is counted:**
-- **Base missions** count *all* of the user's entries of that kind. For example, 10 applications total.
+- **Base missions** count saved entries of the required kind. Applications count once per trimmed, case-insensitive company and role. Coffee chats count once per matching person and company. A tailored application pair counts toward the tailoring goal if any saved record in the pair has a nonblank note.
 - **Log 10 applications** also requires nonblank tailoring notes on at least 3 distinct applications. Adding a note to an existing application counts. Previously completed missions remain complete.
 - Coffee chats dated after the phone’s local today are excluded from current mission progress. The Add coffee chat form prevents new future-dated chats.
 - **Recommended missions** count only entries created **after the mission was created** (`entry.created_at ≥ mission.created_at`). "Log 2 more coffee chats" means 2 new ones, not old ones. No new database column is needed.

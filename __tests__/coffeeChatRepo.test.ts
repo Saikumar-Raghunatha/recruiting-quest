@@ -1,9 +1,9 @@
 // Verifies coffee chat field persistence and the friendly duplicate error.
 import { emptyCoffeeChat } from '@/game/coffeeChat';
 import { supabase } from '@/lib/supabase';
-import { createCoffeeChat, DuplicateCoffeeChatError, getCoffeeChat, updateCoffeeChat } from '@/repo/logsRepo';
+import { getCoffeeChat, saveCoffeeChat } from '@/repo/logsRepo';
 
-jest.mock('@/lib/supabase', () => ({ supabase: { from: jest.fn() } }));
+jest.mock('@/lib/supabase', () => ({ supabase: { from: jest.fn(), rpc: jest.fn() } }));
 
 const input = {
   ...emptyCoffeeChat(new Date(2026, 10, 28)),
@@ -40,23 +40,28 @@ function mockQuery(result: { data: unknown; error: unknown }) {
   return query;
 }
 
-test('writes and reads every optional detail on creation', async () => {
-  const query = mockQuery({ data: row, error: null });
-  await expect(createCoffeeChat('account', input)).resolves.toMatchObject({
-    id: 'chat', personName: 'Emma Liu', company: 'Dell', role: 'Product Lead',
-    howWeMet: 'referral', followUpDate: '2026-12-02', thankYouSent: true,
+test('writes optional fields and reports whether the saved pair is new', async () => {
+  jest.mocked(supabase.rpc).mockResolvedValue({ data: { coffee_chat: row, counts_as_new: true }, error: null } as never);
+  await expect(saveCoffeeChat(null, input)).resolves.toMatchObject({
+    countsAsNew: true, coffeeChat: {
+      id: 'chat', personName: 'Emma Liu', company: 'Dell', role: 'Product Lead',
+      howWeMet: 'referral', followUpDate: '2026-12-02', thankYouSent: true,
+    },
   });
-  expect(query.insert).toHaveBeenCalledWith({ user_id: 'account', ...columns });
+  expect(supabase.rpc).toHaveBeenCalledWith('save_my_coffee_chat', {
+    entry_id: null, details: columns, allow_duplicate: false,
+  });
 });
 
 test('persists clearing optional details on an existing chat', async () => {
   const cleared = { role_title: null, how_we_met: null, notes: null, follow_up_date: null, thank_you_sent: false };
-  const query = mockQuery({ data: { ...row, ...cleared }, error: null });
-  await expect(updateCoffeeChat('chat', {
+  jest.mocked(supabase.rpc).mockResolvedValue({ data: { coffee_chat: { ...row, ...cleared }, counts_as_new: false }, error: null } as never);
+  await expect(saveCoffeeChat('chat', {
     ...input, role: '', notes: '', howWeMet: null, followUpDate: null, thankYouSent: false,
-  })).resolves.toMatchObject({ role: null, notes: null, howWeMet: null, followUpDate: null, thankYouSent: false });
-  expect(query.update).toHaveBeenCalledWith({ ...columns, ...cleared });
-  expect(query.eq).toHaveBeenCalledWith('id', 'chat');
+  })).resolves.toMatchObject({ coffeeChat: { role: null, howWeMet: null, followUpDate: null, thankYouSent: false } });
+  expect(supabase.rpc).toHaveBeenCalledWith('save_my_coffee_chat', {
+    entry_id: 'chat', details: { ...columns, ...cleared }, allow_duplicate: false,
+  });
 });
 
 test('loads an older chat without optional details', async () => {
@@ -67,8 +72,15 @@ test('loads an older chat without optional details', async () => {
   });
 });
 
-test('surfaces duplicate writes on both add and edit', async () => {
-  mockQuery({ data: null, error: { code: '23505', message: 'COFFEE_CHAT_DUPLICATE' } });
-  await expect(createCoffeeChat('account', input)).rejects.toThrow(DuplicateCoffeeChatError);
-  await expect(updateCoffeeChat('chat', input)).rejects.toThrow(DuplicateCoffeeChatError);
+test('shows the matching date and saves a confirmed duplicate without new credit', async () => {
+  jest.mocked(supabase.rpc).mockResolvedValueOnce({
+    data: { duplicate: { person_name: 'Emma Liu', company: 'Dell', chat_date: '2026-11-13' } }, error: null,
+  } as never).mockResolvedValueOnce({ data: { coffee_chat: row, counts_as_new: false }, error: null } as never);
+  await expect(saveCoffeeChat(null, input)).rejects.toMatchObject({
+    message: "You've already logged a chat with Emma Liu at Dell on Nov 13. Add another?",
+  });
+  await expect(saveCoffeeChat(null, input, true)).resolves.toMatchObject({ countsAsNew: false });
+  expect(supabase.rpc).toHaveBeenLastCalledWith('save_my_coffee_chat', {
+    entry_id: null, details: columns, allow_duplicate: true,
+  });
 });

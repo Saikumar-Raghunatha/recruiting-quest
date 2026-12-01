@@ -21,10 +21,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
 import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
 import { applicationSources, jobLink, validateApplication, type ApplicationSource } from '@/game/application';
+import { runWithSaveLock } from '@/game/logDuplicates';
 import { followUpPrompt } from '@/game/followUp';
 import { coffeeChatOrigins, emptyCoffeeChat, parseCoffeeChatDraft, validateCoffeeChat, type CoffeeChatFields } from '@/game/coffeeChat';
 import {
-  createCoffeeChat,
   createInterview,
   deleteApplication,
   deleteCoffeeChat,
@@ -37,7 +37,7 @@ import {
   listMyApplications,
   saveApplication,
   updateApplicationFollowUp,
-  updateCoffeeChat,
+  saveCoffeeChat,
   updateInterview,
   type Application,
   type ApplicationInput,
@@ -101,6 +101,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const isMutating = useRef(false);
+  const savedOnce = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -483,8 +484,23 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     setChatSuccess((current) => ({ ...current, pending: false, xp, progress }));
   }
 
-  async function handleSave(allowDuplicate = false) {
-    if (!session || isMutating.current) return;
+  async function saveWithDuplicateConfirmation<T>(save: (allowDuplicate: boolean) => Promise<T>): Promise<T | null> {
+    try {
+      return await save(false);
+    } catch (error) {
+      if (!(error instanceof DuplicateApplicationError || error instanceof DuplicateCoffeeChatError)) throw error;
+      const accepted = await new Promise<boolean>((resolve) => {
+        Alert.alert(error.message, undefined, [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: error instanceof DuplicateCoffeeChatError ? 'Add anyway' : 'Save anyway', onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+      });
+      return accepted ? save(true) : null;
+    }
+  }
+
+  async function handleSave() {
+    if (!session || isMutating.current || savedOnce.current) return;
     setFormError(null);
     if (!validate()) {
       if (kind === 'coffee_chat' || kind === 'application') {
@@ -493,9 +509,11 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       }
       return;
     }
+    await runWithSaveLock(isMutating, () => submitEntry(session.user.id));
+  }
 
-    const logSources: XpSource[] = isEditing ? [] : [{ kind: 'log_entry', entryKind: kind }];
-    isMutating.current = true;
+  async function submitEntry(userId: string) {
+    const logSources: XpSource[] = [];
     Keyboard.dismiss();
     setIsSaving(true);
     let submittedDraft: string | null = null;
@@ -507,7 +525,11 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           appliedOn: toLocalDateString(date), status, source, contact, deadline,
           followUpAt: applicationFollowUpAt, followUpDone: applicationFollowUpDone,
         };
-        const { application, milestoneXp, total, statusChanged } = await saveApplication(id ?? null, input, allowDuplicate);
+        const saved = await saveWithDuplicateConfirmation((allow) => saveApplication(id ?? null, input, allow));
+        if (!saved) { setIsSaving(false); return; }
+        savedOnce.current = true;
+        const { application, milestoneXp, total, statusChanged, countsAsNew } = saved;
+        if (countsAsNew) logSources.push({ kind: 'log_entry', entryKind: 'application' });
         syncApplicationReminder(application.id, application);
         const celebration = statusChanged ? APPLICATION_CELEBRATIONS[application.status] : undefined;
         const confirmation = { title: isEditing ? 'Application updated' : `Application ${total} logged`, celebration };
@@ -527,9 +549,11 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
             setDraftError('Could not read the draft on this device.');
           }
         }
-        savedCoffeeChat = isEditing && id
-          ? await updateCoffeeChat(id, coffeeChat)
-          : await createCoffeeChat(session.user.id, coffeeChat);
+        const saved = await saveWithDuplicateConfirmation((allow) => saveCoffeeChat(id ?? null, coffeeChat, allow));
+        if (!saved) { setIsSaving(false); return; }
+        savedOnce.current = true;
+        savedCoffeeChat = saved.coffeeChat;
+        if (saved.countsAsNew) logSources.push({ kind: 'log_entry', entryKind: 'coffee_chat' });
       } else if (kind === 'interview') {
         const input = {
           applicationId,
@@ -539,21 +563,14 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           outcome,
         };
         if (isEditing && id) await updateInterview(id, input);
-        else await createInterview(session.user.id, input);
+        else {
+          await createInterview(userId, input);
+          logSources.push({ kind: 'log_entry', entryKind: 'interview' });
+        }
+        savedOnce.current = true;
       }
     } catch (err) {
-      if (err instanceof DuplicateApplicationError) {
-        Alert.alert(err.message, undefined, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Save anyway', onPress: () => void handleSave(true) },
-        ], { cancelable: true });
-      } else if (err instanceof DuplicateCoffeeChatError) {
-        setFieldErrors((current) => ({ ...current, personName: err.message }));
-        formScroll.current?.scrollTo({ y: 0 });
-      } else {
-        setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
-      }
-      isMutating.current = false;
+      setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
       setIsSaving(false);
       return;
     }

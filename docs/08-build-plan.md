@@ -200,7 +200,7 @@ Should items (photo evidence, challenge, XP chart, bots) start only after Step 1
 - In Log → Coffee chats, tap **+**, then **Save** with blank name and company. Both fields show errors. The chat date picker blocks tomorrow. A follow-up date may be in the future.
 - Use the keyboard’s **Next** key from name through company and role to notes. Every focused input stays above the keyboard. Tap a blank area to dismiss it. Check both device themes.
 - Fill or toggle every optional field. Close and reopen **Add coffee chat** to verify the draft. Save and check the XP and mission count on the confirmation, then open **Add coffee chat** again to confirm it starts blank.
-- Try the same name and chat date with different case, spacing, or company. Check the inline duplicate message. Open the original from the list, edit its details, reopen it, then delete it.
+- Try the same person and company with different case or spaces, on the same date and a different date. Check the duplicate confirmation with the original chat date. A different company is a separate match. Open the original from the list, edit its details, reopen it, then delete it.
 - With Dev tools enabled on a demo account, tap **Unlock all stages** and add three distinct qualifying chats. Check that **Log 3 coffee chats** completes on its own.
 
 ### Step 12 follow-up – Coffee chat reminders
@@ -230,7 +230,7 @@ Apply [the application details migration](../supabase/migrations/20261130_applic
 
 - Open **Log → Applications → Add application**. Tap **Save** with blank company and role and verify both inline errors. Use **Next** through company, role, link, contact and tailoring note. Tap a blank area to dismiss the keyboard. Check both device themes and verify tomorrow is unavailable for **Applied on**.
 - Enter a job link without a scheme and save all optional fields. Confirm **Application N logged** and XP, tap **Done**, and reopen the row. Check the saved values and test **Open job link** in Log. Enter `http://example.com` and verify the inline HTTPS error. Tap a source twice to clear it.
-- Add the same company, role and applied date with different capitalization or spacing. Cancel the first duplicate warning, then confirm it on a second attempt. Change a saved entry to Responded (+10 XP), Interviewing (+40 XP), Offer (+100 XP), then Rejected (+0 XP). Re-save, toggle back, and delete and re-add the same application, then verify earned milestone XP is never paid again.
+- Add the same company and role with different capitalization, spacing, or applied date. Cancel the first duplicate warning, then confirm it on a second attempt. Change a saved entry to Responded (+10 XP), Interviewing (+40 XP), Offer (+100 XP), then Rejected (+0 XP). Re-save, toggle back, and delete and re-add the same application, then verify earned milestone XP is never paid again.
 - Choose each reminder shortcut and confirm the local date and default time. Use the custom sheet to verify Morning, Afternoon, Evening and a custom time. Set a reminder a few minutes ahead, background the app and check that one alert says **Time to follow up on [Role] at [Company]**. Edit the role and snooze another alert and verify only the updated notification arrives. Mark one reminder done and delete another application, and verify neither original alert arrives.
 - On an account with the old reminder setting off, confirm the renamed **Follow-up reminders** switch stays off and both kinds of phone alerts are suppressed. Turn it on and verify both schedule without duplicates. On a squadmate’s phone, verify that a newly logged application still counts toward squad progress.
 
@@ -251,3 +251,13 @@ Apply [the application details migration](../supabase/migrations/20261130_applic
 - On a fresh Stage 2 account, check **Log 2 coffee chats to unlock (0 of 2)**. Save one chat and check **1 of 2**. Save a second and check that Apply opens immediately, Journey celebrates once, and **Log 3 coffee chats** still has one chat to go.
 - With Apply open and no applications, check **Log 1 application to unlock (0 of 1)**. Save an application and verify Interview opens while **Launch 10 Applications** still has its own targets. In a separate run, save the application first and check it counts as soon as Apply opens.
 - Delete the logs that earned the unlocks. Reopen Journey and verify Apply and Interview stay open without another celebration. Finish both logging missions and verify their existing rewards. On an account with an eligible saved history, open Journey and confirm the appropriate stages are already open.
+
+### Step 12 follow-up – Review duplicate entries
+
+Apply [the log duplicates migration](../supabase/migrations/20261201_log_duplicates.sql) after the application and coffee-chat details migrations.
+
+✅ Accept on a demo phone
+
+- Try the same trimmed, case-insensitive person and company on the same date and a different date. Verify **Cancel** leaves the log unchanged and **Add anyway** saves a visible repeat with no extra per-entry XP or mission progress. Repeat for an application using the same company and role.
+- Tap **Save** twice rapidly, including during a duplicate warning. Verify one save and one reward at most.
+- Open **Review duplicate entries** in Log. Cancel a delete and a merge, then merge a group with notes and a pending reminder. Verify the most complete entry remains with missing details filled, and verify the reminder follows it. Delete another duplicate after confirming and check the remaining record and its progress.
