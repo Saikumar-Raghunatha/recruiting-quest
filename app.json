@@ -8,7 +8,8 @@
     "scheme": "recruitingquest",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.saikumar.recruitingquest"
     },
     "android": {
       "adaptiveIcon": {
