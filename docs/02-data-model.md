@@ -307,6 +307,8 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 ## 6. Security rules (RLS) in plain words
 
+Every table below also needs a plain Postgres `GRANT` to the `authenticated` role for the operations it uses (`schema.sql`'s RLS section does this explicitly for all of them) — RLS alone only restricts *which rows* a query can see or touch, not whether the operation is allowed on the table at all. Without the grant, a query fails with "permission denied for table X" (Postgres error `42501`) before RLS is ever evaluated, which reads very differently from an RLS-driven "0 rows" result. This came up for real: an existing project missed these grants on the original base tables (never explicit before, only relying on a new-project default) and `applications` reads failed with exactly that error.
+
 | Table | Read | Write |
 |---|---|---|
 | squads | members of that squad, including its archive | mutate through active-squad RPCs |

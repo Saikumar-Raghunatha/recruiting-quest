@@ -543,6 +543,26 @@ alter table xp_events enable row level security;
 alter table user_badges enable row level security;
 alter table activity_feed enable row level security;
 
+-- Every policy below assumes the `authenticated` role can at least attempt these
+-- statements on these tables — RLS (the policies that follow) is what actually restricts
+-- *which* rows each person can see or touch, this is just "is this operation allowed on
+-- this table at all" (fixes "permission denied for table X", Postgres error 42501, which
+-- is a pre-RLS check — RLS alone silently returns 0 rows for SELECT, it never raises that
+-- error). Normally a new Supabase project grants this by default for anything created as
+-- `postgres`, so this was previously left implicit; made explicit here so schema.sql does
+-- not depend on that platform default actually being in effect for a given project.
+grant select, insert, update on profiles to authenticated;
+grant select on squads to authenticated;
+grant select, insert, update on user_missions to authenticated;
+grant select, insert on evidence to authenticated;
+grant select, insert, update on confirmation_requests to authenticated;
+grant select, insert, update, delete on applications to authenticated;
+grant select, insert, update, delete on coffee_chats to authenticated;
+grant select, insert, update, delete on interviews to authenticated;
+grant select, insert on xp_events to authenticated;
+grant select, insert on user_badges to authenticated;
+grant select, insert on activity_feed to authenticated;
+
 -- --- profiles: read yourself + squadmates; write only your own row --------
 -- NOTE: bot profiles (is_bot = true) have no auth.uid() of their own, so a
 -- policy for "who may create/edit a bot row" is deferred to the Should item
