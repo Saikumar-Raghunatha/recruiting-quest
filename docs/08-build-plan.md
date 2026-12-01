@@ -319,3 +319,13 @@ Enable enhanced push security on the Expo project and add its access token to Su
 
 - In Journey, verify one daily streak chip with no weekly chip. Start with a fresh account, then log one and two consecutive active days and check the labels.
 - On a small phone in both themes, tap the info icon. Check **Current streak**, **Best streak**, **Best week**, the activity rule, and **Close** at a large text size. Multiple actions on one local date count once toward the best Monday–Sunday week. A freeze carries a daily run without adding an active day.
+
+### Step 12 follow-up – Sponsorship Board
+
+Apply `20261201_sponsorship_board.sql` in Supabase SQL Editor. On the demo phones:
+
+1. In Squad, open **Sponsorship Board**. Add a yes report with two visa types. Check that company, status and evidence type are required, **Other** requires a note, HTTP links are rejected, and the date defaults to today. Verify the first valid report awards 15 XP.
+2. In the same squad on another phone, verify the report shows **a squadmate**. Add a no report with an older date for the same company, then verify **Mixed reports**, the latest status and date, and both reports. Try company, status, and visa filters. Add a report older than 12 months for another company and check **Stale**.
+3. Confirm the first report on the second phone and check the 5 XP award, incremented count, and disabled repeat action. Verify the original reporter cannot confirm. Use four qualifying board actions in one day and check that all save, with XP on the first three only.
+4. Type the company in the application and coffee chat forms and follow the badge to the matching card. Try an unreported company and follow **Add what you know** to the prefilled form. Verify back navigation preserves the log draft.
+5. Check the disclaimer on the board and every card. Copy the **Ask the recruiter** question. Switch to another squad and verify its board and log badge do not show the first squad’s reports.

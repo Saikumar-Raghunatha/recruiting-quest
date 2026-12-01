@@ -275,6 +275,12 @@ export default function SquadScreen() {
           <Text style={styles.rowTitle}>🎉 Encouragements</Text>
           <Text style={styles.rowAction}>{unreadCount > 0 ? `${unreadCount} new` : 'View'}</Text>
         </AccessiblePressable>
+        {squad ? (
+          <AccessiblePressable style={styles.row} onPress={() => router.push('/sponsorship-board')}>
+            <Text style={styles.rowTitle}>Sponsorship Board</Text>
+            <Text style={styles.rowAction}>View</Text>
+          </AccessiblePressable>
+        ) : null}
         {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}

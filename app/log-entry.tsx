@@ -14,6 +14,7 @@ import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
 import { FollowUpReminderField } from '@/components/FollowUpReminderField';
 import { FollowUpStatus } from '@/components/FollowUpStatus';
+import { SponsorshipCompanyBadge } from '@/components/SponsorshipCompanyBadge';
 import { StackScrollView } from '@/components/StackScrollView';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
@@ -882,6 +883,7 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
             onChangeText={(value) => { setCompany(value); clearFieldError('company'); }}
             error={fieldErrors.company} onFocus={() => keepInputVisible(companyInput.current)}
             returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
+          <SponsorshipCompanyBadge company={company} squadId={squadId} />
           <TextField ref={roleInput} label="Role (required)" value={role}
             onChangeText={(value) => { setRole(value); clearFieldError('role'); }}
             error={fieldErrors.role} onFocus={() => keepInputVisible(roleInput.current)}
@@ -971,6 +973,7 @@ function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryPara
           <TextField ref={companyInput} label="Company (required)" value={coffeeChat.company}
             onChangeText={(value) => changeCoffeeChat('company', value)} error={fieldErrors.company}
             onFocus={() => keepInputVisible(companyInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
+          <SponsorshipCompanyBadge company={coffeeChat.company} squadId={squadId} />
           <TextField ref={roleInput} label="Role or title (optional)" value={coffeeChat.role}
             onChangeText={(value) => changeCoffeeChat('role', value)}
             onFocus={() => keepInputVisible(roleInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => notesInput.current?.focus()} />

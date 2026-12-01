@@ -228,6 +228,7 @@ function RootNavigator() {
       <Stack.Screen name="archived-squads" options={{ headerShown: true, title: 'Archived squads' }} />
       <Stack.Screen name="encouragements" options={{ headerShown: true, title: 'Encouragements' }} />
       <Stack.Screen name="join-squad" />
+      <Stack.Screen name="sponsorship-board" options={{ headerShown: true, title: 'Sponsorship Board' }} />
       <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
       <Stack.Screen
         name="log-entry"

@@ -76,6 +76,8 @@ Every XP gain is written as one `xp_events` row with a readable `reason`. `membe
 
 ---
 
+Sponsorship Board contributions award 15 XP for a new report and 5 XP for confirming another member’s report. A shared cap of three board awards applies per membership per local day. Entries and confirmations can still be saved after the cap. The awards are private and use the existing membership XP ledger.
+
 ## 4. Streaks
 
 - An **active day** has at least one completed mission or one newly saved application, coffee chat, or interview. Use the completion or creation timestamp in the device’s current local timezone. The date entered on a log can be earlier. An XP cap has no effect on eligibility.

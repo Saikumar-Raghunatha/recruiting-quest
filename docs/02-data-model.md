@@ -364,6 +364,15 @@ If the receiver doesn't currently have that mission open, the referral is still 
 
 ---
 
+### Sponsorship Board
+
+| Table | Data |
+|---|---|
+| `sponsorship_reports` | Squad, company and normalized company key, optional role type, reporter, sponsorship status, visa types, evidence type, note and optional HTTPS link, report date, name visibility (off by default), creation time, awarded XP, and the award’s time zone. |
+| `sponsorship_confirmations` | One row per report and confirmer, with creation time, awarded XP, and the award’s time zone. The report foreign key cascades. |
+
+App clients use RPCs. Active squad members can list summaries with each confirmation count and their own confirmation flag. Anonymous reports omit the reporter’s identity from peer responses. The raw tables and confirmation user IDs have no direct client access. Writes verify active membership, and confirmation rejects the reporter and a repeat returns success without another award. Identical report retries reuse the original report. Both award types use one three-award cap per member and squad per local calendar day. The first award’s time zone governs that award day until it ends.
+
 ## 5. Things the app calculates (not stored)
 
 | Value | How |
