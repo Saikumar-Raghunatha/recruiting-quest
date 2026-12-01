@@ -79,7 +79,7 @@ export default function SquadScreen() {
     if (toFetch.length === 0) return;
     toFetch.forEach((request) => fetchedTitleIdsRef.current.add(request.userMissionId));
 
-    Promise.all(toFetch.map((request) => getMissionById(request.userMissionId)))
+    Promise.all(toFetch.map((request) => getMissionById(request.userMissionId, request.squadId)))
       .then((results) => {
         setReviewMissions((prev) => {
           const next = { ...prev };

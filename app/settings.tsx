@@ -129,13 +129,15 @@ function AccountSettings() {
   }
 
   function confirmReset() {
-    Alert.alert('Reset your progress?', 'This clears your recruiting logs, mission progress, XP, and badges. Your account and squads stay.', [
+    if (!profile?.squadId) return;
+    const squadId = profile.squadId;
+    Alert.alert('Reset your progress?', 'This clears your recruiting logs, mission progress, XP, and badges for the selected squad. Your account and squads stay.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Reset progress', style: 'destructive', onPress: () => void run('data', async () => {
         await resetMyProgress();
         void refresh();
         try {
-          followUps.clearReminders();
+          followUps.clearReminders(squadId);
         } catch {
           return 'Progress reset. Could not clear local follow-up reminders. Restart the app to sync the reminders.';
         }
@@ -224,7 +226,7 @@ function AccountSettings() {
       </Section>
 
       <Section title="Notifications">
-        <AccessibleSwitch label="Coffee chat follow-up reminders" value={followUps.enabled} disabledReason={busyReason}
+        <AccessibleSwitch label="Follow-up reminders" value={followUps.enabled} disabledReason={busyReason}
           onValueChange={(enabled) => void run('notifications', async () => followUps.setEnabled(enabled),
             'Could not change follow-up reminders. Try again.')} />
         {defaultTimeDraft !== null ? (
@@ -243,7 +245,7 @@ function AccountSettings() {
           <Button label={`Default reminder time · ${followUpTimeLabel(followUps.defaultTime)}`} variant="secondary"
             disabledReason={busyReason} onPress={() => setDefaultTimeDraft(followUps.defaultTime)} />
         )}
-        <FollowUpStatus allowPrompt={followUps.reminders.length > 0} />
+        <FollowUpStatus allowPrompt={followUps.reminders.length > 0 || followUps.applicationReminders.length > 0} />
         {message('notifications')}
         <AccessibleSwitch label="Daily reminder" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />
         <AccessibleSwitch label="Squad activity" value={false} onValueChange={() => {}} disabledReason={COMING_SOON} />

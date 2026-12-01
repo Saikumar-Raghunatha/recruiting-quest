@@ -13,8 +13,9 @@ import { localDay } from '@/utils/dates';
 
 const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-export function FollowUpPickerSheet({ initial, visible, onClose, onDismiss, onSelect }: {
+export function FollowUpPickerSheet({ initial, visible, onClose, onDismiss, onSelect, neutralToday = false }: {
   initial: Date;
+  neutralToday?: boolean;
   visible: boolean;
   onDismiss: () => void;
   onClose: () => void;
@@ -83,7 +84,7 @@ export function FollowUpPickerSheet({ initial, visible, onClose, onDismiss, onSe
                   <View key={number} style={styles.cell}>
                     <AccessiblePressable accessibilityLabel={date.toLocaleDateString(undefined, { dateStyle: 'full' })}
                       accessibilityState={{ selected }} disabled={past} onPress={() => { setDay(date); setError(null); }}
-                      style={[styles.day, date.getTime() === today.getTime() && styles.today, selected && styles.selected]}>
+                      style={[styles.day, date.getTime() === today.getTime() && (neutralToday ? styles.neutralToday : styles.today), selected && styles.selected]}>
                       <Text style={[styles.ink, past && styles.disabled, selected && styles.selectedInk]}>{number}</Text>
                     </AccessiblePressable>
                   </View>
@@ -115,6 +116,7 @@ const useStyles = createThemedStyles((colors) => ({
   weekday: { width: '14.2857%', textAlign: 'center', color: colors.textMuted, fontSize: fontSizes.sm },
   cell: { width: '14.2857%', minHeight: minTapTarget, alignItems: 'center', justifyContent: 'center' },
   day: { alignItems: 'center', borderRadius: radii.pill },
+  neutralToday: { borderWidth: 1, borderColor: colors.controlBorder },
   today: { borderWidth: 1, borderColor: colors.accentButton },
   selected: { backgroundColor: colors.accentButton },
   selectedInk: { color: colors.textOnAccent },

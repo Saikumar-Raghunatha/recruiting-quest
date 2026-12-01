@@ -36,18 +36,20 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
   const styles = useStyles();
   const router = useRouter();
   const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, refreshMissions } = useGame();
-  const { members, myRequests: requests } = useSquad();
-  const [banner, setBanner] = useState<BannerPayload | null>(null);
+  const { members, myRequests } = useSquad();
+  const [storedBanner, setBanner] = useState<{ squadId: string; payload: BannerPayload } | null>(null);
+  const banner = storedBanner?.squadId === profile?.squadId ? storedBanner?.payload ?? null : null;
 
   const prevRequestsRef = useRef<Map<string, ConfirmationRequest>>(new Map());
-  const hasRunRef = useRef(false);
+  const lastSquad = useRef<string | null>(null);
 
   useEffect(() => {
     const userId = profile?.id;
     if (!userId) return;
 
+    const requests = myRequests.filter(({ squadId }) => squadId === profile.squadId);
     const prevMap = prevRequestsRef.current;
-    const isFirstRun = !hasRunRef.current;
+    const isFirstRun = lastSquad.current !== profile.squadId;
 
     for (const request of requests) {
       const prev = prevMap.get(request.id);
@@ -55,14 +57,14 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
       // I'm the assigned reviewer, and this request just arrived live.
       if (!isFirstRun && !prev && request.reviewerId === userId && request.status === 'pending') {
         const requesterName = members.find((m) => m.id === request.requesterId)?.displayName?.trim() || 'A squadmate';
-        getMissionById(request.userMissionId)
+        getMissionById(request.userMissionId, request.squadId)
           .then((mission) => {
-            setBanner({
+            setBanner({ squadId: request.squadId, payload: {
               kind: 'review_request',
               requestId: request.id,
               requesterName,
               mission,
-            });
+            } });
           })
           .catch(() => undefined);
       }
@@ -86,12 +88,12 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
 
         if (!isFirstRun) {
           const reviewerName = members.find((m) => m.id === request.reviewerId)?.displayName?.trim() || 'Your squadmate';
-          setBanner({
+          setBanner({ squadId: request.squadId, payload: {
             kind: 'answered',
             approved: request.status === 'approved',
             reviewerName,
             mission: mission ?? null,
-          });
+          } });
         }
       }
     }
@@ -100,8 +102,8 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
       request.requesterId !== userId || request.status === 'pending'
       || missions.some((mission) => mission.id === request.userMissionId)
     ).map((request) => [request.id, request]));
-    hasRunRef.current = true;
-  }, [requests, profile?.id, members, missions, getMissionById, completeApprovalMission, refreshMissions]);
+    lastSquad.current = profile.squadId;
+  }, [myRequests, profile?.id, profile?.squadId, members, missions, getMissionById, completeApprovalMission, refreshMissions]);
 
   useEffect(() => {
     if (!banner) return undefined;

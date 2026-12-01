@@ -1,12 +1,18 @@
-// Opens the signed-in user's coffee chat when its notification is tapped.
+// Opens Journey or the saved interview when the signed-in user taps a reminder.
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 import { followUpFromResponse, supportsFollowUpNotifications } from './nativeNotifications';
 
-export function useFollowUpNavigation(userId: string | null) {
+export function useFollowUpNavigation(userId: string | null, onMainTabs: boolean) {
   const router = useRouter();
+  const openJourney = useEffectEvent((key: string) => {
+    const destination = { pathname: '/(tabs)/journey' as const, params: { followUpNudge: key } };
+    // Tabs can't handle a stack pop. A modal above the tabs needs the pop to reuse them.
+    if (onMainTabs) router.navigate(destination);
+    else router.dismissTo(destination);
+  });
   useEffect(() => {
     if (!userId || !supportsFollowUpNotifications) return;
     let active = true;
@@ -20,7 +26,12 @@ export function useFollowUpNavigation(userId: string | null) {
       if (key === handled) return;
       handled = key;
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
-      router.push({ pathname: '/log-entry', params: { kind: 'coffee_chat', id: target.chatId, reminder: '1' } });
+      if (target.interviewId) {
+        router.navigate({
+          pathname: '/log-entry',
+          params: { kind: 'interview', id: target.interviewId, interviewSquad: target.squadId },
+        });
+      } else openJourney(key);
     }
 
     const listener = Notifications.addNotificationResponseReceivedListener(open);
@@ -29,5 +40,5 @@ export function useFollowUpNavigation(userId: string | null) {
       active = false;
       listener.remove();
     };
-  }, [router, userId]);
+  }, [userId]);
 }

@@ -15,7 +15,7 @@ export function FollowUpStatus({ allowPrompt = false }: { allowPrompt?: boolean 
       <Button label="Retry notifications" variant="secondary" onPress={refreshNotifications} />
     </View>
   );
-  if (!enabled) return <Text style={styles.note}>Phone alerts are off in Settings. Reminders still appear in Log.</Text>;
+  if (!enabled) return <Text style={styles.note}>Phone alerts and Journey nudges are off. Reminders still appear in Log.</Text>;
   if (permission === 'unavailable') return <Text style={styles.note}>Reminders appear in Log on this device.</Text>;
   if (permission === 'denied') return (
     <View style={styles.group}>

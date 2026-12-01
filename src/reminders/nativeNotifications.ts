@@ -1,4 +1,4 @@
-// Adapts Expo's local notification and tap APIs for coffee chat reminders.
+// Adapts Expo's local notification and tap APIs for follow-up reminders.
 import * as Notifications from 'expo-notifications';
 import storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
@@ -31,7 +31,7 @@ function permissionStatus(result: Notifications.NotificationPermissionsStatus): 
 async function ensureChannel() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channelId, {
-      name: 'Coffee chat follow-ups',
+      name: 'Follow-up reminders',
       importance: Notifications.AndroidImportance.HIGH,
     });
   }
@@ -68,22 +68,25 @@ export const followUpNotificationPort: FollowUpPort = {
       .map(({ identifier, content }) => ({
         id: identifier,
         userId: String(content.data?.userId ?? ''),
-        chatId: String(content.data?.chatId ?? ''),
+        ...(typeof content.data?.interviewId === 'string' && typeof content.data?.squadId === 'string'
+          ? { interviewId: content.data.interviewId, squadId: content.data.squadId }
+          : typeof content.data?.applicationId === 'string'
+          ? { applicationId: content.data.applicationId }
+          : { chatId: String(content.data?.chatId ?? '') }),
         at: String(content.data?.at ?? ''),
         title: content.title ?? '',
         note: content.subtitle || content.body || null,
       }));
   },
-  async schedule({ id, title, note, at, userId, chatId }) {
+  async schedule({ id, title, note, at, userId, chatId, applicationId, interviewId, squadId }) {
     await ensureChannel();
     if (Date.parse(at) <= Date.now()) return;
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: {
         title,
-        subtitle: Platform.OS === 'ios' ? note ?? undefined : undefined,
-        body: Platform.OS === 'android' ? note ?? undefined : undefined,
-        data: { userId, chatId, at },
+        body: note ?? undefined,
+        data: { userId, at, ...(interviewId ? { interviewId, squadId } : applicationId ? { applicationId } : { chatId }) },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -101,6 +104,10 @@ export function followUpFromResponse(response: Notifications.NotificationRespons
   const { identifier, content } = response.notification.request;
   if (!identifier.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX)
     || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
-  const { userId, chatId } = content.data ?? {};
-  return typeof userId === 'string' && typeof chatId === 'string' && chatId ? { userId, chatId, identifier } : null;
+  const { userId, chatId, interviewId, squadId } = content.data ?? {};
+  if (typeof userId !== 'string') return null;
+  if (typeof interviewId === 'string' && interviewId && typeof squadId === 'string' && squadId) {
+    return { userId, interviewId, squadId, identifier };
+  }
+  return typeof chatId === 'string' && chatId ? { userId, chatId, identifier } : null;
 }

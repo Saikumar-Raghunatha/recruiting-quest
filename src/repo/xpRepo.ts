@@ -3,7 +3,7 @@
 // `activity_feed` writer other repos reuse for the feed items processEvent writes.
 
 import { buildStreakHistory, type StreakHistory } from '@/game/streaks';
-import { PER_ENTRY_REASON_PREFIX, type XpLedgerEvent } from '@/game/xp';
+import type { XpLedgerEvent } from '@/game/xp';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { UserFacingError } from '@/utils/userFacingError';
@@ -18,58 +18,22 @@ export type ActivityFeedType =
   | 'rejected'
   | 'joined_squad'
   | 'application_logged'
+  | 'interview_logged'
   | 'raid_complete';
 
-export async function insertXpEvent(
-  userId: string,
-  amount: number,
-  reason: string,
-  userMissionId?: string,
-  sourceId?: string,
-): Promise<boolean> {
-  // Older mission XP rows have random IDs. Check their mission link before inserting.
-  if (userMissionId && await hasXpEvent(userId, 'user_mission_id', userMissionId)) return false;
-
-  // Reuse the source UUID so concurrent inserts can never both win the primary key.
-  const eventId = userMissionId ?? sourceId;
-  const { error } = await supabase.from('xp_events').insert({
-    ...(eventId ? { id: eventId } : {}),
-    user_id: userId,
-    amount,
-    reason,
-    user_mission_id: userMissionId ?? null,
+export async function awardReviewXp(squadId: string, requestId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('award_my_review_xp', {
+    target_squad: squadId, request_id: requestId, local_zone: localStreakTimeZone(),
   });
-
   if (error) {
-    if (error.code === '23505' && eventId &&
-      await hasXpEvent(userId, userMissionId ? 'user_mission_id' : 'id', eventId, sourceId ? reason : undefined)) {
-      return false;
-    }
-    logSupabaseError('xpRepo.insertXpEvent', error);
-    throw new UserFacingError('Could not save your XP. Check your connection and try again.');
+    logSupabaseError('xpRepo.awardReviewXp', error);
+    throw new UserFacingError('Could not save your XP. Try again.');
   }
-  return true;
+  return data as number;
 }
 
-async function hasXpEvent(
-  userId: string,
-  column: 'id' | 'user_mission_id',
-  value: string,
-  reason?: string,
-): Promise<boolean> {
-  let query = supabase.from('xp_events').select('id').eq('user_id', userId).eq(column, value);
-  if (reason) query = query.eq('reason', reason);
-  const { data, error } = await query.limit(1).maybeSingle();
-  if (error) {
-    logSupabaseError('xpRepo.hasXpEvent', error);
-    throw new UserFacingError('Could not check your XP history. Check your connection and try again.');
-  }
-  return data !== null;
-}
-
-/** Claims the display receipt for a completed personal mission already paid by the database. */
-export async function awardMissionXp(missionId: string): Promise<number> {
-  const { data, error } = await supabase.rpc('award_mission_xp', { mission: missionId });
+export async function awardMissionXp(missionId: string, squadId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('award_mission_xp', { mission: missionId, target_squad: squadId });
   if (error) {
     logSupabaseError('xpRepo.awardMissionXp', error);
     throw new UserFacingError('Could not save mission XP. Try again.');
@@ -77,8 +41,20 @@ export async function awardMissionXp(missionId: string): Promise<number> {
   return data as number;
 }
 
-export async function syncMyXp(): Promise<number> {
-  const { data, error } = await supabase.rpc('sync_my_xp');
+export async function isMissionXpShared(userId: string, squadId: string, missionId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('xp_events').select('id')
+    .eq('user_id', userId).eq('squad_id', squadId).eq('user_mission_id', missionId).eq('shared', true)
+    .limit(1).maybeSingle();
+  return !error && data !== null;
+}
+
+export async function hasPrivateProgress(squadId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('has_private_membership_progress', { target_squad: squadId });
+  return Boolean(error || data);
+}
+
+export async function syncMyXp(squadId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('sync_my_xp', { target_squad: squadId });
 
   if (error) {
     logSupabaseError('xpRepo.syncMyXp', error);
@@ -93,8 +69,8 @@ function localStreakTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-async function getMyStreakSnapshot(localZone: string): Promise<StreakSnapshot> {
-  const { data, error } = await supabase.rpc('my_streak_snapshot', { local_zone: localZone });
+async function getMyStreakSnapshot(squadId: string, localZone: string): Promise<StreakSnapshot> {
+  const { data, error } = await supabase.rpc('my_streak_snapshot', { target_squad: squadId, local_zone: localZone });
   if (error) {
     logSupabaseError('xpRepo.getMyStreakSnapshot', error);
     throw new UserFacingError('Could not refresh your streak. Try again.');
@@ -102,22 +78,22 @@ async function getMyStreakSnapshot(localZone: string): Promise<StreakSnapshot> {
   return data as StreakSnapshot;
 }
 
-export async function getMyStreakDays() {
-  return getMyStreakSnapshot(localStreakTimeZone());
+export async function getMyStreakDays(squadId: string) {
+  return getMyStreakSnapshot(squadId, localStreakTimeZone());
 }
 
-export async function getMyStreak(today = new Date()): Promise<StreakHistory> {
-  const snapshot = await getMyStreakDays();
+export async function getMyStreak(squadId: string, today = new Date()): Promise<StreakHistory> {
+  const snapshot = await getMyStreakDays(squadId);
   return buildStreakHistory(snapshot.active_days, snapshot.frozen_days, today);
 }
 
-export async function syncMyStreak(awardMilestones = true) {
+export async function syncMyStreak(squadId: string, awardMilestones = true) {
   const localZone = localStreakTimeZone();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const snapshot = await getMyStreakSnapshot(localZone);
+    const snapshot = await getMyStreakSnapshot(squadId, localZone);
     const streak = buildStreakHistory(snapshot.active_days, snapshot.frozen_days);
     const { data, error } = await supabase.rpc('sync_my_streak', {
-      local_zone: localZone,
+      target_squad: squadId, local_zone: localZone,
       observed: snapshot,
       award_milestones: awardMilestones,
     });
@@ -130,8 +106,8 @@ export async function syncMyStreak(awardMilestones = true) {
   throw new UserFacingError('Could not save your streak. Try again.');
 }
 
-export async function useMyStreakFreeze(): Promise<void> {
-  const { error } = await supabase.rpc('use_my_streak_freeze', { local_zone: localStreakTimeZone() });
+export async function useMyStreakFreeze(squadId: string): Promise<void> {
+  const { error } = await supabase.rpc('use_my_streak_freeze', { target_squad: squadId, local_zone: localStreakTimeZone() });
   if (error?.message === 'STREAK_FREEZE_UNAVAILABLE') {
     throw new UserFacingError('A freeze is no longer available for yesterday.');
   }
@@ -146,60 +122,12 @@ export async function useMyStreakFreeze(): Promise<void> {
  * (docs/05 §2, src/game/xp.ts's `perEntryXp`). Scoped to just those reasons, not mission or
  * milestone XP, which don't count against this particular cap.
  */
-export async function sumTodayPerEntryXp(userId: string, today: Date = new Date()): Promise<number> {
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const startOfTomorrow = new Date(startOfToday.getFullYear(), startOfToday.getMonth(), startOfToday.getDate() + 1);
-
-  const { data, error } = await supabase
-    .from('xp_events')
-    .select('amount')
-    .eq('user_id', userId)
-    .gte('created_at', startOfToday.toISOString())
-    .lt('created_at', startOfTomorrow.toISOString())
-    .like('reason', `${PER_ENTRY_REASON_PREFIX}%`);
-
-  if (error) {
-    logSupabaseError('xpRepo.sumTodayPerEntryXp', error);
-    throw new UserFacingError('Could not check your XP today. Check your connection and try again.');
-  }
-
-  return (data as { amount: number }[]).reduce((sum, row) => sum + row.amount, 0);
-}
-
-/**
- * How many xp_events rows with exactly `reason` were earned today — used for the review XP
- * daily cap (docs/05 §2: "max 3 rewarded reviews per day", src/game/xp.ts's `reviewXp`).
- */
-export async function countTodayXpEventsWithReason(
-  userId: string,
-  reason: string,
-  today: Date = new Date(),
-): Promise<number> {
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const startOfTomorrow = new Date(startOfToday.getFullYear(), startOfToday.getMonth(), startOfToday.getDate() + 1);
-
-  const { count, error } = await supabase
-    .from('xp_events')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .eq('reason', reason)
-    .gte('created_at', startOfToday.toISOString())
-    .lt('created_at', startOfTomorrow.toISOString());
-
-  if (error) {
-    logSupabaseError('xpRepo.countTodayXpEventsWithReason', error);
-    throw new UserFacingError('Could not check your XP today. Check your connection and try again.');
-  }
-
-  return count ?? 0;
-}
-
-export async function listMyXpEvents(userId: string): Promise<XpLedgerEvent[]> {
+export async function listMyXpEvents(userId: string, squadId: string): Promise<XpLedgerEvent[]> {
   const events: XpLedgerEvent[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase.from('xp_events').select('amount, reason, created_at')
-      .eq('user_id', userId).order('id').range(offset, offset + pageSize - 1);
+      .eq('user_id', userId).eq('squad_id', squadId).order('id').range(offset, offset + pageSize - 1);
 
     if (error) {
       logSupabaseError('xpRepo.listMyXpEvents', error);

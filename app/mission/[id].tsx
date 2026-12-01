@@ -10,6 +10,7 @@ import { ActivityIndicator, Share, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
+import { MockInterviewBriefForm, MockInterviewFeedbackSummary, MockInterviewInvite } from '@/components/MockInterview';
 import { StackScrollView } from '@/components/StackScrollView';
 import { TextField } from '@/components/TextField';
 import { useGame } from '@/context/GameContext';
@@ -17,10 +18,13 @@ import { squadInviteMessage } from '@/utils/squadInvite';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
+import type { MockInterviewFeedback } from '@/game/mockInterview';
+import { MOCK_INTERVIEW_REQUIRED } from '@/game/interview';
 import { getMissionCopy } from '@/game/missionCopy';
-import { APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
+import { applicationWorkRemaining, APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
+import { logMissionUnlockCopy, stageUnlockRequirement } from '@/game/stageUnlocks';
 import { eligibleReviewers } from '@/game/reviewer';
-import type { ConfirmationRequest } from '@/repo/approvalsRepo';
+import { getMockInterviewReview, sendMockInterviewBrief } from '@/repo/mockInterviewRepo';
 import { type UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -37,6 +41,28 @@ const LOG_KIND_LABEL: Record<string, string> = {
   offer: 'offer',
 };
 
+function ApplicationProgressBar({ label, count, target }: { label: string; count: number; target: number }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
+  const reached = count >= target;
+  const position = Math.min(count, target);
+
+  return (
+    <View accessible accessibilityRole="progressbar"
+      accessibilityLabel={reached ? `${label}. Goal met.` : label}
+      accessibilityValue={{ min: 0, max: target, now: position }}
+      style={styles.progressMetric}>
+      <View style={styles.progressHeading}>
+        <Text style={styles.progressLabel}>{label}</Text>
+        {reached ? <Ionicons name="checkmark-circle" color={colors.success} size={fontSizes.xl} /> : null}
+      </View>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, reached && styles.progressFillComplete, { width: `${position / target * 100}%` }]} />
+      </View>
+    </View>
+  );
+}
+
 export default function MissionDetailScreen() {
   const styles = useStyles();
   const { colors } = useAppTheme();
@@ -46,18 +72,25 @@ export default function MissionDetailScreen() {
   const {
     profile,
     missions,
+    stageUnlockCounts,
     aiEnabled,
     isLoading: isMissionsLoading,
     error: missionsError,
     refreshMissions,
     completeLinkMission,
     getLogCountProgress,
+    recomputeLogCountMissions,
+    processEvent,
     getSavedResumeUrl,
     requestApproval,
   } = useGame();
-  const { squad, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
+  const { squad, squads, members, myRequests: requests, isLoading: isSquadLoading, refresh: refreshSquad } = useSquad();
+  const squadName = squads.find(({ id: squadId }) => squadId === profile?.squadId)?.name;
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
+  const isApplicationMission = mission?.templateKey === APPLICATION_TAILORING_MISSION;
+  const isRealInterview = mission?.templateKey === 'S4_REAL_INTERVIEW';
+  const isMockInterview = mission?.templateKey === 'S4_MOCK_INTERVIEW';
   const isResumeFeedback = mission?.templateKey === 'S1_RESUME_FEEDBACK';
   const resumeOwnerId = isResumeFeedback && mission.status === 'available'
     ? profile?.id : undefined;
@@ -68,17 +101,17 @@ export default function MissionDetailScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!resumeOwnerId) return;
+      if (!resumeOwnerId || !mission) return;
       let current = true;
       setSavedResume(null);
-      void getSavedResumeUrl(resumeOwnerId).then(
+      void getSavedResumeUrl(resumeOwnerId, mission.squadId).then(
         (url) => { if (current) setSavedResume({ userId: resumeOwnerId, url: url ?? undefined }); },
         (err) => {
           if (current) setSavedResume({ userId: resumeOwnerId, error: userFacingMessage(err, 'Could not load the saved résumé link.') });
         },
       );
       return () => { current = false; };
-    }, [getSavedResumeUrl, resumeOwnerId, resumeRead]),
+    }, [getSavedResumeUrl, resumeOwnerId, mission?.squadId, resumeRead]),
   );
 
   const [url, setUrl] = useState('');
@@ -103,6 +136,7 @@ export default function MissionDetailScreen() {
   );
 
   useEffect(() => {
+    if (isApplicationMission || isRealInterview) return;
     if (!mission || mission.evidenceType !== 'log_count' || mission.status !== 'available') {
       setProgress(null);
       return;
@@ -121,7 +155,32 @@ export default function MissionDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [mission, getLogCountProgress]);
+  }, [mission, getLogCountProgress, isApplicationMission, isRealInterview]);
+
+  useFocusEffect(useCallback(() => {
+    if (!mission || (!isApplicationMission && !isRealInterview) || mission.status === 'locked') return;
+    let focused = true;
+    setProgressError(null);
+
+    async function loadMissionProgress(currentMission: UserMission) {
+      try {
+        const current = await getLogCountProgress(currentMission);
+        if (!focused) return;
+        setProgress(current);
+        if (currentMission.status !== 'available' || !current.reachedTarget) return;
+
+        const completed = await recomputeLogCountMissions(currentMission.squadId, currentMission.id);
+        if (completed.length > 0) {
+          await processEvent(completed.map((earned) => ({ kind: 'mission', mission: earned })), currentMission.squadId);
+        }
+      } catch (error) {
+        if (focused) setProgressError(userFacingMessage(error, isRealInterview ? 'Could not check your interview progress.' : 'Could not check your application progress.'));
+      }
+    }
+
+    void loadMissionProgress(mission);
+    return () => { focused = false; };
+  }, [mission, isApplicationMission, isRealInterview, getLogCountProgress, recomputeLogCountMissions, processEvent]));
 
   async function handleSubmitLink() {
     if (!mission) return;
@@ -186,6 +245,31 @@ export default function MissionDetailScreen() {
     }
   }
 
+  const latestRequest = requests
+    .filter((request) => request.userMissionId === mission?.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const mockFeedbackRequest = isMockInterview && mission.status === 'completed'
+    ? latestRequest?.id : undefined;
+  const [mockFeedback, setMockFeedback] = useState<{ requestId: string; feedback?: MockInterviewFeedback | null; error?: string }>();
+  const [mockFeedbackAttempt, setMockFeedbackAttempt] = useState(0);
+  const currentMockFeedback = mockFeedback?.requestId === mockFeedbackRequest ? mockFeedback : undefined;
+
+  useFocusEffect(useCallback(() => {
+    if (!mockFeedbackRequest) return;
+    let current = true;
+    setMockFeedback(undefined);
+    void getMockInterviewReview(mockFeedbackRequest).then(
+      ({ feedback }) => { if (current) setMockFeedback({ requestId: mockFeedbackRequest, feedback }); },
+      (err) => {
+        if (current) setMockFeedback({
+          requestId: mockFeedbackRequest,
+          error: userFacingMessage(err, 'Could not load your interview feedback.'),
+        });
+      },
+    );
+    return () => { current = false; };
+  }, [mockFeedbackRequest, mockFeedbackAttempt]));
+
   function memberName(userId: string | undefined): string {
     if (!userId) return 'your squadmate';
     return members.find((member) => member.id === userId)?.displayName?.trim() || 'your squadmate';
@@ -204,24 +288,33 @@ export default function MissionDetailScreen() {
   }
 
   const template = getMissionTemplate(mission.templateKey);
-  const description = mission.templateKey === APPLICATION_TAILORING_MISSION && mission.status !== 'completed'
+  const description = isApplicationMission
     ? template?.description ?? mission.description
     : mission.description;
   const stage = getStage(mission.stage);
+  const isUnlockLogMission = isApplicationMission || mission.templateKey === 'S2_COFFEE_CHATS_3';
+  const unlockCopy = isUnlockLogMission && mission.status !== 'locked'
+    ? logMissionUnlockCopy(mission.stage, missions, mission.status === 'completed')
+    : null;
+  const lockedReason = isRealInterview ? MOCK_INTERVIEW_REQUIRED : mission.source === 'base' && mission.stage > 1
+    ? stageUnlockRequirement(mission.stage, missions, stageUnlockCounts)
+    : 'Locked — finish earlier missions to unlock this one.';
   const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled, profile?.targetRole ?? null);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
+  const applicationComplete = isApplicationMission && mission.status === 'completed';
+  const applicationRemaining = isApplicationMission && progress?.tailored != null
+    ? applicationWorkRemaining(progress.count, progress.tailored, mission.targetCount)
+    : null;
 
-  const missionRequests: ConfirmationRequest[] = requests
-    .filter((request) => request.userMissionId === mission.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const latestRequest = missionRequests[0];
-  const hasEligibleReviewer = profile
-    ? eligibleReviewers(profile.id, members.map((member) => ({ id: member.id, isBot: member.isBot }))).length > 0
-    : false;
+  const reviewers = profile
+    ? eligibleReviewers(profile.id, members.map((member) => ({ id: member.id, isBot: member.isBot })))
+    : [];
+  const hasEligibleReviewer = reviewers.length > 0;
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>{displayTitle}</Text>
+      {squadName ? <Text style={styles.meta}>{squadName}</Text> : null}
       {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
 
       <View style={styles.metaRow}>
@@ -235,6 +328,8 @@ export default function MissionDetailScreen() {
       </View>
 
       <Text style={styles.description}>{description}</Text>
+      {isApplicationMission ? <Text style={styles.motivation}>Tailored applications tend to get more replies.</Text> : null}
+      {unlockCopy ? <Text style={styles.motivation}>{unlockCopy}</Text> : null}
 
       {mission.source === 'recommended' && mission.reason ? (
         <Text style={styles.reason}>💡 {mission.reason}</Text>
@@ -255,13 +350,45 @@ export default function MissionDetailScreen() {
       ) : null}
 
       <Card>
-        <Text style={styles.sectionLabel}>Evidence</Text>
+        {!isMockInterview || mission.status !== 'completed' ? (
+          <Text style={styles.sectionLabel}>{isMockInterview ? 'Interview brief' : 'Evidence'}</Text>
+        ) : null}
 
-        {mission.evidenceType === 'link' ? (
+        {isMockInterview ? (
+          mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
+          ) : mission.status === 'completed' ? (
+            <>
+              <Text style={styles.completed}>✅ Mock interview completed</Text>
+              {currentMockFeedback?.feedback ? <MockInterviewFeedbackSummary feedback={currentMockFeedback.feedback} /> : null}
+              {currentMockFeedback?.error ? (
+                <>
+                  <Text accessibilityRole="alert" style={styles.error}>{currentMockFeedback.error}</Text>
+                  <Button label="Try again" variant="secondary" onPress={() => setMockFeedbackAttempt((attempt) => attempt + 1)} />
+                </>
+              ) : mockFeedbackRequest && !currentMockFeedback ? <ActivityIndicator color={colors.textMuted} /> : null}
+            </>
+          ) : mission.status === 'pending_approval' ? (
+            <Text style={styles.progress}>Waiting for feedback from {memberName(latestRequest?.reviewerId)}.</Text>
+          ) : hasEligibleReviewer ? (
+            <MockInterviewBriefForm key={mission.id}
+              squadmates={reviewers.map(({ id }) => ({ id, name: memberName(id) }))}
+              onSend={async (reviewerId, brief) => {
+                await sendMockInterviewBrief(mission.id, reviewerId, brief);
+                void Promise.allSettled([refreshMissions(), refreshSquad()]);
+              }} />
+          ) : isSquadLoading ? (
+            <ActivityIndicator color={colors.textMuted} />
+          ) : squad?.inviteCode ? (
+            <MockInterviewInvite key={squad.id} inviteCode={squad.inviteCode} />
+          ) : (
+            <Text style={styles.progress}>Open Squad to find your invite link.</Text>
+          )
+        ) : mission.evidenceType === 'link' ? (
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
           ) : mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : (
             <>
               <TextField
@@ -277,33 +404,55 @@ export default function MissionDetailScreen() {
               <Button label="Submit" onPress={handleSubmitLink} loading={isSubmitting} />
             </>
           )
+        ) : isApplicationMission ? (
+          mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
+          ) : (
+            <>
+              {applicationComplete ? (
+                <Text accessibilityRole="header" style={styles.completed}>✓ Mission complete</Text>
+              ) : null}
+              {progressError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{progressError}</Text> : null}
+              {progress?.tailored != null ? (
+                <>
+                  <ApplicationProgressBar label={`${progress.count} of ${mission.targetCount} applications logged`}
+                    count={progress.count} target={mission.targetCount} />
+                  <ApplicationProgressBar label={`${progress.tailored} of ${APPLICATION_TAILORING_TARGET} résumé tailoring notes`}
+                    count={progress.tailored} target={APPLICATION_TAILORING_TARGET} />
+                  {!applicationComplete && applicationRemaining ? (
+                    <Text style={styles.motivation}>{applicationRemaining}</Text>
+                  ) : null}
+                  {applicationComplete || progress.count >= mission.targetCount || progress.tailored >= APPLICATION_TAILORING_TARGET ? (
+                    <Text style={styles.motivation}>Nice. That’s the hard part done.</Text>
+                  ) : null}
+                </>
+              ) : !progressError ? <ActivityIndicator color={colors.textMuted} /> : null}
+              {!applicationComplete ? (
+                <>
+                  <Button label="Add application" onPress={handleAddLogEntry} />
+                  {progress?.tailored != null && progress.count >= mission.targetCount && progress.tailored < APPLICATION_TAILORING_TARGET ? (
+                    <Button label="Open Log to add notes" variant="secondary" onPress={() => router.navigate('/log')} />
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          )
         ) : mission.evidenceType === 'log_count' ? (
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
           ) : mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : (
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
-                : progress === null ? <ActivityIndicator color={colors.textMuted} />
-                : progress.tailored === null
-                  ? <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>
-                  : (
-                    <>
-                      <Text style={styles.progress}>{progress.count} of {mission.targetCount} applications logged</Text>
-                      <Text style={styles.progress}>{progress.tailored} of {APPLICATION_TAILORING_TARGET} résumé tailoring notes</Text>
-                    </>
-                  )}
-              {progress && progress.tailored !== null && progress.count >= mission.targetCount ? (
-                <Button label="Open Log to add notes" onPress={() => router.navigate('/log')} />
-              ) : (
-                <Button label={`Add ${logKindLabel}`} onPress={handleAddLogEntry} />
-              )}
+                : isRealInterview ? null : progress === null ? <ActivityIndicator color={colors.textMuted} />
+                : <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>}
+              <Button label={isRealInterview ? 'Log my interview' : `Add ${logKindLabel}`} onPress={handleAddLogEntry} />
             </>
           )
         ) : mission.evidenceType === 'approval' ? (
           mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : mission.status === 'completed' ? (
             <Text style={styles.completed}>
               ✅ Approved by {memberName(latestRequest?.reviewerId)}
@@ -412,6 +561,24 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     lineHeight: fontSizes.xl,
   },
+  motivation: {
+    color: colors.textMuted,
+    fontSize: fontSizes.md,
+    lineHeight: fontSizes.xl,
+  },
+  progressMetric: { gap: spacing.xs },
+  progressHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  progressLabel: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1 },
+  progressTrack: {
+    height: spacing.sm,
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.controlBorder,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: colors.progress },
+  progressFillComplete: { backgroundColor: colors.success },
   reason: {
     color: colors.text,
     fontSize: fontSizes.sm,

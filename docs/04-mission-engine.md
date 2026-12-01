@@ -30,16 +30,18 @@ Created for every user at onboarding. Stage 1 is `available`; Stages 2–5 are `
 | S1_UPDATE_LINKEDIN | 1 Foundation | Update your LinkedIn | link | 1 | 1 | Match your headline to your target role and add your program. |
 | S2_COFFEE_CHATS_3 | 2 Network | Log 3 coffee chats | log_count (coffee_chat) | 3 | 2 | After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal. |
 | S3_APPLICATIONS_10 | 3 Apply | Log 10 applications | log_count (application) | 10 | 2 | Tailor the top third of your résumé to each posting's keywords. |
-| S4_MOCK_INTERVIEW | 4 Interview | Do a mock interview with a squadmate | approval | 1 | 2 | Use the STAR format: Situation, Task, Action, Result. |
-| S4_REAL_INTERVIEW | 4 Interview | Land your first real interview | approval (squadmate sees the invite email) | 1 | 3 | Write down every question you were asked within an hour. |
+| S4_MOCK_INTERVIEW | 4 Interview | Mock Interview Quest | approval | 1 | 2 | Send your squadmate the role and a link so they can ask questions that actually fit it. |
+| S4_REAL_INTERVIEW | 4 Interview | Land your first real interview | log_count (interview) | 1 | 3 | Write down the questions while they're fresh. |
 | S5_LOG_OUTCOME | 5 Offer | Get an offer or final decision | approval (squadmate sees the offer/decision email) | 1 | 3 | Ask for the offer in writing and the decision deadline. |
 
-S4_REAL_INTERVIEW and S5_LOG_OUTCOME use **approval**, not log_count. They're the highest-XP missions, so a squadmate must see the real email before they count (topic 5, sections 2 and 6). Logging interviews and offers in the Log tab still feeds the stats and rules as normal.
+S4_MOCK_INTERVIEW is first in Stage 4. Its reviewer receives an interview brief and nine static questions, then completes the review by submitting private feedback. Completing the mock unlocks S4_REAL_INTERVIEW, which counts one real interview logged in that membership. S5_LOG_OUTCOME still uses squad approval. Logging interviews and offers in the Log tab feeds stats and recommendation rules.
 
-**Stage unlock rule:** when every *base* mission in stage N is `completed`, all base missions in stage N+1 become `available`, and `profiles.current_stage` becomes N+1. Recommended missions never block unlocking.
+**Stage unlock rules:** Stage 1 starts open. Completing all Stage 1 base missions unlocks Stage 2. While Stage 2 is open, 2 saved coffee chats unlock Stage 3. Once Stage 3 is open, 1 saved application unlocks Stage 4. An earlier saved application counts immediately when Stage 3 opens. Completing all Stage 4 base missions unlocks Stage 5.
+
+Saved log thresholds are configured in `src/game/stageUnlocks.ts`. Opening a stage makes its locked base missions available and advances `membership_progress.current_stage` for the selected squad. The app catches up each membership on load using only its attributed logs. Deleting logs after an unlock leaves the stage open. The coffee-chat and application missions use their own completion targets and XP.
 
 **How log_count progress is counted:**
-- **Base missions** count *all* of the user's entries of that kind. For example, 10 applications total.
+- **Base missions** count saved entries of the required kind. Applications count once per trimmed, case-insensitive company and role. Coffee chats count once per matching person and company. A tailored application pair counts toward the tailoring goal if any saved record in the pair has a nonblank note.
 - **Log 10 applications** also requires nonblank tailoring notes on at least 3 distinct applications. Adding a note to an existing application counts. Previously completed missions remain complete.
 - Coffee chats dated after the phone’s local today are excluded from current mission progress. The Add coffee chat form prevents new future-dated chats.
 - **Recommended missions** count only entries created **after the mission was created** (`entry.created_at ≥ mission.created_at`). "Log 2 more coffee chats" means 2 new ones, not old ones. No new database column is needed.
@@ -246,7 +248,7 @@ Applied in order. If any check fails, the whole reply is discarded and the fallb
 | HTTP error (e.g. 429 rate limit, 401 bad key) | Log to console, don't retry immediately | Rule text. A bad key shows a hint in Settings. |
 | Invalid JSON / failed validation | Discard reply | Rule text. |
 
-Missions appear immediately with rule text. When enabled, saved AI titles and tips for general missions replace their built-in copy when available. Résumé feedback, LinkedIn, application and interview missions show built-in tips based on the onboarding role, including when AI is enabled. Data Analyst examples focus on dashboards and metrics, Data Scientist on models and validation, and Product Analyst on experiments and product decisions. Other or a missing role uses guidance based on the job description. The three-coffee-chat mission always shows its catalog tip, even when its title is personalized. The ✨ tag appears on each displayed AI field.
+Missions appear immediately with rule text. When enabled, saved AI titles and tips for general missions replace their built-in copy when available. Résumé feedback, LinkedIn, applications and interview practice recommendations can show built-in tips based on the onboarding role. The two Stage 4 missions always use their own catalog tips, including when AI is enabled. Data Analyst examples focus on dashboards and metrics, Data Scientist on models and validation, and Product Analyst on experiments and product decisions. Other or a missing role uses guidance based on the job description. The three-coffee-chat mission always shows its catalog tip, even when its title is personalized. The ✨ tag appears on each displayed AI field.
 
 ---
 

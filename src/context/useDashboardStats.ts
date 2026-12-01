@@ -16,14 +16,15 @@ export function useDashboardStats() {
   const { session } = useAuth();
   const userId = session?.user.id;
   const { profile, missions, refresh, isLoading: gameLoading, error: gameError } = useGame();
-  const [loaded, setLoaded] = useState<{ userId: string; rows: { applications: Application[]; coffeeChats: CoffeeChat[]; interviews: Interview[] } } | null>(null);
-  const [week, setWeek] = useState<{ userId: string; monday: string; rows: WeekMission[] }>();
+  const squadId = profile?.squadId;
+  const [loaded, setLoaded] = useState<{ userId: string; squadId: string; rows: { applications: Application[]; coffeeChats: CoffeeChat[]; interviews: Interview[] } } | null>(null);
+  const [week, setWeek] = useState<{ userId: string; squadId: string; monday: string; rows: WeekMission[] }>();
   const [weekError, setWeekError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(() => new Date());
 
   useFocusEffect(useCallback(() => {
-    if (!userId) return undefined;
+    if (!userId || !squadId) return undefined;
     let current = true;
     let read = 0;
     const load = async () => {
@@ -31,13 +32,13 @@ export function useDashboardStats() {
       const request = ++read;
       try {
         const [applications, coffeeChats, interviews] = await Promise.all([
-          listMyApplications(userId),
-          listMyCoffeeChats(userId),
-          listMyInterviews(userId),
+          listMyApplications(userId, squadId),
+          listMyCoffeeChats(userId, squadId),
+          listMyInterviews(userId, squadId),
           refresh(),
         ]);
         if (current && request === read) {
-          setLoaded({ userId, rows: { applications, coffeeChats, interviews } });
+          setLoaded({ userId, squadId, rows: { applications, coffeeChats, interviews } });
           setError(null);
         }
       } catch (err) {
@@ -59,29 +60,29 @@ export function useDashboardStats() {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [userId, refresh]));
+  }, [userId, squadId, refresh]));
 
   const currentMonday = toLocalDateString(mondayOf(today));
   useFocusEffect(useCallback(() => {
-    if (!userId) return undefined;
+    if (!userId || !squadId) return undefined;
     let current = true;
     const start = mondayOf(new Date());
     const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
     setWeekError(null);
-    void listMyWeekMissions(start, end).then((rows) => {
-      if (current) setWeek({ userId, monday: currentMonday, rows });
+    void listMyWeekMissions(squadId, start, end).then((rows) => {
+      if (current) setWeek({ userId, squadId, monday: currentMonday, rows });
     }).catch((err) => {
       if (current) setWeekError(userFacingMessage(err, 'Could not load this week’s missions. Try again.'));
     });
     return () => { current = false; };
-  }, [userId, currentMonday, missions]));
+  }, [userId, squadId, currentMonday, missions]));
 
-  const stats = loaded && loaded.userId === userId && profile && profile.id === userId
+  const stats = loaded && loaded.userId === userId && loaded.squadId === squadId && profile && profile.id === userId
     ? buildDashboardStats(loaded.rows, profile, missions, today)
     : null;
-  const isLoading = Boolean(userId && (gameLoading || loaded?.userId !== userId) && !error && !gameError);
-  const weekMissions = week?.userId === userId && week?.monday === currentMonday ? week.rows : null;
-  const weekLogs = loaded?.userId === userId && loaded ? {
+  const isLoading = Boolean(userId && (gameLoading || loaded?.userId !== userId || loaded?.squadId !== squadId) && !error && !gameError);
+  const weekMissions = week?.userId === userId && week?.squadId === squadId && week?.monday === currentMonday ? week.rows : null;
+  const weekLogs = loaded?.userId === userId && loaded?.squadId === squadId && loaded ? {
     coffeeChats: loaded.rows.coffeeChats.filter(({ chatDate }) => isThisWeek(chatDate, today)).length,
     interviews: loaded.rows.interviews.filter(({ interviewDate }) => isThisWeek(interviewDate, today)).length,
   } : null;

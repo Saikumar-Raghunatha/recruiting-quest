@@ -1,6 +1,7 @@
 // Every Supabase call for the `profiles` table lives here (docs/07 §3). Screens never
 // import this directly — they go through a context hook instead.
 
+import { buildStreakHistory } from '@/game/streaks';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { UserFacingError } from '@/utils/userFacingError';
@@ -52,7 +53,13 @@ type ProfileRow = {
   created_at: string;
 };
 
-function toProfile(row: ProfileRow): Profile {
+const profileColumns = 'id, display_name, target_role, target_date, weekly_hours, squad_id, ai_enabled, is_bot, created_at';
+const progressColumns = 'current_stage, xp_total, level, daily_streak, best_daily_streak, weekly_streak, best_weekly_streak, last_active_date, streak_frozen_on';
+type ProgressRow = Pick<ProfileRow,
+  'current_stage' | 'xp_total' | 'level' | 'daily_streak' | 'best_daily_streak' | 'weekly_streak' |
+  'best_weekly_streak' | 'last_active_date' | 'streak_frozen_on'>;
+
+function toProfile(row: Omit<ProfileRow, keyof ProgressRow>): Profile {
   return {
     id: row.id,
     displayName: row.display_name,
@@ -60,15 +67,15 @@ function toProfile(row: ProfileRow): Profile {
     targetDate: row.target_date,
     weeklyHours: row.weekly_hours,
     squadId: row.squad_id,
-    currentStage: row.current_stage,
-    xpTotal: row.xp_total,
-    level: row.level,
-    dailyStreak: row.daily_streak,
-    bestDailyStreak: row.best_daily_streak,
-    weeklyStreak: row.weekly_streak,
-    bestWeeklyStreak: row.best_weekly_streak,
-    lastActiveDate: row.last_active_date,
-    streakFrozenOn: row.streak_frozen_on ?? null,
+    currentStage: 1,
+    xpTotal: 0,
+    level: 1,
+    dailyStreak: 0,
+    bestDailyStreak: 0,
+    weeklyStreak: 0,
+    bestWeeklyStreak: 0,
+    lastActiveDate: null,
+    streakFrozenOn: null,
     aiEnabled: row.ai_enabled,
     isBot: row.is_bot,
     createdAt: row.created_at,
@@ -81,7 +88,7 @@ function toProfile(row: ProfileRow): Profile {
  * Throws a friendly error on a real database/network failure; the caller shows it.
  */
 export async function getMyProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  const { data, error } = await supabase.from('profiles').select(profileColumns).eq('id', userId).maybeSingle();
 
   if (error) {
     logSupabaseError('profilesRepo.getMyProfile', error);
@@ -118,7 +125,7 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
       target_date: input.targetDate,
       weekly_hours: input.weeklyHours,
     })
-    .select('*')
+    .select(profileColumns)
     .single();
 
   if (error) {
@@ -129,42 +136,58 @@ export async function createProfile(input: NewProfileInput): Promise<Profile> {
   return toProfile(data as ProfileRow);
 }
 
-/**
- * Every profile in `squadId` — human and bot (docs/05 §6.1's reviewer rule excludes bots
- * itself; this returns everyone so the caller has `isBot` to filter on). RLS already lets
- * any squad member read every squadmate's profile.
- */
-export async function listSquadMembers(squadId: string): Promise<Profile[]> {
-  const members: Profile[] = [];
+/** Reads one membership's counters alongside the account's identity. */
+export async function getMembershipProfile(profile: Profile, squadId: string): Promise<Profile> {
+  const { data, error } = await supabase.from('membership_progress').select(progressColumns)
+    .eq('user_id', profile.id).eq('squad_id', squadId).is('archived_at', null).single();
+  if (error) {
+    logSupabaseError('profilesRepo.getMembershipProfile', error);
+    throw new UserFacingError('Could not load your squad progress. Check your connection and try again.');
+  }
+  return {
+    ...profile, squadId,
+    currentStage: data.current_stage, xpTotal: data.xp_total, level: data.level,
+    dailyStreak: data.daily_streak, weeklyStreak: data.weekly_streak,
+    bestDailyStreak: data.best_daily_streak, bestWeeklyStreak: data.best_weekly_streak,
+    lastActiveDate: data.last_active_date, streakFrozenOn: data.streak_frozen_on,
+  };
+}
+
+export type SquadMember = Pick<Profile,
+  'id' | 'displayName' | 'isBot' | 'aiEnabled' | 'level' | 'dailyStreak' | 'weeklyStreak' | 'lastActiveDate' | 'streakFrozenOn'>;
+
+/** The requested squad's public roster excludes legacy and private log progress. */
+export async function listSquadMembers(squadId: string): Promise<SquadMember[]> {
+  const members: SquadMember[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase.from('squad_members').select('profile:profiles!inner(*)')
-      .eq('squad_id', squadId)
-      .order('user_id')
-      .range(offset, offset + pageSize - 1);
+    const { data, error } = await supabase.rpc('list_membership_roster', {
+      target_squad: squadId, local_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    }).range(offset, offset + pageSize - 1);
 
     if (error) {
       logSupabaseError('profilesRepo.listSquadMembers', error);
       throw new UserFacingError('Could not load your squad. Check your connection and try again.');
     }
 
-    for (const { profile } of data as unknown as { profile: ProfileRow }[]) members.push(toProfile(profile));
+    for (const row of data) {
+      const streak = buildStreakHistory(row.active_days, row.frozen_days);
+      members.push({ id: row.id, displayName: row.display_name, isBot: row.is_bot, aiEnabled: row.ai_enabled, level: row.level, ...streak });
+    }
     if (data.length < pageSize) return members;
   }
 }
 
-/**
- * Sets `profiles.current_stage` (docs/04 §2's stage unlock rule, and the Me tab's Dev
- * tools "Unlock all stages" button). Called by missionsRepo after it unlocks a stage's
- * base missions, so the two numbers never drift apart.
- */
-export async function setCurrentStage(userId: string, stage: number): Promise<void> {
-  const { error } = await supabase.from('profiles').update({ current_stage: stage }).eq('id', userId);
+/** Advances the selected membership after its base missions unlock. */
+export async function setCurrentStage(userId: string, squadId: string, stage: number): Promise<boolean> {
+  const { data, error } = await supabase.from('membership_progress').update({ current_stage: stage })
+    .eq('user_id', userId).eq('squad_id', squadId).lt('current_stage', stage).select('user_id');
 
   if (error) {
     logSupabaseError('profilesRepo.setCurrentStage', error);
     throw new UserFacingError('Could not update your stage. Check your connection and try again.');
   }
+  return data.length > 0;
 }
 
 /** Saves the user's AI personalization preference (docs/03 #14). */
