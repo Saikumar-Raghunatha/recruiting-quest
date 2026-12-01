@@ -27,7 +27,7 @@ export default function ReviewRequestScreen() {
   const { colors } = useAppTheme();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
-  const { profile, aiEnabled, getMissionById, getSavedLinkedInUrl, processEvent } = useGame();
+  const { profile, aiEnabled, getMissionById, getSavedResumeUrl, processEvent } = useGame();
   const { members, myRequests: requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
@@ -38,22 +38,24 @@ export default function ReviewRequestScreen() {
   const [isSubmitting, setIsSubmitting] = useState<'approve' | 'reject' | null>(null);
 
   const request = requests.find((candidate) => candidate.id === requestId);
-  const isReviewer = request !== undefined && profile?.id === request.reviewerId;
-  const linkedInRequester = isReviewer && request.status === 'pending' ? request.requesterId : null;
-  const [linkedIn, setLinkedIn] = useState<{ requestId: string; url?: string; error?: string } | null>(null);
-  const currentLinkedIn = linkedInRequester && linkedIn?.requestId === requestId ? linkedIn : null;
+  const legacyResumeRequester = request && request.status === 'pending' && !request.attachmentUrl
+    && request.reviewerId === profile?.id && mission?.id === request.userMissionId
+    && mission.templateKey === 'S1_RESUME_FEEDBACK' ? request.requesterId : null;
+  const [legacyResume, setLegacyResume] = useState<{ requestId: string; url?: string; error?: string } | null>(null);
+  const legacyLink = legacyResumeRequester && legacyResume?.requestId === requestId ? legacyResume : null;
 
+  // Pending requests created before résumé reuse may have an empty attachment.
   useEffect(() => {
-    if (!linkedInRequester || !requestId) return;
+    if (!legacyResumeRequester || !requestId) return;
     let current = true;
-    void getSavedLinkedInUrl(linkedInRequester).then(
-      (url) => { if (current) setLinkedIn({ requestId, url: url ?? undefined }); },
+    void getSavedResumeUrl(legacyResumeRequester).then(
+      (url) => { if (current) setLegacyResume({ requestId, url: url ?? undefined }); },
       (err) => {
-        if (current) setLinkedIn({ requestId, error: userFacingMessage(err, 'Could not load the saved LinkedIn link.') });
+        if (current) setLegacyResume({ requestId, error: userFacingMessage(err, 'Could not load the saved résumé link.') });
       },
     );
     return () => { current = false; };
-  }, [getSavedLinkedInUrl, linkedInRequester, requestId]);
+  }, [getSavedResumeUrl, legacyResumeRequester, requestId]);
 
   useEffect(() => {
     if (!request) {
@@ -140,17 +142,12 @@ export default function ReviewRequestScreen() {
     );
   }
 
+  const isReviewer = profile?.id === request.reviewerId;
   const showAi = aiEnabled && (mission.userId === profile?.id
     || members.some((member) => member.id === mission.userId && member.aiEnabled));
   const requesterName = nameFor(request.requesterId);
   const reviewerName = nameFor(request.reviewerId);
-
-  const linkedInUrl = currentLinkedIn?.url;
-  const attachmentUrl = request.attachmentUrl;
-  const reviewLinks = [
-    ...(attachmentUrl && attachmentUrl.trim() !== linkedInUrl ? [{ label: 'Open link', url: attachmentUrl }] : []),
-    ...(linkedInUrl ? [{ label: 'Open LinkedIn profile', url: linkedInUrl }] : []),
-  ];
+  const reviewUrl = request.attachmentUrl || legacyLink?.url;
 
   return (
     <StackScrollView contentContainerStyle={styles.content}>
@@ -159,13 +156,17 @@ export default function ReviewRequestScreen() {
         {requesterName} asks {isReviewer ? 'you' : reviewerName} to confirm
       </Text>
 
-      {reviewLinks.map(({ label, url }) => (
-        <Button key={label} label={label} variant="secondary" onPress={() => {
-          void Linking.openURL(url).catch(() => setError('Could not open the link. Ask your squadmate to check it.'));
-        }} />
-      ))}
-      {currentLinkedIn?.error ? <Text style={styles.error}>{currentLinkedIn.error}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {reviewUrl ? (
+        <Button
+          label={mission.templateKey === 'S1_RESUME_FEEDBACK' ? 'Open résumé' : 'Open link'}
+          variant="secondary"
+          onPress={() => Linking.openURL(reviewUrl).catch(() => {
+            setError('Could not open the link. Ask your squadmate to check it.');
+          })}
+        />
+      ) : null}
+
+      {legacyLink?.error ? <Text accessibilityRole="alert" style={styles.error}>{legacyLink.error}</Text> : null}
 
       {!isReviewer ? (
         request.status === 'pending' ? (
@@ -208,6 +209,8 @@ export default function ReviewRequestScreen() {
             numberOfLines={3}
             error={comment.length > 0 && !commentIsLongEnough ? 'Comment must be at least 10 characters.' : null}
           />
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actionsRow}>
             <View style={styles.actionButton}>

@@ -285,14 +285,14 @@ export async function getMissionById(id: string): Promise<UserMission | null> {
   return data ? toUserMission(data as UserMissionRow) : null;
 }
 
-// Reads the latest LinkedIn submission already visible to a squadmate under evidence RLS.
-export async function getSavedLinkedInUrl(userId: string): Promise<string | null> {
+// Reads the latest saved evidence from Upload your résumé.
+export async function getSavedResumeUrl(userId: string): Promise<string | null> {
   const { data, error } = await supabase.from('evidence')
     .select('url,user_missions!inner(template_key)')
     .eq('user_id', userId)
     .eq('type', 'link')
     .eq('user_missions.user_id', userId)
-    .eq('user_missions.template_key', 'S1_UPDATE_LINKEDIN')
+    .eq('user_missions.template_key', 'S1_UPLOAD_RESUME')
     .not('url', 'is', null)
     .order('created_at', { ascending: false })
     .order('id')
@@ -300,12 +300,12 @@ export async function getSavedLinkedInUrl(userId: string): Promise<string | null
     .maybeSingle();
 
   if (error) {
-    logSupabaseError('missionsRepo.getSavedLinkedInUrl', error);
-    throw new UserFacingError('Could not load your squadmate’s saved LinkedIn link.');
+    logSupabaseError('missionsRepo.getSavedResumeUrl', error);
+    throw new UserFacingError('Could not load the saved résumé link. Try again.');
   }
 
   const url = typeof data?.url === 'string' ? data.url.trim() : null;
-  return url && validateLink('S1_UPDATE_LINKEDIN', url).ok ? url : null;
+  return url && validateLink('S1_UPLOAD_RESUME', url).ok ? url : null;
 }
 
 /**

@@ -82,12 +82,11 @@ Build `game/xp.ts`, `streaks.ts`, `badges.ts`, `raid.ts` + their unit tests, `pr
 Build `game/reviewer.ts` + tests, `approvalsRepo`, SquadContext with Realtime subscriptions, the ApprovalBanner, the Review modal (checklist + required comment), the approval states on Mission detail, the activity feed on the Squad tab, and review XP.
 
 ✅ Accept (**two phones**):
-- Phone A: "Get résumé feedback" → paste a Drive link → Ask squad → shows "Waiting for <B's name>".
-- Phone B: **the banner appears within ~2 seconds** → Review → Approve is disabled until all boxes are ticked and a comment is written → Approve.
+- Phone A: Open **Get résumé feedback** before saving a link. Check **Add your résumé first** and use the button to open **Upload your résumé**. Submit a Drive link, return to feedback, and tap **Request feedback**. Check **Waiting for feedback**.
+- Phone B: **the banner appears within ~2 seconds**. Open **Review**, then **Open résumé**. Check that it opens A’s saved upload URL. Approve is disabled until all boxes are ticked and a comment is written.
 - Phone A: the banner + reward overlay appear, and the mission shows "Approved by <B> · comment". Both feeds show the item.
 - Reject path: a new request → Reject with comment → Phone A shows the comment, and the mission is available again.
 - Phone A can't open the review screen for its own request.
-- With Phone A’s LinkedIn mission submitted, Phone B opens the pending review and taps **Open LinkedIn profile**. Verify it opens the saved LinkedIn URL and **Open link** still opens any separate attachment. Repeat with a requester who has no saved LinkedIn URL and verify the review opens without the LinkedIn button.
 
 ### Step 8 – Mission engine + recommendations UI (~40 min)
 Build `game/engine.ts` (R1–R5, guard rails) + all 11 test cases from topic 4, the engine trigger points (topic 4, section 5), and the "Recommended for you" section with reason lines.

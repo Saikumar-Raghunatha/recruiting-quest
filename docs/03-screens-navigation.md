@@ -161,7 +161,7 @@ flowchart TD
   - **link:** a URL text box and a **Submit** button. The link must start with `https://` **and match the mission's allowed sites** (topic 5, section 6.4). A LinkedIn mission only accepts linkedin.com, and a résumé only accepts Google Drive/Docs, OneDrive or Dropbox.
   - **log_count:** a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
   - **Log 10 applications** also shows progress toward 3 résumé tailoring notes. If all 10 applications are logged, **Open Log to add notes** lets the user edit existing entries.
-  - **approval:** an optional link box (e.g. the résumé link) and an **Ask squad to confirm** button. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". While there is no eligible reviewer, **Share squad invite** opens the phone's share sheet with the running app link and the six-character code. The teammate enters that code in **Join a squad**.
+  - **approval:** **Get résumé feedback from your squad** previews the saved URL from **Upload your résumé** and attaches it when the user taps **Request feedback**. Until the résumé is uploaded, a shortcut opens that mission. Other approval missions use the existing attachment field and **Ask squad to confirm**. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". While there is no eligible reviewer, **Share squad invite** opens the phone's share sheet with the running app link and the six-character code. The teammate enters that code in **Join a squad**.
 - When a mission completes, the Reward overlay appears.
 
 **12. Add / edit log entry** (modal)
@@ -176,7 +176,7 @@ flowchart TD
 
 **13. Review approval request** (modal, opened from the banner or the Squad tab)
 - Shows "Sai asks you to confirm", the mission name and when it was asked.
-- **Open link** button if a link was attached. During a pending review, the assigned reviewer also gets **Open LinkedIn profile** if the requester has saved a valid URL through **Update your LinkedIn**. If both actions would open the same URL, show only **Open LinkedIn profile**.
+- **Open résumé** opens the saved résumé for a résumé feedback review. Other review attachments use **Open link**.
 - **Checklist** for this mission (from the catalog), e.g. "☐ I opened the résumé link ☐ I gave at least 3 specific edits".
 - **Comment box (required, ≥ 10 characters).**
 - Two big buttons: **Approve ✅**, enabled only when every checklist item is ticked and a comment is written, and **Reject ✕**, which needs only the comment.
@@ -215,7 +215,7 @@ flowchart TD
 | 0:00 | Welcome → Sign up → Onboarding → Create squad → shows code | — |
 | 1:00 | Journey (Stage 1 available) | Sign up → Onboarding → Join squad with code |
 | 1:45 | Squad tab: sees teammate joined (feed item appears live) | Journey |
-| 2:15 | Mission "Get résumé feedback" → paste link → Ask squad to confirm | **Banner appears** → Review → comment → Approve |
+| 2:15 | Submit a link in **Upload your résumé** → **Get résumé feedback** → **Request feedback** | **Banner appears** → Review → comment → Approve |
 | 2:45 | **Banner + Reward overlay**: +XP, badge | Squad feed shows the approval |
 | 3:15 | Journey on a preloaded backup account shows "Recommended: Rework your résumé" with the reason | — |
 | 3:45 | Settings → AI off → recommendation text switches to the built-in version (shows the fallback) | — |

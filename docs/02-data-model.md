@@ -149,7 +149,7 @@ The approval flow between two phones. **Realtime enabled.**
 | user_mission_id | uuid FK → user_missions.id | |
 | requester_id | uuid FK → profiles.id | who asked |
 | reviewer_id | uuid FK → profiles.id | **assigned by the app** when the request is created (rotation rules in topic 5, section 6). Never the requester, never a bot. |
-| attachment_url | text, nullable | e.g. résumé link for the reviewer to open |
+| attachment_url | text, nullable | link for the reviewer to open. A new Stage 1 résumé feedback request copies the latest saved upload URL into this field. |
 | status | text | `pending` \| `approved` \| `rejected` |
 | comment | text, nullable | reviewer's feedback. **Required** (≥ 10 characters) to approve or reject. |
 | flagged_by | uuid FK → profiles.id, nullable | Should item: a squadmate who challenged an approval |

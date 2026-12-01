@@ -41,7 +41,7 @@ Use a fresh pair of accounts for each run and have an accessible résumé link r
 | 0:00 | Sign up, finish onboarding, create a squad, and share its invite code. | |
 | 1:00 | Continue to Journey and show Stage 1. | Sign up, finish onboarding, and join with the code. |
 | 1:45 | Open Squad and watch the teammate's join appear in the activity feed. | Open Journey. |
-| 2:15 | Open **Get résumé feedback from your squad**, paste the link, and tap **Ask squad to confirm**. | Open **Review** from the banner, check the résumé link and checklist, enter specific feedback of at least 10 characters, and approve. |
+| 2:15 | Save the link in **Upload your résumé**, then open **Get résumé feedback from your squad** and tap **Request feedback**. | Open **Review** from the banner, tap **Open résumé**, check the document and checklist, enter specific feedback of at least 10 characters, and approve. |
 | 2:45 | Look for the approval banner and **+60 XP** reward overlay. | Check that the approval appears in the Squad feed. |
 | After approval | Go to **Log → Applications → Log an application**, enter a company and role, and tap **Save** with status **Applied**. Show the **First Application** badge in the reward overlay. | |
 | 3:15 | Open Journey on a backup account with sample history preloaded and show **Rework your résumé** and its reason. | |

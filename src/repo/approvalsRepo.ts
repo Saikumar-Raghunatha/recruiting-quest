@@ -2,7 +2,7 @@
 
 import { pickReviewer, type ReviewHistoryEntry, type ReviewerCandidate } from '@/game/reviewer';
 import { supabase } from '@/lib/supabase';
-import { type UserMission } from '@/repo/missionsRepo';
+import { getSavedResumeUrl, type UserMission } from '@/repo/missionsRepo';
 import { listSquadMembers } from '@/repo/profilesRepo';
 import { postActivityFeedItem, type ActivityFeedType } from '@/repo/xpRepo';
 import { logSupabaseError } from '@/utils/devLog';
@@ -113,6 +113,10 @@ export async function createRequest(
   squadId: string,
   attachmentUrl: string | null,
 ): Promise<ConfirmationRequest> {
+  const isResumeFeedback = mission.templateKey === 'S1_RESUME_FEEDBACK';
+  const reviewUrl = isResumeFeedback ? await getSavedResumeUrl(requesterId) : attachmentUrl;
+  if (isResumeFeedback && !reviewUrl) throw new UserFacingError('Add your résumé first.');
+
   const [members, allRequests] = await Promise.all([listSquadMembers(squadId), listForSquad(squadId)]);
 
   const candidates: ReviewerCandidate[] = members.map((member) => ({ id: member.id, isBot: member.isBot }));
@@ -135,7 +139,7 @@ export async function createRequest(
       user_mission_id: mission.id,
       requester_id: requesterId,
       reviewer_id: reviewerId,
-      attachment_url: attachmentUrl,
+      attachment_url: reviewUrl,
     })
     .select('*')
     .single();

@@ -52,11 +52,34 @@ export default function MissionDetailScreen() {
     refreshMissions,
     completeLinkMission,
     getLogCountProgress,
+    getSavedResumeUrl,
     requestApproval,
   } = useGame();
   const { squad, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
+  const isResumeFeedback = mission?.templateKey === 'S1_RESUME_FEEDBACK';
+  const resumeOwnerId = isResumeFeedback && mission.status === 'available'
+    ? profile?.id : undefined;
+  const [savedResume, setSavedResume] = useState<{ userId: string; url?: string; error?: string } | null>(null);
+  const resume = resumeOwnerId && savedResume?.userId === resumeOwnerId ? savedResume : null;
+  const uploadResume = missions.find((candidate) => candidate.templateKey === 'S1_UPLOAD_RESUME');
+  const [resumeRead, setResumeRead] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!resumeOwnerId) return;
+      let current = true;
+      setSavedResume(null);
+      void getSavedResumeUrl(resumeOwnerId).then(
+        (url) => { if (current) setSavedResume({ userId: resumeOwnerId, url: url ?? undefined }); },
+        (err) => {
+          if (current) setSavedResume({ userId: resumeOwnerId, error: userFacingMessage(err, 'Could not load the saved résumé link.') });
+        },
+      );
+      return () => { current = false; };
+    }, [getSavedResumeUrl, resumeOwnerId, resumeRead]),
+  );
 
   const [url, setUrl] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -129,7 +152,7 @@ export default function MissionDetailScreen() {
     if (!mission) return;
     setApprovalError(null);
 
-    const trimmed = approvalUrl.trim();
+    const trimmed = isResumeFeedback ? '' : approvalUrl.trim();
     if (trimmed) {
       const validation = validateLink(mission.templateKey, trimmed);
       if (!validation.ok) {
@@ -287,7 +310,11 @@ export default function MissionDetailScreen() {
               {latestRequest?.comment ? ` · "${latestRequest.comment}"` : ''}
             </Text>
           ) : mission.status === 'pending_approval' ? (
-            <Text style={styles.progress}>⏳ Waiting for {memberName(latestRequest?.reviewerId)} to review.</Text>
+            <Text style={styles.progress}>
+              {isResumeFeedback
+                ? `Waiting for feedback from ${memberName(latestRequest?.reviewerId)}.`
+                : `⏳ Waiting for ${memberName(latestRequest?.reviewerId)} to review.`}
+            </Text>
           ) : (
             <>
               {latestRequest?.status === 'rejected' ? (
@@ -296,9 +323,28 @@ export default function MissionDetailScreen() {
                   {latestRequest.comment ? ` · "${latestRequest.comment}"` : ''}
                 </Text>
               ) : null}
-              {hasEligibleReviewer ? (
+              {isResumeFeedback ? (
+                resume?.error ? (
+                  <>
+                    <Text accessibilityRole="alert" style={styles.error}>{resume.error}</Text>
+                    <Button label="Try again" variant="secondary" onPress={() => setResumeRead((read) => read + 1)} />
+                  </>
+                ) : !resume ? <ActivityIndicator color={colors.textMuted} /> : !resume.url ? (
+                  <>
+                    <Text style={styles.progress}>Add your résumé first</Text>
+                    {uploadResume ? <Button label="Upload your résumé" onPress={() => router.push(`/mission/${uploadResume.id}`)} /> : null}
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.sectionLabel}>Saved résumé link</Text>
+                    <Text selectable style={styles.progress}>{resume.url}</Text>
+                    {approvalError ? <Text accessibilityRole="alert" style={styles.error}>{approvalError}</Text> : null}
+                  </>
+                )
+              ) : null}
+              {isResumeFeedback && !resume?.url ? null : hasEligibleReviewer ? (
                 <>
-                  <TextField
+                  {!isResumeFeedback ? <TextField
                     label="Link (optional)"
                     value={approvalUrl}
                     onChangeText={setApprovalUrl}
@@ -307,8 +353,9 @@ export default function MissionDetailScreen() {
                     autoCorrect={false}
                     keyboardType="url"
                     error={approvalError}
-                  />
-                  <Button label="Ask squad to confirm" onPress={handleAskSquad} loading={isAskingSquad} />
+                  /> : null}
+                  <Button label={isResumeFeedback ? 'Request feedback' : 'Ask squad to confirm'}
+                    onPress={handleAskSquad} loading={isAskingSquad} />
                 </>
               ) : isSquadLoading ? (
                 <ActivityIndicator color={colors.textMuted} />
