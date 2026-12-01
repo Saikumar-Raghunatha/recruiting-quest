@@ -113,7 +113,7 @@ export const BASE_MISSIONS: MissionTemplate[] = [
     targetCount: 3,
     difficulty: 2,
     isRecommendation: false,
-    builtInTip: 'Alumni from your program reply most often. Ask for 15 minutes, not a job.',
+    builtInTip: "After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal.",
     xp: 80,
   },
   {

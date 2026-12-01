@@ -28,7 +28,7 @@ Created for every user at onboarding. Stage 1 is `available`; Stages 2–5 are `
 | S1_UPLOAD_RESUME | 1 Foundation | Upload your résumé | link | 1 | 1 | Share a Google Drive or OneDrive link set to "anyone with the link can view". |
 | S1_RESUME_FEEDBACK | 1 Foundation | Get résumé feedback from your squad | approval | 1 | 2 | Ask a squadmate for 3 concrete edits, not "looks good". |
 | S1_UPDATE_LINKEDIN | 1 Foundation | Update your LinkedIn | link | 1 | 1 | Match your headline to your target role and add your program. |
-| S2_COFFEE_CHATS_3 | 2 Network | Log 3 coffee chats | log_count (coffee_chat) | 3 | 2 | Alumni from your program reply most often. Ask for 15 minutes, not a job. |
+| S2_COFFEE_CHATS_3 | 2 Network | Log 3 coffee chats | log_count (coffee_chat) | 3 | 2 | After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal. |
 | S3_APPLICATIONS_10 | 3 Apply | Log 10 applications | log_count (application) | 10 | 2 | Tailor the top third of your résumé to each posting's keywords. |
 | S4_MOCK_INTERVIEW | 4 Interview | Do a mock interview with a squadmate | approval | 1 | 2 | Use the STAR format: Situation, Task, Action, Result. |
 | S4_REAL_INTERVIEW | 4 Interview | Land your first real interview | approval (squadmate sees the invite email) | 1 | 3 | Write down every question you were asked within an hour. |
@@ -246,7 +246,7 @@ Applied in order. If any check fails, the whole reply is discarded and the fallb
 | HTTP error (e.g. 429 rate limit, 401 bad key) | Log to console, don't retry immediately | Rule text. A bad key shows a hint in Settings. |
 | Invalid JSON / failed validation | Discard reply | Rule text. |
 
-Missions appear immediately with rule text. When enabled, saved AI titles and tips for general missions replace their built-in copy when available. Résumé feedback, LinkedIn, application and interview missions show built-in tips based on the onboarding role, including when AI is enabled. Data Analyst examples focus on dashboards and metrics, Data Scientist on models and validation, and Product Analyst on experiments and product decisions. Other or a missing role uses guidance based on the job description. The ✨ tag appears on each displayed AI field.
+Missions appear immediately with rule text. When enabled, saved AI titles and tips for general missions replace their built-in copy when available. Résumé feedback, LinkedIn, application and interview missions show built-in tips based on the onboarding role, including when AI is enabled. Data Analyst examples focus on dashboards and metrics, Data Scientist on models and validation, and Product Analyst on experiments and product decisions. Other or a missing role uses guidance based on the job description. The three-coffee-chat mission always shows its catalog tip, even when its title is personalized. The ✨ tag appears on each displayed AI field.
 
 ---
 

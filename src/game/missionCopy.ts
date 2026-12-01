@@ -67,7 +67,7 @@ export function getMissionTitle(mission: Pick<MissionCopy, 'title' | 'aiTitle'>,
 
 export function getMissionCopy(mission: MissionCopy, aiEnabled: boolean, targetRole: string | null) {
   const roleTip = getRoleTip(mission.templateKey, targetRole);
-  const generalTip = aiEnabled && mission.aiTip
+  const generalTip = mission.templateKey !== 'S2_COFFEE_CHATS_3' && aiEnabled && mission.aiTip
     ? `✨ ${mission.aiTip}`
     : getMissionTemplate(mission.templateKey)?.builtInTip ?? '';
 

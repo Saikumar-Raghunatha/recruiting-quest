@@ -15,6 +15,7 @@
 - **Schema:** For the existing project, run [the coffee chat details migration](supabase/migrations/20261130_coffee_chat_details.sql) in Supabase SQL Editor before using this form. It adds four fields and rejects new same-person/date duplicates while preserving old entries. Hosted application is pending. Fresh projects use `supabase/schema.sql`.
 - **Checks:** TypeScript passed, 175 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Local PostgreSQL passed fresh schema, migration re-run, and authenticated CRUD and duplicate checks.
 - **Known issues:** Hosted migration and [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-logging) remain pending. The sandbox couldn’t connect to CoreSimulator.
+- **Tip and note follow-up:** The three-coffee-chat mission uses the new fixed tip with either title. The optional “Something that stuck with you” note appears on the Log row and beside the existing follow-up date. TypeScript and all 177 Jest tests passed. On the phone, expand the mission tip with AI on and off, then save a chat with a note and follow-up date and check both places.
 
 ## Environment
 | Item | Value |

@@ -168,6 +168,7 @@ export default function LogScreen() {
                   <Text style={styles.rowSubtitle}>
                     {chat.company} · {formatDate(chat.chatDate)}
                   </Text>
+                  {chat.notes?.trim() ? <Text style={styles.rowSubtitle}>{chat.notes}</Text> : null}
                 </View>
               </AccessiblePressable>
             ))

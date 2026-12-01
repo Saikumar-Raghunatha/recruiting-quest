@@ -120,6 +120,7 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
     }
   });
   const [coffeeChat, setCoffeeChat] = useState(initialDraft.fields);
+  const [savedChatNote, setSavedChatNote] = useState<string | null>(null);
   const [draftError, setDraftError] = useState(initialDraft.error as string | null);
   const [followUpPickerDate, setFollowUpPickerDate] = useState<Date | null>(null);
   const [chatSuccess, setChatSuccess] = useState<ChatSuccess | null>(null);
@@ -210,6 +211,7 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
           const row = await getCoffeeChat(entryId);
           if (!row) throw new UserFacingError('Coffee chat not found.');
           if (!isCurrent) return;
+          setSavedChatNote(row.notes);
           setCoffeeChat({
             personName: row.personName, company: row.company, chatDate: row.chatDate,
             role: row.role ?? '', notes: row.notes ?? '', howWeMet: row.howWeMet,
@@ -649,10 +651,14 @@ function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
               })}
             </View>
           </View>
-          <TextField ref={notesInput} label="Notes (optional)" placeholder="What did you learn? Any follow-up?"
+          <TextField ref={notesInput} label="Something that stuck with you" accessibilityHint="Optional"
+            placeholder="e.g. They mentioned how they moved from analytics into strategy"
             value={coffeeChat.notes} onFocus={() => keepChatInputVisible(notesInput.current)} onChangeText={(value) => changeCoffeeChat('notes', value)} multiline />
           <View style={styles.field}>
             <Text style={styles.label}>Follow-up date (optional)</Text>
+            {coffeeChat.followUpDate && savedChatNote?.trim() ? (
+              <Text style={styles.label}>{savedChatNote}</Text>
+            ) : null}
             {followUpPickerDate ? (
               <>
                 <DateTimePicker value={followUpPickerDate} mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'}

@@ -36,3 +36,15 @@ test('uses the saved AI tip for a general networking mission when AI is enabled'
   }, true, 'Product Analyst');
   expect(copy.tip).toBe('✨ Ask an alum for a 15-minute chat about their hiring process.');
 });
+
+test.each([true, false])('shows the exact coffee chat tip with AI enabled = %s', (aiEnabled) => {
+  const mission = {
+    templateKey: 'S2_COFFEE_CHATS_3',
+    title: 'Log 3 coffee chats',
+    aiTitle: 'Unlock 3 Insider Data Chats',
+    aiTip: 'Ask an alum questions about data.',
+  };
+  const copy = getMissionCopy(mission, aiEnabled, 'Data Analyst');
+  expect(copy.tip).toBe("After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal.");
+  expect(copy.title).toBe(aiEnabled ? '✨ Unlock 3 Insider Data Chats' : mission.title);
+});
