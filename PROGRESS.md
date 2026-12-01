@@ -9,6 +9,13 @@
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
+### Step 12 follow-up – Coffee chat logging (2026-11-30)
+
+- **Built:** Required name and company with inline validation, local chat date limits, role/title, how you met, notes, follow-up date, and Thank-you sent. New drafts autosave on the device per account. Saved entries can be edited or deleted from Log. The coffee chat confirmation shows actual XP, mission progress, and any badges or level earned.
+- **Schema:** For the existing project, run [the coffee chat details migration](supabase/migrations/20261130_coffee_chat_details.sql) in Supabase SQL Editor before using this form. It adds four fields and rejects new same-person/date duplicates while preserving old entries. Hosted application is pending. Fresh projects use `supabase/schema.sql`.
+- **Checks:** TypeScript passed, 175 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Local PostgreSQL passed fresh schema, migration re-run, and authenticated CRUD and duplicate checks.
+- **Known issues:** Hosted migration and [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-logging) remain pending. The sandbox couldn’t connect to CoreSimulator.
+
 ## Environment
 | Item | Value |
 |---|---|

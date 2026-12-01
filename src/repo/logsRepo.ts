@@ -1,5 +1,6 @@
 // Reads and writes application, coffee chat and interview logs.
 
+import { validateCoffeeChat, type CoffeeChatFields, type CoffeeChatOrigin } from '@/game/coffeeChat';
 import { supabase } from '@/lib/supabase';
 import { logSupabaseError } from '@/utils/devLog';
 import { toLocalDateString } from '@/utils/dates';
@@ -192,6 +193,10 @@ export type CoffeeChat = {
   personName: string;
   company: string;
   chatDate: string;
+  role: string | null;
+  howWeMet: CoffeeChatOrigin | null;
+  followUpDate: string | null;
+  thankYouSent: boolean;
   notes: string | null;
   createdAt: string;
 };
@@ -202,6 +207,10 @@ type CoffeeChatRow = {
   person_name: string;
   company: string;
   chat_date: string;
+  role_title: string | null;
+  how_we_met: CoffeeChatOrigin | null;
+  follow_up_date: string | null;
+  thank_you_sent: boolean;
   notes: string | null;
   created_at: string;
 };
@@ -213,17 +222,35 @@ function toCoffeeChat(row: CoffeeChatRow): CoffeeChat {
     personName: row.person_name,
     company: row.company,
     chatDate: row.chat_date,
+    role: row.role_title ?? null,
+    howWeMet: row.how_we_met ?? null,
+    followUpDate: row.follow_up_date ?? null,
+    thankYouSent: row.thank_you_sent ?? false,
     notes: row.notes,
     createdAt: row.created_at,
   };
 }
 
-export type NewCoffeeChatInput = {
-  personName: string;
-  company: string;
-  chatDate: string;
-  notes: string | null;
-};
+export class DuplicateCoffeeChatError extends UserFacingError {
+  constructor() {
+    super('You already logged a coffee chat with this person on this date.');
+  }
+}
+
+function coffeeChatColumns(input: CoffeeChatFields) {
+  const message = Object.values(validateCoffeeChat(input))[0];
+  if (message) throw new UserFacingError(message);
+  return {
+    person_name: input.personName.trim(),
+    company: input.company.trim(),
+    chat_date: input.chatDate,
+    role_title: input.role.trim() || null,
+    how_we_met: input.howWeMet,
+    follow_up_date: input.followUpDate,
+    notes: input.notes.trim() || null,
+    thank_you_sent: input.thankYouSent,
+  };
+}
 
 export async function listMyCoffeeChats(userId: string): Promise<CoffeeChat[]> {
   return (await listLogRows<CoffeeChatRow>('coffee_chats', 'chat_date', userId, 'coffee chats')).map(toCoffeeChat);
@@ -240,20 +267,15 @@ export async function getCoffeeChat(id: string): Promise<CoffeeChat | null> {
   return data ? toCoffeeChat(data as CoffeeChatRow) : null;
 }
 
-export async function createCoffeeChat(userId: string, input: NewCoffeeChatInput): Promise<CoffeeChat> {
+export async function createCoffeeChat(userId: string, input: CoffeeChatFields): Promise<CoffeeChat> {
   const { data, error } = await supabase
     .from('coffee_chats')
-    .insert({
-      user_id: userId,
-      person_name: input.personName,
-      company: input.company,
-      chat_date: input.chatDate,
-      notes: input.notes,
-    })
+    .insert({ user_id: userId, ...coffeeChatColumns(input) })
     .select('*')
     .single();
 
   if (error) {
+    if (error.code === '23505' && error.message === 'COFFEE_CHAT_DUPLICATE') throw new DuplicateCoffeeChatError();
     logSupabaseError('logsRepo.createCoffeeChat', error);
     throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
   }
@@ -261,20 +283,16 @@ export async function createCoffeeChat(userId: string, input: NewCoffeeChatInput
   return toCoffeeChat(data as CoffeeChatRow);
 }
 
-export async function updateCoffeeChat(id: string, input: NewCoffeeChatInput): Promise<CoffeeChat> {
+export async function updateCoffeeChat(id: string, input: CoffeeChatFields): Promise<CoffeeChat> {
   const { data, error } = await supabase
     .from('coffee_chats')
-    .update({
-      person_name: input.personName,
-      company: input.company,
-      chat_date: input.chatDate,
-      notes: input.notes,
-    })
+    .update(coffeeChatColumns(input))
     .eq('id', id)
     .select('*')
     .single();
 
   if (error) {
+    if (error.code === '23505' && error.message === 'COFFEE_CHAT_DUPLICATE') throw new DuplicateCoffeeChatError();
     logSupabaseError('logsRepo.updateCoffeeChat', error);
     throw new UserFacingError('Could not save that coffee chat. Check your connection and try again.');
   }

@@ -4,16 +4,19 @@
 // recommendations and the Reward overlay come in later steps.
 
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import storage from 'expo-sqlite/kv-store';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Platform, ScrollView, Text, View, type TextInput, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { Button } from '@/components/Button';
 import { StackScrollView } from '@/components/StackScrollView';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
-import { useGame, type XpSource } from '@/context/GameContext';
+import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
+import { coffeeChatOrigins, emptyCoffeeChat, parseCoffeeChatDraft, validateCoffeeChat, type CoffeeChatFields } from '@/game/coffeeChat';
 import {
   createApplication,
   createCoffeeChat,
@@ -21,6 +24,7 @@ import {
   deleteApplication,
   deleteCoffeeChat,
   deleteInterview,
+  DuplicateCoffeeChatError,
   getApplication,
   getCoffeeChat,
   getInterview,
@@ -35,7 +39,7 @@ import {
   type LogEntryKind,
 } from '@/repo/logsRepo';
 import { syncMyStreak } from '@/repo/xpRepo';
-import { fontSizes, fontWeights, spacing } from '@/theme';
+import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 import { parseLocalDateString, toLocalDateString } from '@/utils/dates';
 import { fetchJobPosting, jobLinkUrl } from '@/utils/fetchJobPosting';
@@ -59,13 +63,21 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export default function LogEntryScreen() {
+type LogEntryParams = { kind: LogEntryKind; id?: string; missionId?: string };
+type ChatSuccess = { xp?: number; progress?: string; reward?: RewardPayload; pending: boolean };
+
+export default function LogEntryRoute() {
+  const params = useLocalSearchParams<LogEntryParams>();
+  const { session } = useAuth();
+  return <LogEntryScreen key={JSON.stringify([session?.user.id, params.kind, params.id])} {...params} />;
+}
+
+function LogEntryScreen({ kind, id, missionId }: LogEntryParams) {
   const styles = useStyles();
   const { colors, scheme } = useAppTheme();
-  const { kind, id } = useLocalSearchParams<{ kind: LogEntryKind; id?: string }>();
   const router = useRouter();
   const { session } = useAuth();
-  const { recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile } = useGame();
+  const { missions, recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile, getLogCountProgress } = useGame();
 
   const isEditing = Boolean(id);
 
@@ -73,6 +85,7 @@ export default function LogEntryScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const isMutating = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -97,8 +110,57 @@ export default function LogEntryScreen() {
   }, []);
 
   // Coffee chat fields.
-  const [personName, setPersonName] = useState('');
-  const [notes, setNotes] = useState('');
+  const draftKey = kind === 'coffee_chat' && !isEditing && session
+    ? `coffee-chat-draft:${session.user.id}` : null;
+  const [initialDraft] = useState(() => {
+    try {
+      return { fields: (draftKey && parseCoffeeChatDraft(storage.getItemSync(draftKey))) || emptyCoffeeChat(), error: null };
+    } catch {
+      return { fields: emptyCoffeeChat(), error: 'Could not restore your draft on this device.' };
+    }
+  });
+  const [coffeeChat, setCoffeeChat] = useState(initialDraft.fields);
+  const [draftError, setDraftError] = useState(initialDraft.error as string | null);
+  const [followUpPickerDate, setFollowUpPickerDate] = useState<Date | null>(null);
+  const [chatSuccess, setChatSuccess] = useState<ChatSuccess | null>(null);
+  const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollOffset = useRef(0);
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const companyInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const roleInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const notesInput = useRef<ComponentRef<typeof TextInput>>(null);
+
+  function rememberScrollOffset(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    scrollOffset.current = event.nativeEvent.contentOffset.y;
+  }
+
+  function keepChatInputVisible(input: ComponentRef<typeof TextInput> | null) {
+    // The native inset handles the initial keyboard frame. A Next key can focus a
+    // different field without changing that frame.
+    const keyboard = Keyboard.metrics();
+    if (Platform.OS !== 'ios' || !keyboard || !input) return;
+    input.measureInWindow((_x, y, _width, height) => {
+      const overlap = y + height + spacing.md - keyboard.screenY;
+      if (input.isFocused() && overlap > 0) {
+        formScroll.current?.scrollTo({ y: scrollOffset.current + overlap });
+      }
+    });
+  }
+
+  function changeCoffeeChat<K extends keyof CoffeeChatFields>(field: K, value: CoffeeChatFields[K]) {
+    const next = { ...coffeeChat, [field]: value };
+    setCoffeeChat(next);
+    setFieldErrors((current) => field === 'chatDate'
+      ? { ...current, chatDate: '', personName: '' }
+      : { ...current, [field]: '' });
+    if (!draftKey) return;
+    try {
+      storage.setItemSync(draftKey, JSON.stringify(next));
+      setDraftError(null);
+    } catch {
+      setDraftError('Could not autosave your draft on this device.');
+    }
+  }
 
   // Interview fields.
   const [round, setRound] = useState<InterviewRound>('screen');
@@ -148,10 +210,11 @@ export default function LogEntryScreen() {
           const row = await getCoffeeChat(entryId);
           if (!row) throw new UserFacingError('Coffee chat not found.');
           if (!isCurrent) return;
-          setPersonName(row.personName);
-          setCompany(row.company);
-          setNotes(row.notes ?? '');
-          setDate(parseLocalDateString(row.chatDate));
+          setCoffeeChat({
+            personName: row.personName, company: row.company, chatDate: row.chatDate,
+            role: row.role ?? '', notes: row.notes ?? '', howWeMet: row.howWeMet,
+            followUpDate: row.followUpDate, thankYouSent: row.thankYouSent,
+          });
         } else if (kind === 'interview') {
           const row = await getInterview(entryId);
           if (!row) throw new UserFacingError('Interview not found.');
@@ -177,7 +240,18 @@ export default function LogEntryScreen() {
 
   function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
     setShowDatePicker(false);
-    if (event.type !== 'dismissed' && selected) setDate(selected);
+    if (event.type === 'dismissed' || !selected) return;
+    if (kind === 'coffee_chat') changeCoffeeChat('chatDate', toLocalDateString(selected));
+    else setDate(selected);
+  }
+
+  function handleFollowUpChange(event: DateTimePickerEvent, selected?: Date) {
+    if (Platform.OS === 'ios') {
+      if (selected) setFollowUpPickerDate(selected);
+      return;
+    }
+    setFollowUpPickerDate(null);
+    if (event.type !== 'dismissed' && selected) changeCoffeeChat('followUpDate', toLocalDateString(selected));
   }
 
   function changeJobUrl(value: string) {
@@ -242,8 +316,7 @@ export default function LogEntryScreen() {
         errors.jobUrl = 'Enter a valid job link starting with https://.';
       }
     } else if (kind === 'coffee_chat') {
-      if (!personName.trim()) errors.personName = "Enter the person's name.";
-      if (!company.trim()) errors.company = 'Enter a company.';
+      Object.assign(errors, validateCoffeeChat(coffeeChat));
     } else if (kind === 'interview') {
       if (!company.trim()) errors.company = 'Enter a company.';
     }
@@ -258,8 +331,8 @@ export default function LogEntryScreen() {
    * entry already saved by the time this runs, so a failure here must not show an error
    * (the user would retry a "failed" save that actually succeeded, creating a duplicate).
    */
-  function recomputeAndProcessXp(logSources: XpSource[] = [], deletedActivity = false) {
-    recomputeLogCountMissions()
+  function recomputeAndProcessXp(logSources: XpSource[] = [], deletedActivity = false, onReward?: (reward: RewardPayload) => void) {
+    return recomputeLogCountMissions()
       .catch((err) => {
         if (__DEV__) console.info('[log-entry] Could not recheck missions after saving:', err);
         return [];
@@ -267,26 +340,51 @@ export default function LogEntryScreen() {
       .then(async (completedMissions) => {
         const missionSources = completedMissions.map((mission) => ({ kind: 'mission' as const, mission }));
         if (logSources.length > 0 || missionSources.length > 0) {
-          return processEvent([...logSources, ...missionSources]);
+          return processEvent([...logSources, ...missionSources], undefined, onReward);
         }
         // An edit or delete with no mission auto-completed: processEvent never runs, so
         // the recommendation engine (docs/04 §5's "any log entry added, edited or
         // deleted" trigger) needs its own direct call here.
         if (deletedActivity) await syncMyStreak(false).catch(() => undefined);
         await Promise.all([runRecommendationEngine(), refreshProfile()]);
+        return 0;
       })
       .catch((err) => {
         if (__DEV__) console.info('[log-entry] recompute/processEvent failed after save:', err);
+        return undefined;
       });
   }
 
+  async function showCoffeeChatSuccess(logSources: XpSource[]) {
+    setChatSuccess({ pending: true });
+    const mission = missions.find((item) => item.id === missionId && item.logKind === 'coffee_chat')
+      ?? missions.find((item) => item.templateKey === 'S2_COFFEE_CHATS_3');
+    const progressRequest = mission ? getLogCountProgress(mission)
+      .then(({ count }) => `${mission.title} · ${count} of ${mission.targetCount} logged`)
+      .catch(() => undefined) : undefined;
+    const rewardRequest = recomputeAndProcessXp(logSources, false, (reward) => {
+      setChatSuccess((current) => ({ ...current, pending: true, reward }));
+    });
+    const [xp, progress] = await Promise.all([rewardRequest, progressRequest]);
+    setChatSuccess((current) => ({ ...current, pending: false, xp, progress }));
+  }
+
   async function handleSave() {
-    if (!session) return;
+    if (!session || isMutating.current) return;
     setFormError(null);
-    if (!validate()) return;
+    if (!validate()) {
+      if (kind === 'coffee_chat') {
+        Keyboard.dismiss();
+        formScroll.current?.scrollTo({ y: 0 });
+      }
+      return;
+    }
 
     const logSources: XpSource[] = isEditing ? [] : [{ kind: 'log_entry', entryKind: kind }];
+    isMutating.current = true;
+    Keyboard.dismiss();
     setIsSaving(true);
+    let submittedDraft: string | null = null;
     try {
       if (kind === 'application') {
         const note = tailoringNote.trim() || null;
@@ -305,14 +403,15 @@ export default function LogEntryScreen() {
           logSources.push({ kind: 'log_entry', entryKind: 'rejection', applicationId: application.id });
         }
       } else if (kind === 'coffee_chat') {
-        const input = {
-          personName: personName.trim(),
-          company: company.trim(),
-          chatDate: toLocalDateString(date),
-          notes: notes.trim() || null,
-        };
-        if (isEditing && id) await updateCoffeeChat(id, input);
-        else await createCoffeeChat(session.user.id, input);
+        if (draftKey) {
+          try {
+            submittedDraft = storage.getItemSync(draftKey);
+          } catch {
+            setDraftError('Could not read the draft on this device.');
+          }
+        }
+        if (isEditing && id) await updateCoffeeChat(id, coffeeChat);
+        else await createCoffeeChat(session.user.id, coffeeChat);
       } else if (kind === 'interview') {
         const input = {
           applicationId,
@@ -325,14 +424,33 @@ export default function LogEntryScreen() {
         else await createInterview(session.user.id, input);
       }
     } catch (err) {
-      setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
+      if (err instanceof DuplicateCoffeeChatError) {
+        setFieldErrors((current) => ({ ...current, personName: err.message }));
+        formScroll.current?.scrollTo({ y: 0 });
+      } else {
+        setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
+      }
+      isMutating.current = false;
       setIsSaving(false);
       return;
     }
 
-    // The entry is saved. Handle XP through the shared reward flow after closing the modal.
+    if (kind === 'coffee_chat') {
+      if (draftKey && submittedDraft !== null) {
+        try {
+          // Another form may have autosaved after this one closed during the request.
+          if (storage.getItemSync(draftKey) === submittedDraft) storage.removeItemSync(draftKey);
+          setDraftError(null);
+        } catch {
+          setDraftError('Could not clear the saved draft on this device.');
+        }
+      }
+      void showCoffeeChatSuccess(logSources);
+      return;
+    }
+
     router.back();
-    recomputeAndProcessXp(logSources);
+    void recomputeAndProcessXp(logSources);
   }
 
   function handleDeletePress() {
@@ -343,7 +461,8 @@ export default function LogEntryScreen() {
   }
 
   async function handleDeleteConfirmed() {
-    if (!id) return;
+    if (!id || isMutating.current) return;
+    isMutating.current = true;
     setFormError(null);
     setIsDeleting(true);
     try {
@@ -352,6 +471,7 @@ export default function LogEntryScreen() {
       else if (kind === 'interview') await deleteInterview(id);
     } catch (err) {
       setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
+      isMutating.current = false;
       setIsDeleting(false);
       return;
     }
@@ -359,7 +479,7 @@ export default function LogEntryScreen() {
     // Deleted — leave the modal, then re-check mission progress as best-effort (a delete
     // never awards XP, but it can change a log_count mission's count).
     router.back();
-    recomputeAndProcessXp([], true);
+    void recomputeAndProcessXp([], true);
   }
 
   if (isLoading) {
@@ -374,9 +494,46 @@ export default function LogEntryScreen() {
     );
   }
 
+  if (chatSuccess) {
+    const xp = chatSuccess.reward?.xpAwarded ?? chatSuccess.xp;
+    return (
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>Coffee chat saved</Text>
+        <View style={styles.successCard} accessibilityLiveRegion="polite">
+          <Text style={styles.reflectionTitle}>
+            {xp !== undefined ? `${xp > 0 ? '+' : ''}${xp} XP earned`
+              : chatSuccess.pending ? 'Checking XP…' : 'XP update unavailable.'}
+          </Text>
+          <Text style={styles.label}>
+            {chatSuccess.progress ?? (chatSuccess.pending ? 'Checking mission progress…' : 'Mission progress unavailable.')}
+          </Text>
+          {chatSuccess.reward?.leveledUp ? (
+            <Text style={styles.reflectionTitle}>Level {chatSuccess.reward.newLevel} · {chatSuccess.reward.newLevelTitle}</Text>
+          ) : null}
+          {chatSuccess.reward?.badges.map((badge) => (
+            <Text key={badge.key} style={styles.label}>{badge.icon} {badge.name}</Text>
+          ))}
+        </View>
+        {draftError ? <Text style={styles.error}>{draftError}</Text> : null}
+        <Button label="Done" onPress={() => router.back()} />
+      </StackScrollView>
+    );
+  }
+
+  if (kind === 'coffee_chat' && isSaving) {
+    return (
+      <StackScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityLiveRegion="polite" style={styles.title}>Saving coffee chat…</Text>
+        <ActivityIndicator color={colors.textMuted} />
+      </StackScrollView>
+    );
+  }
+
+  const chatDate = kind === 'coffee_chat' ? parseLocalDateString(coffeeChat.chatDate) : date;
   const dateControl = showDatePicker ? (
     <DateTimePicker
-      value={date}
+      value={chatDate}
+      maximumDate={kind === 'coffee_chat' ? new Date() : undefined}
       mode="date"
       display={Platform.OS === 'ios' ? 'inline' : 'default'}
       themeVariant={scheme}
@@ -384,11 +541,17 @@ export default function LogEntryScreen() {
       style={styles.datePicker}
     />
   ) : (
-    <Button label={formatDate(date)} accessibilityLabel={`Change date. ${formatDate(date)}`} variant="secondary" onPress={() => setShowDatePicker(true)} />
+    <Button label={formatDate(chatDate)} accessibilityLabel={`Change date. ${formatDate(chatDate)}`} variant="secondary"
+      onPress={() => {
+        Keyboard.dismiss();
+        setFollowUpPickerDate(null);
+        setShowDatePicker(true);
+      }} />
   );
 
   return (
-    <StackScrollView contentContainerStyle={styles.content}>
+    <StackScrollView ref={formScroll} contentContainerStyle={styles.content}
+      onScroll={kind === 'coffee_chat' ? rememberScrollOffset : undefined} scrollEventThrottle={16}>
       <Text style={styles.title}>
         {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
       </Text>
@@ -449,17 +612,85 @@ export default function LogEntryScreen() {
       {kind === 'coffee_chat' ? (
         <>
           <TextField
-            label="Person's name"
-            value={personName}
-            onChangeText={setPersonName}
+            ref={nameInput}
+            label="Person's name (required)"
+            value={coffeeChat.personName}
+            onChangeText={(value) => changeCoffeeChat('personName', value)}
             error={fieldErrors.personName}
+            onFocus={() => keepChatInputVisible(nameInput.current)}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => companyInput.current?.focus()}
           />
-          <TextField label="Company" value={company} onChangeText={setCompany} error={fieldErrors.company} />
+          <TextField ref={companyInput} label="Company (required)" value={coffeeChat.company}
+            onChangeText={(value) => changeCoffeeChat('company', value)} error={fieldErrors.company}
+            onFocus={() => keepChatInputVisible(companyInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleInput.current?.focus()} />
+          <TextField ref={roleInput} label="Role or title (optional)" value={coffeeChat.role}
+            onChangeText={(value) => changeCoffeeChat('role', value)}
+            onFocus={() => keepChatInputVisible(roleInput.current)} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => notesInput.current?.focus()} />
           <View style={styles.field}>
-            <Text style={styles.label}>Date</Text>
+            <Text style={styles.label}>Chat date</Text>
             {dateControl}
+            {showDatePicker && Platform.OS === 'ios' ? (
+              <Button label="Done choosing chat date" variant="secondary" onPress={() => setShowDatePicker(false)} />
+            ) : null}
+            {fieldErrors.chatDate ? <Text accessibilityLiveRegion="polite" style={styles.error}>{fieldErrors.chatDate}</Text> : null}
           </View>
-          <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+          <View style={styles.field}>
+            <Text style={styles.label}>How we met (optional)</Text>
+            <View style={styles.chipRow}>
+              {Object.entries(coffeeChatOrigins).map(([key, label]) => {
+                const origin = key as NonNullable<CoffeeChatFields['howWeMet']>;
+                const selected = coffeeChat.howWeMet === origin;
+                return <Chip key={origin} label={label} selected={selected} onPress={() => {
+                  Keyboard.dismiss();
+                  changeCoffeeChat('howWeMet', selected ? null : origin);
+                }} />;
+              })}
+            </View>
+          </View>
+          <TextField ref={notesInput} label="Notes (optional)" placeholder="What did you learn? Any follow-up?"
+            value={coffeeChat.notes} onFocus={() => keepChatInputVisible(notesInput.current)} onChangeText={(value) => changeCoffeeChat('notes', value)} multiline />
+          <View style={styles.field}>
+            <Text style={styles.label}>Follow-up date (optional)</Text>
+            {followUpPickerDate ? (
+              <>
+                <DateTimePicker value={followUpPickerDate} mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                  themeVariant={scheme} onChange={handleFollowUpChange} style={styles.datePicker} />
+                {Platform.OS === 'ios' ? (
+                  <Button label="Use follow-up date" variant="secondary" onPress={() => {
+                    changeCoffeeChat('followUpDate', toLocalDateString(followUpPickerDate));
+                    setFollowUpPickerDate(null);
+                  }} />
+                ) : null}
+              </>
+            ) : (
+              <Button label={coffeeChat.followUpDate ? formatDate(parseLocalDateString(coffeeChat.followUpDate)) : 'Set follow-up date'}
+                accessibilityLabel={coffeeChat.followUpDate ? `Change follow-up date. ${formatDate(parseLocalDateString(coffeeChat.followUpDate))}` : undefined}
+                variant="secondary" onPress={() => {
+                  Keyboard.dismiss();
+                  setShowDatePicker(false);
+                  setFollowUpPickerDate(coffeeChat.followUpDate ? parseLocalDateString(coffeeChat.followUpDate) : new Date());
+                }} />
+            )}
+            {coffeeChat.followUpDate ? (
+              <Button label="Clear follow-up date" variant="secondary" onPress={() => {
+                Keyboard.dismiss();
+                setFollowUpPickerDate(null);
+                changeCoffeeChat('followUpDate', null);
+              }} />
+            ) : null}
+            {fieldErrors.followUpDate ? <Text accessibilityLiveRegion="polite" style={styles.error}>{fieldErrors.followUpDate}</Text> : null}
+          </View>
+          <AccessiblePressable accessibilityRole="checkbox" accessibilityLabel="Thank-you sent"
+            accessibilityState={{ checked: coffeeChat.thankYouSent }} style={styles.checkboxRow} onPress={() => {
+              Keyboard.dismiss();
+              changeCoffeeChat('thankYouSent', !coffeeChat.thankYouSent);
+            }}>
+            <Text accessible={false} style={styles.checkboxMark}>{coffeeChat.thankYouSent ? '✓' : ''}</Text>
+            <Text style={styles.reflectionTitle}>Thank-you sent</Text>
+          </AccessiblePressable>
+          {draftError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{draftError}</Text> : null}
         </>
       ) : null}
 
@@ -545,6 +776,30 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.text,
     fontSize: fontSizes.md,
     fontWeight: fontWeights.semibold,
+  },
+  successCard: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radii.lg,
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  checkboxMark: {
+    width: spacing.xl,
+    height: spacing.xl,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.controlBorder,
+    color: colors.text,
+    backgroundColor: colors.surface,
+    textAlign: 'center',
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.bold,
   },
   datePicker: { alignSelf: 'center' },
   chipRow: {

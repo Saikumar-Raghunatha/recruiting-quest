@@ -169,10 +169,11 @@ flowchart TD
 - **Résumé tailoring note** is optional on any application. The prompt asks, “What did you change for this role?” Notes on 3 distinct applications satisfy the tailoring requirement for the Stage 3 mission.
 - Tap a status at the top of the form and save when ready. Paste a public HTTPS posting into **Job link** and tap **Fill from link** to fill blank company and role fields. Supported links include direct Greenhouse postings and pages with Schema.org JobPosting JSON-LD. Both fields can also be entered by hand.
 - Selecting **Rejected** shows a short **What did you learn?** prompt before saving. The prompt is for personal reflection. Saving a rejection can earn XP once per application (topic 5, section 2).
-- **Coffee chat:** person name, company, date, notes (optional).
+- **Coffee chat:** person name and company are required with inline errors. The chat date defaults to today and accepts past dates. Role or title, how you met (Alumni, Referral, Event, Cold outreach), notes, follow-up date, and Thank-you sent are optional. Notes use “What did you learn? Any follow-up?” as the placeholder.
+- A new coffee chat draft autosaves on this device for the signed-in account and clears after a successful save. Saved rows can be edited or deleted from Log. A same-person, same-date duplicate shows an inline error. After a coffee chat save, the confirmation shows XP earned and coffee chat mission progress, with **Done** to close.
 - **Interview:** pick an optional linked application from the scrollable row near the top. Each choice shows the company and role. The form prefills company from the selected application, and the date, round and outcome remain editable.
 - Buttons: **Save** and ✕ to close. Edit mode also has **Delete**.
-- After saving: the app re-checks log_count missions, badges and recommendations, and the Reward overlay appears if anything was earned.
+- After saving: the app re-checks log_count missions, badges and recommendations. Coffee chat confirmations include any new level or badges. Applications and interviews use the Reward overlay.
 
 **13. Review approval request** (modal, opened from the banner or the Squad tab)
 - Shows "Sai asks you to confirm", the mission name and when it was asked.

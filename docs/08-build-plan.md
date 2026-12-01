@@ -193,3 +193,12 @@ Check the clock after Step 7. If more than 5h30m have passed:
 4. **Never cut:** Steps 2, 3, 7 and 12. The two-phone approval and a rehearsed demo are what get graded.
 
 Should items (photo evidence, challenge, XP chart, bots) start only after Step 12 passes.
+
+### Step 12 follow-up – Coffee chat logging
+
+✅ Accept:
+- In Log → Coffee chats, tap **+**, then **Save** with blank name and company. Both fields show errors. The chat date picker blocks tomorrow. A follow-up date may be in the future.
+- Use the keyboard’s **Next** key from name through company and role to notes. Every focused input stays above the keyboard. Tap a blank area to dismiss it. Check both device themes.
+- Fill or toggle every optional field. Close and reopen **Add coffee chat** to verify the draft. Save and check the XP and mission count on the confirmation, then open **Add coffee chat** again to confirm it starts blank.
+- Try the same name and chat date with different case, spacing, or company. Check the inline duplicate message. Open the original from the list, edit its details, reopen it, then delete it.
+- With Dev tools enabled on a demo account, tap **Unlock all stages** and add three distinct qualifying chats. Check that **Log 3 coffee chats** completes on its own.

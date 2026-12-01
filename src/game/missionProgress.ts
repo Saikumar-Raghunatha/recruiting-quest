@@ -1,9 +1,11 @@
 // Counts log entries and résumé tailoring notes toward a mission (docs/04 §2).
 
+import { toLocalDateString } from '@/utils/dates';
+
 export const APPLICATION_TAILORING_MISSION = 'S3_APPLICATIONS_10';
 export const APPLICATION_TAILORING_TARGET = 3;
 
-export type LogProgressEntry = { createdAt: string; tailoringNote?: string | null };
+export type LogProgressEntry = { createdAt: string; chatDate?: string; tailoringNote?: string | null };
 export type LogProgress = { count: number; tailored: number | null; reachedTarget: boolean };
 
 /** The minimal shape needed from a `user_missions` row to count its progress. */
@@ -33,8 +35,12 @@ export function hasReachedTarget(mission: ProgressMission, entryCreatedAts: stri
 export function getLogProgress(
   mission: ProgressMission & { templateKey: string },
   entries: LogProgressEntry[],
+  today = new Date(),
 ): LogProgress {
-  const count = countQualifyingEntries(mission, entries.map((entry) => entry.createdAt));
+  const localDay = toLocalDateString(today);
+  const count = countQualifyingEntries(mission, entries
+    .filter(({ chatDate }) => !chatDate || chatDate <= localDay)
+    .map(({ createdAt }) => createdAt));
   const tailored = mission.templateKey === APPLICATION_TAILORING_MISSION
     ? entries.filter((entry) => Boolean(entry.tailoringNote?.trim())).length
     : null;

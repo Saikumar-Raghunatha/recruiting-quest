@@ -145,7 +145,7 @@ export default function MissionDetailScreen() {
 
   function handleAddLogEntry() {
     if (!mission?.logKind) return;
-    router.push({ pathname: '/log-entry', params: { kind: mission.logKind } });
+    router.push({ pathname: '/log-entry', params: { kind: mission.logKind, missionId: mission.id } });
   }
 
   async function handleAskSquad() {

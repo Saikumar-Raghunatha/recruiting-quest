@@ -186,11 +186,17 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK → profiles.id | |
-| person_name | text | |
-| company | text | |
-| chat_date | date | |
+| person_name | text | Required in the form |
+| company | text | Required in the form |
+| chat_date | date | The form accepts today or earlier on the phone |
+| role_title | text, nullable | Role or title |
+| how_we_met | text, nullable | `alumni` \| `referral` \| `event` \| `cold_outreach` |
+| follow_up_date | date, nullable | Can be in the future |
+| thank_you_sent | boolean | Default `false` |
 | notes | text, nullable | |
 | created_at | timestamptz | |
+
+The database blocks new duplicate entries for the same account, person name, and chat date. Name matching ignores case and normalizes whitespace, regardless of company. Existing rows stay intact and can be edited without changing their duplicate key.
 
 ### 4.8 `interviews`
 Real interviews only. Mock interviews are proved by squad approval on the mission instead.

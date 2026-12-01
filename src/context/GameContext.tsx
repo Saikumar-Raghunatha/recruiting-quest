@@ -115,8 +115,8 @@ type GameContextValue = {
   getLogCountProgress: (mission: UserMission) => Promise<LogProgress>;
   /** Dev tools "Unlock all stages" (Me tab, docs/08 Step 4). */
   unlockAllStages: () => Promise<void>;
-  /** Runs docs/05 §8 steps 1–7 for everything in `sources` as one combined event. */
-  processEvent: (sources: XpSource[], raidSquadId?: string) => Promise<void>;
+  /** Runs docs/05 §8 for one event. A native modal can present the reward itself. */
+  processEvent: (sources: XpSource[], raidSquadId?: string, onReward?: (reward: RewardPayload) => void) => Promise<number | undefined>;
   /** The mission engine trigger (docs/04 §5): builds fresh stats, runs `recommend()`
    * (docs/04 §4), and saves any new recommended missions. Safe to call anytime; a no-op
    * if nothing new qualifies. Called automatically inside `processEvent`, after any log
@@ -447,7 +447,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * reports one combined total instead of two overlays back to back.
    */
   const processEvent = useCallback(
-    async (sources: XpSource[], raidSquadId?: string) => {
+    async (sources: XpSource[], raidSquadId?: string, onReward: (reward: RewardPayload) => void = setRewardPayload) => {
       if (!userId) return;
 
       // A Realtime application change can qualify the squad without a local XP action.
@@ -510,7 +510,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (sources.some((source) => source.kind === 'log_entry' && source.entryKind === 'rejection')) {
           await runRecommendationEngine();
         }
-        return;
+        return xpAwarded;
       }
 
       // Step 4: badges. realInterviewApproved/offerApproved come from the missions we
@@ -593,9 +593,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Step 7: the reward overlay, with everything earned this event at once.
+      // Step 7: present everything earned this event together.
       const earnedBadgeDefs = earnedBadgeKeys.map(getBadgeDef).filter((badge): badge is BadgeDef => Boolean(badge));
-      setRewardPayload({
+      onReward({
         xpAwarded,
         leveledUp: finalLevel > prevLevel,
         newLevel: finalLevel,
@@ -609,6 +609,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       await refreshProfile();
       await refreshMissions();
+      return xpAwarded;
     },
     [userId, profile, missions, refreshProfile, refreshMissions, runRecommendationEngine],
   );
