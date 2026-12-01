@@ -120,7 +120,7 @@ flowchart TD
   - Cards with the mission title, a ✨ tag if the wording came from AI, and the reason line (e.g. "Your response rate is 6%, below 10%").
 - **Journey path:** 5 stage "islands" stacked vertically (Foundation → Network → Apply → Interview → Offer).
   - Each stage shows its missions as nodes: 🔒 locked (grey), ● available (burnt orange, pulsing), ⏳ waiting for approval (amber), ✅ completed (filled).
-  - A stage unlocks when all base missions of the previous stage are done.
+  - Stages unlock in order. Completing Foundation unlocks Network. Two saved coffee chats unlock Apply, and one saved application unlocks Interview once Apply opens. Completing Interview unlocks Offer. Locked log-gated stages show the saved count toward their target. A new log unlock is celebrated once on Journey.
 - Tap a mission to open Mission detail.
 
 **7. Log** (quick-add tab)
@@ -161,7 +161,7 @@ flowchart TD
 - If recommended, it shows the reason line.
 - **Evidence section, which changes by type:**
   - **link:** a URL text box and a **Submit** button. The link must start with `https://` **and match the mission's allowed sites** (topic 5, section 6.4). A LinkedIn mission only accepts linkedin.com, and a résumé only accepts Google Drive/Docs, OneDrive or Dropbox.
-  - **log_count:** a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
+  - **log_count:** The coffee-chat and application missions explain which stage their logs unlock. The mission also has a progress counter ("7 / 10 applications") and an **Add application** button that opens modal 12. It completes automatically when the target is reached.
   - **Launch 10 Applications** shows separate progress bars for 10 applications and 3 résumé tailoring notes. The card states the remaining work and checks off each goal as it is met. **Add application** stays primary while the mission is available. **Open Log to add notes** appears once the application target is met and notes are still needed. Once earned, **Mission complete** stays visible even if deleting an entry lowers the live counts.
   - **approval:** **Get résumé feedback from your squad** previews the saved URL from **Upload your résumé** and attaches it when the user taps **Request feedback**. Until the résumé is uploaded, a shortcut opens that mission. Other approval missions use the existing attachment field and **Ask squad to confirm**. The app assigns the reviewer, so after tapping it shows "⏳ Waiting for Priya to review". If rejected, it shows the reviewer's name and comment and lets you try again. If approved, it shows "Approved by Priya · comment". While there is no eligible reviewer, **Share squad invite** opens the phone's share sheet with the running app link and the six-character code. The teammate enters that code in **Join a squad**.
 - When a mission completes, the Reward overlay appears.

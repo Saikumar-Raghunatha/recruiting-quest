@@ -242,3 +242,12 @@ Apply [the application details migration](../supabase/migrations/20261130_applic
 - With an unlocked mission and no logs, check two empty bars and **10 more applications and 3 tailoring notes to go**. Tap **Add application**, save one entry without a note, and return. Check **1 of 10 applications logged**, **0 of 3 résumé tailoring notes**, and **9 more applications and 3 tailoring notes to go**.
 - Reach 10 applications with fewer than 3 nonblank notes. The application bar fills and shows a check. The mission stays available and **Add application** stays primary. Add a third nonblank note and verify **Mission complete** and a single +120 XP award.
 - Delete a tailored application, then reopen the mission. Both live counts drop, and **Mission complete** stays visible. Re-add the entry and reopen again. Check that the XP does not increase by another 120. If the application total exceeds 10, check that the true count is visible and the bar stays full.
+
+### Step 12 follow-up – Stage unlock rules
+
+✅ Accept on a demo phone
+
+- With Foundation unfinished, save two coffee chats and an application. Stage 2 remains locked and the log-gated cards show their prerequisites. Complete the three Foundation missions and confirm Network, Apply, and Interview open in order with the saved logs counted.
+- On a fresh Stage 2 account, check **Log 2 coffee chats to unlock (0 of 2)**. Save one chat and check **1 of 2**. Save a second and check that Apply opens immediately, Journey celebrates once, and **Log 3 coffee chats** still has one chat to go.
+- With Apply open and no applications, check **Log 1 application to unlock (0 of 1)**. Save an application and verify Interview opens while **Launch 10 Applications** still has its own targets. In a separate run, save the application first and check it counts as soon as Apply opens.
+- Delete the logs that earned the unlocks. Reopen Journey and verify Apply and Interview stay open without another celebration. Finish both logging missions and verify their existing rewards. On an account with an eligible saved history, open Journey and confirm the appropriate stages are already open.

@@ -19,6 +19,7 @@ import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
 import { getMissionCopy } from '@/game/missionCopy';
 import { applicationWorkRemaining, APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
+import { logMissionUnlockCopy, stageUnlockRequirement } from '@/game/stageUnlocks';
 import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
@@ -68,6 +69,7 @@ export default function MissionDetailScreen() {
   const {
     profile,
     missions,
+    stageUnlockCounts,
     aiEnabled,
     isLoading: isMissionsLoading,
     error: missionsError,
@@ -259,6 +261,13 @@ export default function MissionDetailScreen() {
     ? template?.description ?? mission.description
     : mission.description;
   const stage = getStage(mission.stage);
+  const isUnlockLogMission = isApplicationMission || mission.templateKey === 'S2_COFFEE_CHATS_3';
+  const unlockCopy = isUnlockLogMission && mission.status !== 'locked'
+    ? logMissionUnlockCopy(mission.stage, missions, mission.status === 'completed')
+    : null;
+  const lockedReason = mission.source === 'base' && mission.stage > 1
+    ? stageUnlockRequirement(mission.stage, missions, stageUnlockCounts)
+    : 'Locked — finish earlier missions to unlock this one.';
   const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled, profile?.targetRole ?? null);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
   const applicationComplete = isApplicationMission && mission.status === 'completed';
@@ -291,6 +300,7 @@ export default function MissionDetailScreen() {
 
       <Text style={styles.description}>{description}</Text>
       {isApplicationMission ? <Text style={styles.motivation}>Tailored applications tend to get more replies.</Text> : null}
+      {unlockCopy ? <Text style={styles.motivation}>{unlockCopy}</Text> : null}
 
       {mission.source === 'recommended' && mission.reason ? (
         <Text style={styles.reason}>💡 {mission.reason}</Text>
@@ -317,7 +327,7 @@ export default function MissionDetailScreen() {
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
           ) : mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : (
             <>
               <TextField
@@ -335,7 +345,7 @@ export default function MissionDetailScreen() {
           )
         ) : isApplicationMission ? (
           mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : (
             <>
               {applicationComplete ? (
@@ -370,7 +380,7 @@ export default function MissionDetailScreen() {
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
           ) : mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : (
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
@@ -381,7 +391,7 @@ export default function MissionDetailScreen() {
           )
         ) : mission.evidenceType === 'approval' ? (
           mission.status === 'locked' ? (
-            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+            <Text style={styles.locked}>🔒 {lockedReason}</Text>
           ) : mission.status === 'completed' ? (
             <Text style={styles.completed}>
               ✅ Approved by {memberName(latestRequest?.reviewerId)}

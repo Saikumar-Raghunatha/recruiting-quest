@@ -158,13 +158,15 @@ export async function listSquadMembers(squadId: string): Promise<Profile[]> {
  * tools "Unlock all stages" button). Called by missionsRepo after it unlocks a stage's
  * base missions, so the two numbers never drift apart.
  */
-export async function setCurrentStage(userId: string, stage: number): Promise<void> {
-  const { error } = await supabase.from('profiles').update({ current_stage: stage }).eq('id', userId);
+export async function setCurrentStage(userId: string, stage: number): Promise<boolean> {
+  const { data, error } = await supabase.from('profiles').update({ current_stage: stage })
+    .eq('id', userId).lt('current_stage', stage).select('id');
 
   if (error) {
     logSupabaseError('profilesRepo.setCurrentStage', error);
     throw new UserFacingError('Could not update your stage. Check your connection and try again.');
   }
+  return data.length > 0;
 }
 
 /** Saves the user's AI personalization preference (docs/03 #14). */

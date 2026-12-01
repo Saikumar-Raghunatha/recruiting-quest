@@ -11,6 +11,7 @@ import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 type Props = {
   title: string;
   status: MissionStatus;
+  lockedReason: string;
   onPress: () => void;
 };
 
@@ -35,7 +36,7 @@ const STATUS_COLOR: Record<MissionStatus, keyof ThemeColors> = {
   completed: 'success',
 };
 
-export function MissionNode({ title, status, onPress }: Props) {
+export function MissionNode({ title, status, lockedReason, onPress }: Props) {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const isLocked = status === 'locked';
@@ -44,7 +45,7 @@ export function MissionNode({ title, status, onPress }: Props) {
     <AccessiblePressable
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${STATUS_LABEL[status]}`}
-      accessibilityHint={isLocked ? 'Complete the previous stage to unlock this mission.' : undefined}
+      accessibilityHint={isLocked ? lockedReason : undefined}
       accessibilityState={{ disabled: isLocked }}
       disabled={isLocked}
       onPress={onPress}

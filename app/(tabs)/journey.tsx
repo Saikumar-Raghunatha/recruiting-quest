@@ -2,7 +2,7 @@
 
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ import { useGame } from '@/context/GameContext';
 import { STAGES } from '@/game/catalog';
 import { getJourneyFollowUps } from '@/game/followUp';
 import { getMissionTitle } from '@/game/missionCopy';
+import { stageUnlockRequirement } from '@/game/stageUnlocks';
 import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
@@ -34,8 +35,17 @@ export default function JourneyScreen() {
   useLayoutEffect(() => {
     followUpSnapshot.current = { reminders, followUpsEnabled };
   }, [followUpsEnabled, reminders]);
-  const { profile, missions, aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine } = useGame();
+  const {
+    profile, missions, stageUnlockCounts, stageUnlockNotice, takeStageUnlockNotice,
+    aiEnabled, isLoading, error, refreshMissions, runRecommendationEngine,
+  } = useGame();
   const [isRefreshing, setIsRefreshing] = useState(true);
+
+  useFocusEffect(useCallback(() => {
+    if (!stageUnlockNotice) return;
+    const message = takeStageUnlockNotice();
+    if (message) Alert.alert('Stage unlocked', message);
+  }, [stageUnlockNotice, takeStageUnlockNotice]));
 
   useFocusEffect(useCallback(() => {
     if (!followUpsEnabled || reminders.length === 0) return;
@@ -166,6 +176,7 @@ export default function JourneyScreen() {
                 stage={stage}
                 missions={missions.filter((mission) => mission.stage === stage.id && mission.source === 'base')}
                 aiEnabled={aiEnabled}
+                lockedReason={stageUnlockRequirement(stage.id, missions, stageUnlockCounts)}
                 onPressMission={(missionId) => router.push(`/mission/${missionId}`)}
               />
             ))

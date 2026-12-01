@@ -9,6 +9,13 @@
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql).
 
+### Step 12 follow-up – Stage unlock rules (2026-11-30)
+
+- **Built:** Finishing Foundation still opens Network. Two saved coffee chats open Apply. A saved application opens Interview after Apply, including applications logged earlier. Finishing the Interview base missions still opens Offer.
+- **Persistence and copy:** Unlocks use the existing mission statuses and profile stage. Deleting the logs that qualified leaves the stage open. Existing histories are caught up on load. Journey displays the saved counts and celebrates a newly earned log unlock once. Both logging missions explain their respective unlocks and keep their completion goals and rewards.
+- **Checks:** TypeScript, 221 Jest tests, Expo Doctor (20/20), and both mobile bundles passed. Journey rendered in Expo Go on a headless iPhone simulator started from the command line.
+- **Known issues:** The interactive [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--stage-unlock-rules), including the live celebration and existing-account catch-up on the hosted project, remain pending.
+
 ### Step 12 follow-up – Launch 10 Applications (2026-11-30)
 
 - **Built:** The Stage 3 detail page uses the fixed title and general guidance, the collapsed **Mission tip**, and two progress bars using `applicationCounts`. The card explains what is left, checks off met targets, and retains **Add application** as the primary action until completion.

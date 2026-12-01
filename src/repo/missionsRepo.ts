@@ -4,6 +4,9 @@ import { BASE_MISSIONS, getMissionTemplate, type EvidenceType, type LogKind } fr
 import type { Recommendation, ReasonUpdate, RuleId } from '@/game/engine';
 import { validateLink } from '@/game/links';
 import { getLogProgress, type LogProgress, type LogProgressEntry } from '@/game/missionProgress';
+import {
+  isStageUnlocked, LOG_STAGE_UNLOCK_RULES, logStagesToUnlock, type LogUnlockStage, type StageUnlockCounts,
+} from '@/game/stageUnlocks';
 import { supabase } from '@/lib/supabase';
 import {
   listMyApplications,
@@ -365,12 +368,11 @@ export async function completeApprovalMission(
 }
 
 /**
- * Stage unlock rule (docs/04 §2): once every *base* mission in `stage` is completed,
- * flips Stage `stage + 1`'s locked base missions to available and bumps
- * `profiles.current_stage`. Recommended missions never block this. No-op past Stage 5.
+ * Foundation and Interview still unlock their next stage through base mission completion.
+ * Apply and Interview use the separate log gates in reconcileLogStageUnlocks.
  */
 async function unlockNextStageIfComplete(userId: string, stage: number): Promise<void> {
-  if (stage >= 5) return;
+  if (stage !== 1 && stage !== 4) return;
 
   const { data, error } = await supabase
     .from('user_missions')
@@ -401,6 +403,51 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
   }
 
   await setCurrentStage(userId, stage + 1);
+}
+
+/**
+ * Reads the saved entries and permanently opens any newly eligible log-gated stages.
+ * Only the request that changes locked rows reports a new unlock.
+ */
+export async function reconcileLogStageUnlocks(userId: string, currentMissions: UserMission[]): Promise<{
+  missions: UserMission[];
+  counts: StageUnlockCounts | null;
+  unlocked: LogUnlockStage[];
+  profileAdvanced: boolean;
+}> {
+  let missions = currentMissions;
+  let counts: StageUnlockCounts | null = null;
+  let unlocked: LogUnlockStage[] = [];
+  if (missions.some((mission) => mission.source === 'base' && mission.status === 'locked'
+    && LOG_STAGE_UNLOCK_RULES.some(({ stage }) => stage === mission.stage))) {
+    const [chats, applications] = await Promise.all([listMyCoffeeChats(userId), listMyApplications(userId)]);
+    counts = { coffeeChats: chats.length, applications: applications.length };
+    const eligible = logStagesToUnlock(missions, counts);
+    if (eligible.length > 0) {
+      const { data, error } = await supabase.from('user_missions')
+        .update({ status: 'available' satisfies MissionStatus })
+        .eq('user_id', userId)
+        .eq('source', 'base')
+        .eq('status', 'locked')
+        .in('stage', eligible)
+        .select('id, stage');
+      if (error) {
+        logSupabaseError('missionsRepo.reconcileLogStageUnlocks', error);
+        throw new UserFacingError('Could not unlock your next stage. Check your connection and try again.');
+      }
+      unlocked = eligible.filter((stage) => data.some((row) => row.stage === stage));
+      const updated = new Set(data.map(({ id }) => id));
+      missions = await listMyMissions(userId).catch(() => currentMissions.map((mission) =>
+        updated.has(mission.id) ? { ...mission, status: 'available' as const } : mission));
+    }
+  }
+  const latest = LOG_STAGE_UNLOCK_RULES.reduce(
+    (highest, { stage }) => isStageUnlocked(stage, missions) ? Math.max(highest, stage) : highest,
+    0,
+  );
+  // Repair the profile if an earlier request opened the missions before its profile write finished.
+  const profileAdvanced = latest > 0 && await setCurrentStage(userId, latest).catch(() => false);
+  return { missions, counts, unlocked, profileAdvanced };
 }
 
 /**

@@ -14,10 +14,11 @@ type Props = {
   stage: Stage;
   missions: UserMission[];
   aiEnabled: boolean;
+  lockedReason: string;
   onPressMission: (missionId: string) => void;
 };
 
-export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Props) {
+export function StageIsland({ stage, missions, aiEnabled, lockedReason, onPressMission }: Props) {
   const styles = useStyles();
   const isStageLocked = missions.length > 0 && missions.every((mission) => mission.status === 'locked');
 
@@ -31,12 +32,13 @@ export function StageIsland({ stage, missions, aiEnabled, onPressMission }: Prop
       </View>
 
       <View style={styles.nodes}>
-        {isStageLocked ? <Text style={styles.lockedReason}>Complete the previous stage to unlock these missions.</Text> : null}
+        {isStageLocked ? <Text style={styles.lockedReason}>{lockedReason}</Text> : null}
         {missions.map((mission) => (
           <MissionNode
             key={mission.id}
             title={getMissionTitle(mission, aiEnabled)}
             status={mission.status}
+            lockedReason={lockedReason}
             onPress={() => onPressMission(mission.id)}
           />
         ))}

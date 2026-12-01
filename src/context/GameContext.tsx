@@ -17,6 +17,7 @@ import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
 import type { LogProgress } from '@/game/missionProgress';
+import { stageUnlockCelebration, type LogUnlockStage, type StageUnlockCounts } from '@/game/stageUnlocks';
 import { buildUserStats, type UserStats } from '@/game/stats';
 import { toLocalDateString } from '@/utils/dates';
 import {
@@ -46,6 +47,7 @@ import {
   getSavedResumeUrl,
   listMyMissions,
   recomputeLogCountMissions as recomputeLogCountMissionsRepo,
+  reconcileLogStageUnlocks,
   saveMissionAiCopy,
   updateMissionReasons,
   type UserMission,
@@ -93,6 +95,9 @@ type GameContextValue = {
   canUseStreakFreeze: boolean;
   applyStreakFreeze: () => Promise<void>;
   missions: UserMission[];
+  stageUnlockCounts: StageUnlockCounts | null;
+  stageUnlockNotice: string | null;
+  takeStageUnlockNotice: () => string | null;
   aiEnabled: boolean;
   aiKeyRejected: boolean;
   setAiEnabled: (enabled: boolean) => Promise<void>;
@@ -146,6 +151,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [freezeAvailableFor, setFreezeAvailableFor] = useState<string | null>(null);
   const [missions, setMissions] = useState<UserMission[]>([]);
+  const [stageProgress, setStageProgress] = useState<{ userId: string; counts: StageUnlockCounts | null } | null>(null);
+  const [stageUnlockNotice, setStageUnlockNotice] = useState<{ userId: string; message: string } | null>(null);
+  const pendingStageUnlocks = useRef<{ userId: string; stages: LogUnlockStage[] } | null>(null);
+  const stagesLoadedFor = useRef<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [missionsError, setMissionsError] = useState<string | null>(null);
@@ -157,7 +166,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const engineQueue = useRef(Promise.resolve());
   const resettingUser = useRef<string | null>(null);
   const personalizingIds = useRef(new Set<string>());
-  const missionsRead = useRef(0);
+  const missionQueue = useRef(Promise.resolve());
   const profileRead = useRef(0);
   const activeUser = useRef(userId);
 
@@ -235,20 +244,49 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshProfile]);
 
-  const refreshMissions = useCallback(async () => {
-    if (!userId) return;
-    const read = ++missionsRead.current;
-    try {
-      const fresh = await listMyMissions(userId);
-      if (activeUser.current !== userId || read !== missionsRead.current) return;
-      setMissions(fresh);
-      setMissionsError(null);
-    } catch (err) {
-      if (activeUser.current === userId && read === missionsRead.current) {
-        setMissionsError(userFacingMessage(err, 'Could not load your missions. Try again.'));
+  const takeStageUnlockNotice = useCallback(() => {
+    const pending = pendingStageUnlocks.current;
+    if (!pending || pending.userId !== userId) return null;
+    pendingStageUnlocks.current = null;
+    setStageUnlockNotice(null);
+    return stageUnlockCelebration(pending.stages);
+  }, [userId]);
+
+  const refreshMissions = useCallback(() => {
+    async function run() {
+      if (!userId || activeUser.current !== userId || resettingUser.current === userId) return;
+      let fresh: UserMission[] | undefined;
+      try {
+        fresh = await listMyMissions(userId);
+        if (activeUser.current !== userId || resettingUser.current === userId) return;
+
+        const stages = await reconcileLogStageUnlocks(userId, fresh);
+        if (activeUser.current !== userId || resettingUser.current === userId) return;
+        setMissions(stages.missions);
+        setStageProgress({ userId, counts: stages.counts });
+        setMissionsError(null);
+        if (stagesLoadedFor.current === userId && stages.unlocked.length > 0) {
+          const pending = pendingStageUnlocks.current;
+          const unlocked = pending?.userId === userId
+            ? [...new Set([...pending.stages, ...stages.unlocked])] : stages.unlocked;
+          pendingStageUnlocks.current = { userId, stages: unlocked };
+          setStageUnlockNotice({ userId, message: stageUnlockCelebration(unlocked) });
+        }
+        // Existing history is caught up silently on the first successful load.
+        stagesLoadedFor.current = userId;
+        if (stages.profileAdvanced) await refreshProfile();
+      } catch (err) {
+        if (activeUser.current === userId && resettingUser.current !== userId) {
+          if (fresh) setMissions(fresh);
+          setMissionsError(userFacingMessage(err, 'Could not load your missions. Try again.'));
+        }
       }
     }
-  }, [userId]);
+
+    const queued = missionQueue.current.then(run);
+    missionQueue.current = queued;
+    return queued;
+  }, [userId, refreshProfile]);
 
   const personalizeMissions = useCallback(async (batch: UserMission[], stats: UserStats, freshProfile: Profile) => {
     const pending = pendingPreference.current;
@@ -301,6 +339,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!userId) {
       setProfile(null);
       setMissions([]);
+      setStageProgress(null);
+      setStageUnlockNotice(null);
+      pendingStageUnlocks.current = null;
+      stagesLoadedFor.current = null;
       setProfileError(null);
       setMissionsError(null);
       setIsLoading(false);
@@ -409,14 +451,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!userId) throw new UserFacingError('Log in to reset your progress.');
     resettingUser.current = userId;
     try {
-      // An earlier engine run must finish before the reset deletes its missions.
-      await engineQueue.current;
+      // Let in-flight stage and recommendation writes finish before reset replaces the missions.
+      await Promise.all([engineQueue.current, missionQueue.current]);
       await resetMyProgressRepo(userId);
-      if (activeUser.current === userId) setRewardPayload(null);
-      await refresh();
+      if (activeUser.current === userId) {
+        setRewardPayload(null);
+        setStageUnlockNotice(null);
+        pendingStageUnlocks.current = null;
+        stagesLoadedFor.current = null;
+      }
     } finally {
       resettingUser.current = null;
     }
+    await refresh();
   }, [userId, refresh]);
 
   // Update streak display when midnight or a timezone change occurs.
@@ -427,6 +474,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (state !== 'active') return;
       localCalendar = calendarKey();
       void refreshProfile();
+      void refreshMissions();
       void runRecommendationEngine();
     });
     const timer = setInterval(() => {
@@ -439,7 +487,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       subscription.remove();
       clearInterval(timer);
     };
-  }, [refreshProfile, runRecommendationEngine]);
+  }, [refreshProfile, refreshMissions, runRecommendationEngine]);
 
   /**
    * docs/05 §8's order of operations, steps 1–7. Called once per user action with every
@@ -636,9 +684,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const recomputeLogCountMissions = useCallback(async (missionId?: string): Promise<UserMission[]> => {
     if (!userId) return [];
-    const completed = await recomputeLogCountMissionsRepo(userId, missionId);
-    await refreshMissions();
-    return completed;
+    try {
+      return await recomputeLogCountMissionsRepo(userId, missionId);
+    } finally {
+      await refreshMissions();
+    }
   }, [userId, refreshMissions]);
 
   const getLogCountProgress = useCallback((mission: UserMission) => getLogCountProgressRepo(mission), []);
@@ -691,6 +741,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       canUseStreakFreeze: Boolean(userId && userId === freezeAvailableFor),
       applyStreakFreeze,
       missions,
+      stageUnlockCounts: stageProgress?.userId === userId ? stageProgress.counts : null,
+      stageUnlockNotice: stageUnlockNotice?.userId === userId ? stageUnlockNotice.message : null,
+      takeStageUnlockNotice,
       aiEnabled: Boolean(profile?.aiEnabled && aiProvider.isConfigured()),
       aiKeyRejected,
       setAiEnabled,
@@ -722,6 +775,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       freezeAvailableFor,
       applyStreakFreeze,
       missions,
+      stageProgress,
+      stageUnlockNotice,
+      takeStageUnlockNotice,
       aiKeyRejected,
       setAiEnabled,
       saveProfileDetails,

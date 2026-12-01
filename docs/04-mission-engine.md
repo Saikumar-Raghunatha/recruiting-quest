@@ -36,7 +36,9 @@ Created for every user at onboarding. Stage 1 is `available`; Stages 2–5 are `
 
 S4_REAL_INTERVIEW and S5_LOG_OUTCOME use **approval**, not log_count. They're the highest-XP missions, so a squadmate must see the real email before they count (topic 5, sections 2 and 6). Logging interviews and offers in the Log tab still feeds the stats and rules as normal.
 
-**Stage unlock rule:** when every *base* mission in stage N is `completed`, all base missions in stage N+1 become `available`, and `profiles.current_stage` becomes N+1. Recommended missions never block unlocking.
+**Stage unlock rules:** Stage 1 starts open. Completing all Stage 1 base missions unlocks Stage 2. While Stage 2 is open, 2 saved coffee chats unlock Stage 3. Once Stage 3 is open, 1 saved application unlocks Stage 4. An earlier saved application counts immediately when Stage 3 opens. Completing all Stage 4 base missions unlocks Stage 5.
+
+Saved log thresholds are configured in `src/game/stageUnlocks.ts`. Opening a stage makes its locked base missions available and advances `profiles.current_stage`. The app catches up existing accounts on load. Deleting logs after an unlock leaves the stage open. The coffee-chat and application missions use their own completion targets and XP.
 
 **How log_count progress is counted:**
 - **Base missions** count *all* of the user's entries of that kind. For example, 10 applications total.
