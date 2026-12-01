@@ -154,6 +154,23 @@ export async function listSquadMembers(squadId: string): Promise<Profile[]> {
 }
 
 /**
+ * Just the handful of profiles needed to show names in a list (e.g. the Encouragements
+ * list's senders). RLS already limits reads to yourself and current squadmates — anyone
+ * else's id is simply left out of the result rather than erroring.
+ */
+export async function listProfilesByIds(ids: string[]): Promise<Profile[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase.from('profiles').select('*').in('id', ids);
+
+  if (error) {
+    logSupabaseError('profilesRepo.listProfilesByIds', error);
+    throw new UserFacingError('Could not load squad member names. Try again.');
+  }
+
+  return (data as ProfileRow[]).map(toProfile);
+}
+
+/**
  * Sets `profiles.current_stage` (docs/04 §2's stage unlock rule, and the Me tab's Dev
  * tools "Unlock all stages" button). Called by missionsRepo after it unlocks a stage's
  * base missions, so the two numbers never drift apart.

@@ -44,6 +44,7 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Squad raid completed (each member) | 100 | once per squad per week |
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
 | Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
+| Cheer or nudge a squadmate (Nudge & Cheer) | **0** | no XP for sending or receiving either one — max 3 cheers / 1 nudge per sender-receiver pair per local day; a nudge also needs the receiver to have had no XP-earning activity for 2+ local days |
 
 Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Rejection XP uses the application ID as the XP event ID, so later edits or status toggles cannot pay the same rejection again. A brand-new application saved as Rejected can earn both the application and rejection rewards within the cap.
 
@@ -194,3 +195,4 @@ Individual events run on the recipient’s phone. When an approval arrives throu
 | Reviewer pick | 1 eligible → them; 3 eligible → excludes the last reviewer of this requester; bots never picked |
 | Link check | `https://www.linkedin.com/in/x` OK for LinkedIn; `https://google.com` rejected; `http://linkedin.com` rejected |
 | Raid | reaching the target pays +100 per member once. SQL tests cover retries, authorization, incomplete raids, and weekly rollover. |
+| Nudge & Cheer | cheer allowed below 3 sent today, blocked at 3; nudge blocked while the receiver was active today or yesterday ("Active today"), allowed once inactive 2+ local days, blocked again once already nudged today ("Already nudged today"); a never-active receiver is always nudge-eligible |

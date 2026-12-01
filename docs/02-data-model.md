@@ -261,6 +261,23 @@ One row per squad and Monday-start week. The primary key `(squad_id, week_start)
 | squad_id | uuid FK → squads.id | PK part 1 |
 | week_start | date | PK part 2, Monday in Austin |
 
+### 4.13 `squad_encouragements`
+
+Nudge & Cheer: in-app squad encouragements. No push notifications — the free Apple Personal Team used for iOS builds can't sign the Push Notifications capability, so this uses Supabase Realtime for the banner plus an unread list instead. **Realtime enabled.**
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| squad_id | uuid FK → squads.id | |
+| sender_id | uuid FK → profiles.id | |
+| receiver_id | uuid FK → profiles.id | can't equal sender_id |
+| kind | text | `cheer` \| `nudge` |
+| message | text, nullable | optional preset chip text for a cheer ("Great work!", "Keep going!", "Proud of you!"); always null for a nudge |
+| created_at | timestamptz | |
+| read_at | timestamptz, nullable | set when the receiver opens the Encouragements list |
+
+Sent through `send_encouragement(squad, receiver, kind, message, local_zone)`, which enforces every rule server-side, not just in the UI: can't target yourself or a bot, both people must be members of that squad, max **3 cheers** or **1 nudge** per local day from the same sender to the same receiver, and a nudge only when the receiver has had no `xp_events` at all for the last **2 local days**. A cheer also posts one `activity_feed` row (e.g. "Sai cheered Priya 👏"); a nudge never does, to avoid public shaming. No XP for sending or receiving either one (docs/05 §2).
+
 ### 4.14 Multi-squad membership and mission credit
 
 | Table | Key and purpose |
@@ -301,8 +318,9 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
 | xp_events | yourself + squadmates | only your own 1–500 XP individual awards. Raid awards are reserved for the payout function. |
-| activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
+| activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`; `send_encouragement()` writes `cheer` for a cheer (never for a nudge). |
 | weekly_raid_payouts | database only | database only |
+| squad_encouragements | the sender or the receiver | no direct insert — only through `send_encouragement()`, which enforces the daily limits and the nudge inactivity rule. The receiver can update only `read_at`, on their own received rows. |
 
 **Creating, joining, and switching.** `create_squad` adds a squad and its creator’s membership. `join_squad` checks the invite and capacity, then adds another membership. Both select the resulting squad and leave other memberships in place. Repeat joins select an existing membership. `select_active_squad` selects an active membership. An invite link opens the join form with its code filled in and follows the same capacity check.
 
@@ -314,7 +332,7 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Finally, run [squad encouragements](../supabase/migrations/20261130_squad_encouragements.sql) — it needs `squad_members` and `in_active_squad()` from the multiple-squads migration, so it must come after that one.
 
 ---
 

@@ -62,3 +62,14 @@ export function isThisWeek(dateString: string, today: Date = new Date()): boolea
 export function daysAgo(pastDate: string, today: Date = new Date()): number {
   return -daysUntil(pastDate, today);
 }
+
+/** A short relative-time label ("just now", "5m ago", "2h ago", "3d ago") for a timestamp. */
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const diffMs = now.getTime() - new Date(iso).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}

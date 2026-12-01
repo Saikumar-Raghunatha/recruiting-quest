@@ -15,8 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalBanner, ApprovalBannerProvider } from '@/components/ApprovalBanner';
 import { Button } from '@/components/Button';
+import { EncouragementBanner } from '@/components/EncouragementBanner';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { EncouragementProvider } from '@/context/EncouragementContext';
 import { FollowUpProvider } from '@/context/FollowUpContext';
 import { GameProvider } from '@/context/GameContext';
 import { SquadProvider } from '@/context/SquadContext';
@@ -164,6 +166,7 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
     return (
       <SafeAreaView style={styles.scene} edges={['left', 'right', 'bottom']}>
         <ApprovalBanner />
+        <EncouragementBanner />
         {children}
       </SafeAreaView>
     );
@@ -173,6 +176,7 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
     <View style={styles.scene}>
       {children}
       <ApprovalBanner overlay />
+      <EncouragementBanner overlay />
     </View>
   );
 }
@@ -217,6 +221,7 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" options={{ title: 'Recruiting Quest' }} />
       <Stack.Screen name="mission/[id]" options={{ headerShown: true, title: 'Mission' }} />
       <Stack.Screen name="archived-squads" options={{ headerShown: true, title: 'Archived squads' }} />
+      <Stack.Screen name="encouragements" options={{ headerShown: true, title: 'Encouragements' }} />
       <Stack.Screen name="join-squad" />
       <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
       <Stack.Screen
@@ -266,7 +271,9 @@ function ThemedApp() {
     <AppThemeProvider userId={session?.user.id}>
       <GameProvider>
         <SquadProvider>
-          <FollowUpProvider><AppNavigation /></FollowUpProvider>
+          <EncouragementProvider>
+            <FollowUpProvider><AppNavigation /></FollowUpProvider>
+          </EncouragementProvider>
         </SquadProvider>
       </GameProvider>
     </AppThemeProvider>

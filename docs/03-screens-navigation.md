@@ -16,7 +16,7 @@ Status: DRAFT for review (Round 1, topic 3 of 8)
 
 ---
 
-## 2. Screen map (14 screens + 2 overlays)
+## 2. Screen map (16 screens + 3 overlays)
 
 | # | Screen | Type | Group |
 |---|---|---|---|
@@ -34,8 +34,11 @@ Status: DRAFT for review (Round 1, topic 3 of 8)
 | 12 | Add / edit log entry (application, coffee chat, interview) | modal | Main |
 | 13 | Review approval request | modal | Main |
 | 14 | Settings | stack (from Me) | Main |
+| 15 | Archived squads | stack (from the squad switcher) | Main |
+| 16 | Encouragements (received cheers and nudges) | stack (from the banner or Squad) | Main |
 | O1 | Reward overlay (XP, level-up, badge) | overlay | Global |
 | O2 | Approval banner ("Sai asks you to confirm…") | overlay | Global |
+| O3 | Encouragement banner ("Sai cheered you 👏") | overlay | Global |
 
 ---
 
@@ -130,11 +133,15 @@ flowchart TD
 - The floating **+** button opens the Add log entry modal for the current segment. An empty Applications list uses a labeled **Log an application** button.
 
 **8. Squad**
+- **Encouragements entry point:** a row near the top ("🎉 Encouragements") always visible, showing the unread count when there is one. Tap to open screen 16.
 - **Squad card:** name, invite code (tap to copy), member count and any enabled size limit. The current owner can edit the goal or turn the size limit on or off. A new limit applies immediately and must fit the roster.
 - **Weekly raid:** the current week’s goal, progress, and days left. A scheduled change shows its new goal and effective date.
 - At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
 - **Squad missions:** the current owner can assign or remove missions from the existing catalog. Members open the personal mission from this list and see their credit and the squad’s completion count.
-- **Leaderboard:** members ranked by weekly applications in the shared Austin week, with level and daily streak.
+- **Leaderboard:** members ranked by weekly applications in the shared Austin week, with level and daily streak. Each **other human member's** row (not yourself, not a bot) gets two buttons:
+  - **👏 Cheer** — allowed any time, up to 3 per day from you to that person. Opens preset message chips ("Great work!", "Keep going!", "Proud of you!") plus "Just cheer" for no message; tapping one sends it immediately.
+  - **👋 Nudge** — only enabled when that person has had no XP-earning activity for 2+ days. Sends immediately, no message. A blocked button explains why ("Active today", "Already nudged today").
+  - A cheer also posts to the activity feed below ("Sai cheered Priya 👏"). A nudge never does — it's private, so it never reads as public shaming. Neither awards XP.
 - **Membership:** share an invite link, leave the active squad, or manage members as owner. An owner transfers ownership before leaving with teammates remaining. A sole owner archives the squad and can view it from **Archived squads**.
 - **Pending approvals for you** (only if there are any): rows like "Sai · Résumé feedback · Review". Tap to open Review approval.
 - **Activity feed:** live list, newest first, e.g. "Priya approved Sai's résumé feedback ✅ · 2m ago". New items slide in automatically through Realtime.
@@ -197,6 +204,10 @@ flowchart TD
 - **Personalization:** the AI on/off toggle continues to save to the profile.
 - **Dev tools:** with `EXPO_PUBLIC_DEV_TOOLS=true`, show the AI provider status and sample history loading.
 
+**16. Encouragements** (stack, opened from the banner or the Squad tab's entry point)
+- Received cheers and nudges, newest first: who sent it, the preset message if a cheer had one, and how long ago.
+- Opening this screen marks every unread row read — the Squad tab's unread badge (below) clears once it's been opened.
+- Sent cheers/nudges aren't shown here — this is only what you received.
 
 ### Global overlays
 
@@ -208,6 +219,11 @@ flowchart TD
 - Slides down from the top on **any** screen when a squadmate's request arrives through Realtime: "Sai asks you to confirm: Résumé feedback · Review".
 - Tap it to open Review approval. It disappears after 6 seconds, and the request still waits on the Squad tab.
 - The requester gets a similar banner when the answer arrives: "Priya approved your résumé feedback ✅".
+
+**O3. Encouragement banner**
+- Slides down from the top on **any** screen, through Realtime, when the app is open: "Sai cheered you 👏" or "Priya nudged you — time to log something 👋".
+- Tap it to open Encouragements (screen 16). It disappears after 6 seconds either way.
+- If the app was closed when it arrived, there's no push notification (this app uses a free Apple Personal Team, which can't sign the Push Notifications capability) — instead, the Squad tab shows an unread count badge next time the app opens. No push notifications anywhere in this app; everything live-updates through Supabase Realtime while the app is open.
 
 ---
 
@@ -248,6 +264,8 @@ app/
   log-entry.tsx             ← modal (params: kind, id?)
   review/[requestId].tsx    ← modal
   settings.tsx              ← stack
+  archived-squads.tsx       ← stack
+  encouragements.tsx        ← stack
 ```
 
 Folder names in parentheses, like `(tabs)`, are **groups**: they organize files without changing the address. `[id]` means the screen receives an ID, so `mission/abc123` opens mission abc123.

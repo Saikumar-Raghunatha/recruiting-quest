@@ -5,6 +5,7 @@ import { Tabs, type BottomTabBarButtonProps } from 'expo-router/js-tabs';
 import { Platform } from 'react-native';
 
 import { AccessiblePressable } from '@/components/AccessiblePressable';
+import { useEncouragements } from '@/context/EncouragementContext';
 
 import { fontFamilies, fontSizes, fontWeights, minTapTarget, spacing, type ThemeColors } from '@/theme';
 import { useAppTheme } from '@/theme/ThemeProvider';
@@ -35,6 +36,7 @@ function nativeTabButton(props: BottomTabBarButtonProps) {
 
 export default function TabsLayout() {
   const { colors, fontsLoaded, scheme } = useAppTheme();
+  const { unreadCount } = useEncouragements();
   return (
     <Tabs
       screenOptions={{
@@ -56,7 +58,10 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen name="journey" options={{ title: 'Journey', tabBarIcon: tabIcon('map', colors) }} />
       <Tabs.Screen name="log" options={{ title: 'Log', tabBarIcon: tabIcon('list', colors) }} />
-      <Tabs.Screen name="squad" options={{ title: 'Squad', tabBarIcon: tabIcon('people', colors) }} />
+      <Tabs.Screen name="squad" options={{
+        title: 'Squad', tabBarIcon: tabIcon('people', colors),
+        tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+      }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: tabIcon('stats-chart', colors) }} />
       <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: tabIcon('person-circle', colors) }} />
     </Tabs>

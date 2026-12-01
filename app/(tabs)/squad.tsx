@@ -9,30 +9,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { Chip } from '@/components/Chip';
 import { HeaderBar } from '@/components/HeaderBar';
 import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
+import { useEncouragements } from '@/context/EncouragementContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { ALL_MISSION_TEMPLATES, getMissionTemplate } from '@/game/catalog';
+import { CHEER_PRESETS, type EncouragementKind } from '@/game/encouragements';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
-import { parseLocalDateString } from '@/utils/dates';
+import { parseLocalDateString, timeAgo } from '@/utils/dates';
 import { squadInviteMessage } from '@/utils/squadInvite';
 import { parseSquadSettings } from '@/utils/squadSettings';
 import { userFacingMessage } from '@/utils/userFacingError';
-
-function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
 
 export default function SquadScreen() {
   const styles = useStyles();
@@ -43,6 +36,9 @@ export default function SquadScreen() {
     squad, members, squadMissions, stats, feed, requests, isLoading, error, refresh, saveSettings,
     leave, archive, removeMember, transferOwnership, changeMission, openMission,
   } = useSquad();
+  const {
+    unreadCount, refreshLimits, cheerDisabledReason, nudgeDisabledReason, send: sendEncouragement,
+  } = useEncouragements();
 
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -62,6 +58,10 @@ export default function SquadScreen() {
   const actionDisabledReason = actionBusy ? 'Wait for the current squad action to finish.' : null;
   const [actionError, setActionError] = useState<string | null>(null);
   const fetchedTitleIdsRef = useRef<Set<string>>(new Set());
+  const [cheeringFor, setCheeringFor] = useState<string | null>(null);
+  const [encourageBusy, setEncourageBusy] = useState(false);
+  const [encourageError, setEncourageError] = useState<{ memberId: string; message: string } | null>(null);
+  const [sentFlash, setSentFlash] = useState<{ memberId: string; kind: EncouragementKind } | null>(null);
 
   const myId = profile?.id;
   const isOwner = Boolean(squad && squad.ownerId === myId);
@@ -91,6 +91,30 @@ export default function SquadScreen() {
       })
       .catch(() => undefined);
   }, [pendingReviews, getMissionById]);
+
+  const memberIdsKey = members.map((member) => member.id).sort().join(',');
+  useEffect(() => {
+    if (!squad || members.length === 0) return;
+    void refreshLimits(squad.id, members.map((member) => member.id));
+    // memberIdsKey (not members itself) keeps this from re-running on every unrelated re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [squad?.id, memberIdsKey]);
+
+  async function runEncourage(receiverId: string, kind: EncouragementKind, message: string | null) {
+    if (!squad) return;
+    setEncourageBusy(true);
+    setEncourageError(null);
+    try {
+      await sendEncouragement(squad.id, receiverId, kind, message);
+      setCheeringFor(null);
+      setSentFlash({ memberId: receiverId, kind });
+      setTimeout(() => setSentFlash(null), 3000);
+    } catch (err) {
+      setEncourageError({ memberId: receiverId, message: userFacingMessage(err, 'Could not send that. Try again.') });
+    } finally {
+      setEncourageBusy(false);
+    }
+  }
 
   function requesterName(requesterId: string): string {
     return members.find((member) => member.id === requesterId)?.displayName?.trim() || 'A squadmate';
@@ -181,6 +205,10 @@ export default function SquadScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.textMuted} />
         }>
         <Text accessibilityRole="header" style={styles.title}>Squad</Text>
+        <AccessiblePressable accessibilityRole="button" style={styles.row} onPress={() => router.push('/encouragements')}>
+          <Text style={styles.rowTitle}>🎉 Encouragements</Text>
+          <Text style={styles.rowAction}>{unreadCount > 0 ? `${unreadCount} new` : 'View'}</Text>
+        </AccessiblePressable>
         {isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
@@ -332,6 +360,35 @@ export default function SquadScreen() {
                       <Text accessibilityLabel={`${dailyStreak}-day streak`} style={styles.cardSubtitle}>🔥 {dailyStreak}</Text>
                     ) : null}
                   </View>
+                  {member.id !== myId && !member.isBot ? (
+                    <>
+                      <View style={styles.encourageRow}>
+                        <Button label="👏 Cheer" variant="secondary"
+                          disabledReason={encourageBusy ? 'Wait for the current action to finish.' : cheerDisabledReason(member.id)}
+                          onPress={() => setCheeringFor(cheeringFor === member.id ? null : member.id)} />
+                        <Button label="👋 Nudge" variant="secondary"
+                          disabledReason={encourageBusy ? 'Wait for the current action to finish.' : nudgeDisabledReason(member.id)}
+                          onPress={() => void runEncourage(member.id, 'nudge', null)} />
+                      </View>
+                      {cheeringFor === member.id ? (
+                        <View style={styles.chipRow}>
+                          {CHEER_PRESETS.map((preset) => (
+                            <Chip key={preset} label={preset} selected={false}
+                              onPress={() => void runEncourage(member.id, 'cheer', preset)} />
+                          ))}
+                          <Chip label="Just cheer" selected={false} onPress={() => void runEncourage(member.id, 'cheer', null)} />
+                        </View>
+                      ) : null}
+                      {sentFlash?.memberId === member.id ? (
+                        <Text accessibilityLiveRegion="polite" style={styles.cardSubtitle}>
+                          {sentFlash.kind === 'cheer' ? 'Cheer sent!' : 'Nudge sent!'}
+                        </Text>
+                      ) : null}
+                      {encourageError?.memberId === member.id ? (
+                        <Text accessibilityRole="alert" style={styles.error}>{encourageError.message}</Text>
+                      ) : null}
+                    </>
+                  ) : null}
                   {managesMembers && member.id !== myId ? (
                     <>
                       {!member.isBot ? <Button label={`Transfer ownership to ${name}`} variant="secondary"
@@ -430,6 +487,15 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
     marginEnd: 'auto',
+  },
+  encourageRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   track: {
     height: spacing.sm,
