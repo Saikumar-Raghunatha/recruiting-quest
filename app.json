@@ -32,7 +32,7 @@
         }
       ],
       "expo-sqlite",
-      ["expo-notifications", { "color": "#BF5700" }],
+      ["expo-notifications", { "color": "#BF5700", "enableRemoteNotifications": false }],
       "@react-native-community/datetimepicker"
     ],
     "experiments": {

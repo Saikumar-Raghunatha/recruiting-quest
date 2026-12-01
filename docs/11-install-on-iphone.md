@@ -12,6 +12,20 @@ installed as its own icon that launches on its own.
 
 - `app.json` → `expo.ios.bundleIdentifier` is set to `com.saikumar.recruitingquest`
   (must be unique per Apple ID on your device; already unique to this project).
+- `app.json`'s `expo-notifications` plugin entry sets `"enableRemoteNotifications": false`.
+  **Why this matters for a free Apple ID:** the Coffee chat follow-up reminders
+  feature (Step 12) only uses *local* scheduled notifications (reminders the
+  phone itself fires at a chosen time) — it never registers for remote/push
+  notifications. But `expo-notifications`'s iOS config plugin defaults to
+  `enableRemoteNotifications: true`, which adds the `aps-environment`
+  entitlement (the Push Notifications capability) to the generated Xcode
+  project whether or not the app actually needs push. A free Personal Team
+  cannot sign an app that requests that capability — Xcode's automatic
+  signing fails on it. Setting this option to `false` stops `prebuild` from
+  adding that entitlement at all; follow-up reminders still work exactly the
+  same, since they never needed it. See `docs/02-data-model.md`/`PROGRESS.md`
+  for the reminders feature itself — nothing about it changed, only how its
+  plugin configures iOS signing.
 - `npx expo prebuild --platform ios` generated the `ios/` folder and ran
   `pod install`. **`ios/` is gitignored on purpose** — it's a generated artifact,
   not source. If you pull new JS/TS changes later, or change `app.json`,
@@ -158,3 +172,4 @@ Verify App" or similar).
 | Pods fail to install / red errors in Xcode about missing pods | Run `cd ios && pod install && cd ..`, or just re-run `npx expo prebuild --platform ios` from the project root to regenerate `ios/` cleanly. |
 | App behaves like it has stale config after editing `.env` | Rebuild from Xcode (step 8) — `.env` values are baked in at build time, not reloaded at runtime. |
 | "Unable to Verify App" after about a week | Expected — see the 7-day expiry note above. Reinstall via Xcode. |
+| Signing fails and Xcode mentions "Push Notifications" / "aps-environment" / "doesn't support capability" | Something re-added the Push Notifications capability — check `app.json`'s `expo-notifications` plugin entry still has `"enableRemoteNotifications": false`, then re-run `npx expo prebuild --platform ios` and confirm `ios/RecruitingQuest/RecruitingQuest.entitlements` has no `aps-environment` key. A free Personal Team cannot sign that entitlement at all. |
