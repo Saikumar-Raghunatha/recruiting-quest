@@ -1,6 +1,6 @@
 // Unit tests for src/game/missionProgress.ts (docs/04 §2 counting rules).
 
-import { countQualifyingEntries, getLogProgress, hasReachedTarget } from '@/game/missionProgress';
+import { applicationWorkRemaining, countQualifyingEntries, getLogProgress, hasReachedTarget } from '@/game/missionProgress';
 
 describe('countQualifyingEntries', () => {
   it('a base mission counts every entry, regardless of when it was created', () => {
@@ -36,6 +36,23 @@ describe('application mission tailoring progress', () => {
     const logged = entries.map((entry, i) => i < 3 ? { ...entry, tailoringNote: 'Added a project relevant to this role.' } : entry);
     expect(getLogProgress(mission, logged.slice(0, 9)).reachedTarget).toBe(false);
     expect(getLogProgress(mission, logged)).toEqual({ count: 10, tailored: 3, reachedTarget: true });
+  });
+
+  it('describes zero logs and each remaining target in plain words', () => {
+    const progress = getLogProgress(mission, []);
+    expect(progress).toEqual({ count: 0, tailored: 0, reachedTarget: false });
+    expect(applicationWorkRemaining(0, 0, 10)).toBe('10 more applications and 3 tailoring notes to go');
+    expect(applicationWorkRemaining(1, 0, 10)).toBe('9 more applications and 3 tailoring notes to go');
+    expect(applicationWorkRemaining(10, 2, 10)).toBe('1 more tailoring note to go');
+    expect(applicationWorkRemaining(9, 4, 10)).toBe('1 more application to go');
+  });
+
+  it('shows the actual counts above target and lowers them when a tailored entry is deleted', () => {
+    const tailored = { createdAt: '2026-11-21', tailoringNote: '  Emphasized results  ' };
+    const aboveTarget = [...entries, tailored, tailored, tailored, tailored];
+    expect(getLogProgress(mission, aboveTarget)).toEqual({ count: 14, tailored: 4, reachedTarget: true });
+    expect(applicationWorkRemaining(14, 4, 10)).toBeNull();
+    expect(getLogProgress(mission, aboveTarget.slice(2, -2))).toEqual({ count: 10, tailored: 2, reachedTarget: false });
   });
 
   it('leaves other application missions based on their original count and date', () => {

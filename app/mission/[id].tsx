@@ -18,7 +18,7 @@ import { useSquad } from '@/context/SquadContext';
 import { getMissionTemplate, getStage } from '@/game/catalog';
 import { validateLink } from '@/game/links';
 import { getMissionCopy } from '@/game/missionCopy';
-import { APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
+import { applicationWorkRemaining, APPLICATION_TAILORING_MISSION, APPLICATION_TAILORING_TARGET, type LogProgress } from '@/game/missionProgress';
 import { eligibleReviewers } from '@/game/reviewer';
 import type { ConfirmationRequest } from '@/repo/approvalsRepo';
 import { type UserMission } from '@/repo/missionsRepo';
@@ -37,6 +37,28 @@ const LOG_KIND_LABEL: Record<string, string> = {
   offer: 'offer',
 };
 
+function ApplicationProgressBar({ label, count, target }: { label: string; count: number; target: number }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
+  const reached = count >= target;
+  const position = Math.min(count, target);
+
+  return (
+    <View accessible accessibilityRole="progressbar"
+      accessibilityLabel={reached ? `${label}. Goal met.` : label}
+      accessibilityValue={{ min: 0, max: target, now: position }}
+      style={styles.progressMetric}>
+      <View style={styles.progressHeading}>
+        <Text style={styles.progressLabel}>{label}</Text>
+        {reached ? <Ionicons name="checkmark-circle" color={colors.success} size={fontSizes.xl} /> : null}
+      </View>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, reached && styles.progressFillComplete, { width: `${position / target * 100}%` }]} />
+      </View>
+    </View>
+  );
+}
+
 export default function MissionDetailScreen() {
   const styles = useStyles();
   const { colors } = useAppTheme();
@@ -52,12 +74,15 @@ export default function MissionDetailScreen() {
     refreshMissions,
     completeLinkMission,
     getLogCountProgress,
+    recomputeLogCountMissions,
+    processEvent,
     getSavedResumeUrl,
     requestApproval,
   } = useGame();
   const { squad, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
+  const isApplicationMission = mission?.templateKey === APPLICATION_TAILORING_MISSION;
   const isResumeFeedback = mission?.templateKey === 'S1_RESUME_FEEDBACK';
   const resumeOwnerId = isResumeFeedback && mission.status === 'available'
     ? profile?.id : undefined;
@@ -103,6 +128,7 @@ export default function MissionDetailScreen() {
   );
 
   useEffect(() => {
+    if (isApplicationMission) return;
     if (!mission || mission.evidenceType !== 'log_count' || mission.status !== 'available') {
       setProgress(null);
       return;
@@ -121,7 +147,32 @@ export default function MissionDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [mission, getLogCountProgress]);
+  }, [mission, getLogCountProgress, isApplicationMission]);
+
+  useFocusEffect(useCallback(() => {
+    if (!mission || !isApplicationMission || mission.status === 'locked') return;
+    let focused = true;
+    setProgressError(null);
+
+    async function loadApplicationProgress(currentMission: UserMission) {
+      try {
+        const current = await getLogCountProgress(currentMission);
+        if (!focused) return;
+        setProgress(current);
+        if (currentMission.status !== 'available' || !current.reachedTarget) return;
+
+        const completed = await recomputeLogCountMissions(currentMission.id);
+        if (completed.length > 0) {
+          await processEvent(completed.map((earned) => ({ kind: 'mission', mission: earned })));
+        }
+      } catch (error) {
+        if (focused) setProgressError(userFacingMessage(error, 'Could not check your application progress.'));
+      }
+    }
+
+    void loadApplicationProgress(mission);
+    return () => { focused = false; };
+  }, [mission, isApplicationMission, getLogCountProgress, recomputeLogCountMissions, processEvent]));
 
   async function handleSubmitLink() {
     if (!mission) return;
@@ -204,12 +255,16 @@ export default function MissionDetailScreen() {
   }
 
   const template = getMissionTemplate(mission.templateKey);
-  const description = mission.templateKey === APPLICATION_TAILORING_MISSION && mission.status !== 'completed'
+  const description = isApplicationMission
     ? template?.description ?? mission.description
     : mission.description;
   const stage = getStage(mission.stage);
   const { title: displayTitle, tip: displayTip } = getMissionCopy(mission, aiEnabled, profile?.targetRole ?? null);
   const logKindLabel = mission.logKind ? LOG_KIND_LABEL[mission.logKind] : '';
+  const applicationComplete = isApplicationMission && mission.status === 'completed';
+  const applicationRemaining = isApplicationMission && progress?.tailored != null
+    ? applicationWorkRemaining(progress.count, progress.tailored, mission.targetCount)
+    : null;
 
   const missionRequests: ConfirmationRequest[] = requests
     .filter((request) => request.userMissionId === mission.id)
@@ -235,6 +290,7 @@ export default function MissionDetailScreen() {
       </View>
 
       <Text style={styles.description}>{description}</Text>
+      {isApplicationMission ? <Text style={styles.motivation}>Tailored applications tend to get more replies.</Text> : null}
 
       {mission.source === 'recommended' && mission.reason ? (
         <Text style={styles.reason}>💡 {mission.reason}</Text>
@@ -277,6 +333,39 @@ export default function MissionDetailScreen() {
               <Button label="Submit" onPress={handleSubmitLink} loading={isSubmitting} />
             </>
           )
+        ) : isApplicationMission ? (
+          mission.status === 'locked' ? (
+            <Text style={styles.locked}>🔒 Locked — finish earlier missions to unlock this one.</Text>
+          ) : (
+            <>
+              {applicationComplete ? (
+                <Text accessibilityRole="header" style={styles.completed}>✓ Mission complete</Text>
+              ) : null}
+              {progressError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{progressError}</Text> : null}
+              {progress?.tailored != null ? (
+                <>
+                  <ApplicationProgressBar label={`${progress.count} of ${mission.targetCount} applications logged`}
+                    count={progress.count} target={mission.targetCount} />
+                  <ApplicationProgressBar label={`${progress.tailored} of ${APPLICATION_TAILORING_TARGET} résumé tailoring notes`}
+                    count={progress.tailored} target={APPLICATION_TAILORING_TARGET} />
+                  {!applicationComplete && applicationRemaining ? (
+                    <Text style={styles.motivation}>{applicationRemaining}</Text>
+                  ) : null}
+                  {applicationComplete || progress.count >= mission.targetCount || progress.tailored >= APPLICATION_TAILORING_TARGET ? (
+                    <Text style={styles.motivation}>Nice. That’s the hard part done.</Text>
+                  ) : null}
+                </>
+              ) : !progressError ? <ActivityIndicator color={colors.textMuted} /> : null}
+              {!applicationComplete ? (
+                <>
+                  <Button label="Add application" onPress={handleAddLogEntry} />
+                  {progress?.tailored != null && progress.count >= mission.targetCount && progress.tailored < APPLICATION_TAILORING_TARGET ? (
+                    <Button label="Open Log to add notes" variant="secondary" onPress={() => router.navigate('/log')} />
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          )
         ) : mission.evidenceType === 'log_count' ? (
           mission.status === 'completed' ? (
             <Text style={styles.completed}>✅ Completed</Text>
@@ -286,19 +375,8 @@ export default function MissionDetailScreen() {
             <>
               {progressError ? <Text style={styles.error}>{progressError}</Text>
                 : progress === null ? <ActivityIndicator color={colors.textMuted} />
-                : progress.tailored === null
-                  ? <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>
-                  : (
-                    <>
-                      <Text style={styles.progress}>{progress.count} of {mission.targetCount} applications logged</Text>
-                      <Text style={styles.progress}>{progress.tailored} of {APPLICATION_TAILORING_TARGET} résumé tailoring notes</Text>
-                    </>
-                  )}
-              {progress && progress.tailored !== null && progress.count >= mission.targetCount ? (
-                <Button label="Open Log to add notes" onPress={() => router.navigate('/log')} />
-              ) : (
-                <Button label={`Add ${logKindLabel}`} onPress={handleAddLogEntry} />
-              )}
+                : <Text style={styles.progress}>{progress.count} of {mission.targetCount} done. {progress.count >= mission.targetCount ? 'Goal reached!' : progress.count >= mission.targetCount * 0.6 ? 'Almost there.' : 'Keep going.'}</Text>}
+              <Button label={`Add ${logKindLabel}`} onPress={handleAddLogEntry} />
             </>
           )
         ) : mission.evidenceType === 'approval' ? (
@@ -412,6 +490,24 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: fontSizes.md,
     lineHeight: fontSizes.xl,
   },
+  motivation: {
+    color: colors.textMuted,
+    fontSize: fontSizes.md,
+    lineHeight: fontSizes.xl,
+  },
+  progressMetric: { gap: spacing.xs },
+  progressHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  progressLabel: { color: colors.text, fontSize: fontSizes.md, fontWeight: fontWeights.semibold, flexShrink: 1 },
+  progressTrack: {
+    height: spacing.sm,
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.controlBorder,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: colors.progress },
+  progressFillComplete: { backgroundColor: colors.success },
   reason: {
     color: colors.text,
     fontSize: fontSizes.sm,

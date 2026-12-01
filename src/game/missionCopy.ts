@@ -1,6 +1,7 @@
 // Chooses mission copy and marks each visible AI field (docs/04 §7).
 
 import { getMissionTemplate } from './catalog';
+import { APPLICATION_TAILORING_MISSION } from './missionProgress';
 
 type MissionCopy = {
   templateKey: string;
@@ -43,8 +44,6 @@ function getRoleTip(templateKey: string, targetRole: string | null): string | nu
       return `Use your target job title in your headline. In About, show how you ${project}.`;
     case 'REC_REWORK_RESUME':
       return `Lead with a measurable example of how you ${project}.`;
-    case 'S3_APPLICATIONS_10':
-      return `Tailor one résumé bullet to the posting. For example, describe how you ${project}.`;
     case 'REC_APPLICATION_PUSH':
       return `Group similar postings. For each application, adapt a bullet about how you ${project}.`;
     case 'REC_STRETCH_ROLES':
@@ -66,6 +65,13 @@ export function getMissionTitle(mission: Pick<MissionCopy, 'title' | 'aiTitle'>,
 }
 
 export function getMissionCopy(mission: MissionCopy, aiEnabled: boolean, targetRole: string | null) {
+  if (mission.templateKey === APPLICATION_TAILORING_MISSION) {
+    return {
+      title: 'Launch 10 Applications',
+      tip: 'Tailor one résumé bullet to each posting. Mirror one keyword from the job description and lead with your strongest relevant result.',
+    };
+  }
+
   const roleTip = getRoleTip(mission.templateKey, targetRole);
   const generalTip = mission.templateKey !== 'S2_COFFEE_CHATS_3' && aiEnabled && mission.aiTip
     ? `✨ ${mission.aiTip}`

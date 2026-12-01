@@ -48,3 +48,18 @@ test.each([true, false])('shows the exact coffee chat tip with AI enabled = %s',
   expect(copy.tip).toBe("After each chat, jot down one thing they said that stuck with you. You'll want it for your follow-up note, and it makes your next ask feel personal.");
   expect(copy.title).toBe(aiEnabled ? '✨ Unlock 3 Insider Data Chats' : mission.title);
 });
+
+test.each([true, false])('uses the fixed application title and tip with AI enabled = %s', (aiEnabled) => {
+  const mission = {
+    templateKey: 'S3_APPLICATIONS_10',
+    title: 'Log 10 applications',
+    aiTitle: 'Data Quest: Launch 10 Applications',
+    aiTip: 'Open with the dashboard you built.',
+  };
+  const expected = {
+    title: 'Launch 10 Applications',
+    tip: 'Tailor one résumé bullet to each posting. Mirror one keyword from the job description and lead with your strongest relevant result.',
+  };
+  expect(getMissionCopy(mission, aiEnabled, 'Data Analyst')).toEqual(expected);
+  expect(getMissionCopy(mission, aiEnabled, null)).toEqual(expected);
+});

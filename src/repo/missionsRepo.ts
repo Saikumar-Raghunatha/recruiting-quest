@@ -458,17 +458,20 @@ export async function getLogCountProgress(mission: UserMission): Promise<LogProg
  * Re-checks every `log_count` mission the user has **available** and completes any that
  * reached their target: saves an evidence row ("Count reached N"), marks it `completed`,
  * and — for a base mission — checks whether its stage just unlocked the next one. Called
- * after any log entry is added, edited or deleted (docs/04 §5). Returns the missions that
+ * after any log entry changes (docs/04 §5), or for one mission when its detail opens.
+ * Returns the missions that
  * were just completed (now carrying their final `status`/`completedAt`), so the caller
  * (GameContext's `processEvent`, Step 6) knows to award their XP. Does not award XP itself.
  */
-export async function recomputeLogCountMissions(userId: string): Promise<UserMission[]> {
-  const { data: logCountRows, error: fetchError } = await supabase
+export async function recomputeLogCountMissions(userId: string, missionId?: string): Promise<UserMission[]> {
+  const availableMissions = supabase
     .from('user_missions')
     .select('*')
     .eq('user_id', userId)
     .eq('evidence_type', 'log_count')
     .eq('status', 'available');
+  if (missionId) availableMissions.eq('id', missionId);
+  const { data: logCountRows, error: fetchError } = await availableMissions;
 
   if (fetchError) {
     logSupabaseError('missionsRepo.recomputeLogCountMissions (fetch)', fetchError);

@@ -233,3 +233,12 @@ Apply [the application details migration](../supabase/migrations/20261130_applic
 - Add the same company, role and applied date with different capitalization or spacing. Cancel the first duplicate warning, then confirm it on a second attempt. Change a saved entry to Responded (+10 XP), Interviewing (+40 XP), Offer (+100 XP), then Rejected (+0 XP). Re-save, toggle back, and delete and re-add the same application, then verify earned milestone XP is never paid again.
 - Choose each reminder shortcut and confirm the local date and default time. Use the custom sheet to verify Morning, Afternoon, Evening and a custom time. Set a reminder a few minutes ahead, background the app and check that one alert says **Time to follow up on [Role] at [Company]**. Edit the role and snooze another alert and verify only the updated notification arrives. Mark one reminder done and delete another application, and verify neither original alert arrives.
 - On an account with the old reminder setting off, confirm the renamed **Follow-up reminders** switch stays off and both kinds of phone alerts are suppressed. Turn it on and verify both schedule without duplicates. On a squadmate’s phone, verify that a newly logged application still counts toward squad progress.
+
+### Step 12 follow-up – Launch 10 Applications
+
+✅ Accept on iPhone and Android
+
+- Open the Stage 3 application mission in both themes. Check **Launch 10 Applications**, Stage 3 · Apply, two stars, +120 XP, and the motivation line. The **Mission tip** starts collapsed. Expand it and verify the general résumé guidance with AI on and off.
+- With an unlocked mission and no logs, check two empty bars and **10 more applications and 3 tailoring notes to go**. Tap **Add application**, save one entry without a note, and return. Check **1 of 10 applications logged**, **0 of 3 résumé tailoring notes**, and **9 more applications and 3 tailoring notes to go**.
+- Reach 10 applications with fewer than 3 nonblank notes. The application bar fills and shows a check. The mission stays available and **Add application** stays primary. Add a third nonblank note and verify **Mission complete** and a single +120 XP award.
+- Delete a tailored application, then reopen the mission. Both live counts drop, and **Mission complete** stays visible. Re-add the entry and reopen again. Check that the XP does not increase by another 120. If the application total exceeds 10, check that the true count is visible and the bar stays full.

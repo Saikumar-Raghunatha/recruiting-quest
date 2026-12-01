@@ -1,5 +1,6 @@
 // Counts log entries and résumé tailoring notes toward a mission (docs/04 §2).
 
+import { applicationCounts } from './application';
 import { toLocalDateString } from '@/utils/dates';
 
 export const APPLICATION_TAILORING_MISSION = 'S3_APPLICATIONS_10';
@@ -37,16 +38,25 @@ export function getLogProgress(
   entries: LogProgressEntry[],
   today = new Date(),
 ): LogProgress {
+  if (mission.templateKey === APPLICATION_TAILORING_MISSION) {
+    const { totalApplications: count, tailoredApplications: tailored } = applicationCounts(
+      entries.map(({ tailoringNote }) => ({ tailoringNote: tailoringNote ?? null })),
+    );
+    return { count, tailored, reachedTarget: count >= mission.targetCount && tailored >= APPLICATION_TAILORING_TARGET };
+  }
+
   const localDay = toLocalDateString(today);
   const count = countQualifyingEntries(mission, entries
     .filter(({ chatDate }) => !chatDate || chatDate <= localDay)
     .map(({ createdAt }) => createdAt));
-  const tailored = mission.templateKey === APPLICATION_TAILORING_MISSION
-    ? entries.filter((entry) => Boolean(entry.tailoringNote?.trim())).length
-    : null;
-  return {
-    count,
-    tailored,
-    reachedTarget: count >= mission.targetCount && (tailored === null || tailored >= APPLICATION_TAILORING_TARGET),
-  };
+  return { count, tailored: null, reachedTarget: count >= mission.targetCount };
+}
+
+export function applicationWorkRemaining(count: number, tailored: number, applicationTarget: number): string | null {
+  const applications = applicationTarget - count;
+  const notes = APPLICATION_TAILORING_TARGET - tailored;
+  const remaining: string[] = [];
+  if (applications > 0) remaining.push(`${applications} more application${applications === 1 ? '' : 's'}`);
+  if (notes > 0) remaining.push(`${notes} ${applications > 0 ? '' : 'more '}tailoring note${notes === 1 ? '' : 's'}`);
+  return remaining.length > 0 ? `${remaining.join(' and ')} to go` : null;
 }

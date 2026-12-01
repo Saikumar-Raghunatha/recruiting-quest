@@ -110,7 +110,7 @@ type GameContextValue = {
   completeLinkMission: (mission: UserMission, url: string) => Promise<void>;
   /** Re-checks log_count missions against the latest log entries; call after any log change.
    * Returns the missions that were just auto-completed (empty most of the time). */
-  recomputeLogCountMissions: () => Promise<UserMission[]>;
+  recomputeLogCountMissions: (missionId?: string) => Promise<UserMission[]>;
   /** The current entry and tailoring counts for a log_count mission (docs/03 #11). */
   getLogCountProgress: (mission: UserMission) => Promise<LogProgress>;
   /** Dev tools "Unlock all stages" (Me tab, docs/08 Step 4). */
@@ -634,9 +634,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [processEvent, refreshMissions],
   );
 
-  const recomputeLogCountMissions = useCallback(async (): Promise<UserMission[]> => {
+  const recomputeLogCountMissions = useCallback(async (missionId?: string): Promise<UserMission[]> => {
     if (!userId) return [];
-    const completed = await recomputeLogCountMissionsRepo(userId);
+    const completed = await recomputeLogCountMissionsRepo(userId, missionId);
     await refreshMissions();
     return completed;
   }, [userId, refreshMissions]);
