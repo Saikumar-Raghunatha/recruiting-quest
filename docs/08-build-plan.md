@@ -209,7 +209,15 @@ Run on a real iPhone and Android phone. Expo Go supports local alerts. Also test
 
 ✅ Accept:
 - Open a coffee chat and choose a shortcut. On first use, read the explanation and allow alerts. Verify tomorrow uses 9 AM and the longer shortcuts use the Settings default. Open the custom picker and verify the themed sheet, local date, presets, and custom time.
-- Save a new chat with a short note and a reminder a few minutes ahead. Fully close and reopen the app before it fires. Check the pill and the date-sorted Log section. Background or close the app and verify one notification with the chat name, company, and note. Tap it and check the correct entry and copyable follow-up draft. Repeat with the app open.
+- Save a new chat with a short note and a reminder a few minutes ahead. Fully close and reopen the app before it fires. Check the pill and the date-sorted Log section. Background or close the app and verify one notification titled “Time to follow up with [Name]” with the saved note as the body. Tap it and check that Journey opens at the nudge. Use **Draft a note** to check the correct entry and copyable starter. Repeat with the app open.
 - On a device with denied permissions, open **Follow-ups due**, verify the entry still appears, then tap **Open settings**. After granting access and returning to the app, verify a future reminder can deliver.
-- Edit an entry’s name, company or note and save before the reminder fires. Verify the notification uses the updated details. Snooze a second reminder by 1 or 3 days and verify only the new reminder remains. Mark another done or delete its entry and verify its original alert does not fire.
+- Edit an entry’s name or note and save before the reminder fires. Verify the notification uses the updated details. Snooze a second reminder by 1 or 3 days and verify only the new reminder remains. Mark another done or delete its entry and verify its original alert does not fire.
 - Turn off coffee chat alerts in Settings and verify reminders still appear in Log. Turn alerts back on and verify future reminders resume without duplicates. Leave an expired, unfinished reminder in Log and verify the overdue highlight.
+
+### Step 12 follow-up – Journey follow-up nudges
+
+✅ Accept:
+- On a real iPhone and Android phone, tap a due reminder notification from the background and after closing the app. Journey opens at the top, with the oldest due chat and a matching greeting line. Leave Journey open for another reminder to come due and check that the card updates.
+- With three due chats, check that only the oldest card appears and **+2 more** opens **Follow-ups due** in Log. Check the warm card in both themes and the overdue highlight in Log.
+- Tap **Draft a note** and verify the starter includes the saved note. Snooze the reminder and confirm the new local time is tomorrow. Use **Done** on another reminder and verify Thank-you sent and no nudge. Delete a chat and verify it disappears.
+- Dismiss a nudge and reopen the app to verify it stays hidden on Journey while its entry remains in Log. Turn off follow-up reminders in Settings and verify Journey shows neither a nudge nor its greeting line.

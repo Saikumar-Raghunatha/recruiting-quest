@@ -64,7 +64,7 @@ function LaunchGate({ children }: { children: ReactNode }) {
   const group = segments[0] as string | undefined;
   const canOpenFollowUp = !isSessionLoading && !sessionError && Boolean(currentLookup?.profile)
     && Boolean(group) && group !== '(auth)' && group !== 'join-squad' && !incomingInvite && !pendingInvite;
-  useFollowUpNavigation(canOpenFollowUp ? userId ?? null : null);
+  useFollowUpNavigation(canOpenFollowUp ? userId ?? null : null, group === '(tabs)');
 
   useEffect(() => {
     if (!userId) {

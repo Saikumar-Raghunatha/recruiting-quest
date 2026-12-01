@@ -24,6 +24,12 @@
 - **Checks:** TypeScript passed, all 189 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Tests cover scheduling, rescheduling, cancellation, account isolation, permission, and notification tap data.
 - **Known issues:** [Real-device notification checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-reminders) are pending. Local notifications work in Expo Go, which uses the Expo Go identity and system settings. Verify cold-launch taps and app-specific settings in a development build if using one. Android delivery is best-effort.
 
+### Step 12 follow-up – Journey follow-up nudges (2026-11-30)
+
+- **Built:** Phone alerts use the contact’s name and the saved note, and taps open Journey. Journey shows the oldest due reminder, a due-count greeting, and a link to the remaining follow-ups in Log. Users can draft, snooze to tomorrow at the original local time, mark done, or dismiss that occurrence. The reminders toggle suppresses phone alerts and Journey nudges. No package or schema changes.
+- **Checks:** TypeScript passed, all 195 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Tests cover notification content and replacement, delivery at the deadline without duplication, tab and stack tap routing, and due reminder selection.
+- **Known issues:** [Real-device checks](docs/08-build-plan.md#step-12-follow-up--journey-follow-up-nudges) are pending, including notification taps from a closed app, multiple due reminders, and actions in both themes.
+
 ## Environment
 | Item | Value |
 |---|---|

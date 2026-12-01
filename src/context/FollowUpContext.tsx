@@ -1,10 +1,10 @@
 // Persists and reconciles coffee chat reminders for the signed-in account on this device.
 import storage from 'expo-sqlite/kv-store';
-import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
-import { followUpTime } from '@/game/followUp';
+import { followUpTime, snoozeFollowUp } from '@/game/followUp';
 import { listMyCoffeeChats, markCoffeeChatThankYouSent, type CoffeeChat } from '@/repo/logsRepo';
 import {
   configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
@@ -42,8 +42,10 @@ type FollowUpContextValue = FollowUpData & {
   updateReminder: (chat: ChatDetails, at?: string) => void;
   removeReminder: (chatId: string) => void;
   markDone: (chatId: string) => Promise<void>;
+  updateJourneyNudge: (chatId: string, at: string, action: 'snooze' | 'dismiss') => void;
   clearReminders: () => void;
   refreshNotifications: () => void;
+  refreshSavedChats: () => Promise<void>;
 };
 
 const FollowUpContext = createContext<FollowUpContextValue | null>(null);
@@ -66,7 +68,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   }, [userId]);
   const data = saved?.userId === userId ? saved?.data ?? loaded.data : loaded.data;
 
-  function refreshNotifications() {
+  const refreshNotifications = useCallback(() => {
     if (!supportsFollowUpNotifications) {
       setPermission('unavailable');
       return;
@@ -85,7 +87,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
         if (account.current === currentUser) setNotificationError('Could not update phone notifications. Your reminders stay in Log.');
       }
     });
-  }
+  }, []);
 
   const refreshWhenActive = useEffectEvent(() => {
     refreshNotifications();
@@ -104,7 +106,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [userId, isLoading, sessionError]);
 
-  function write(change: (current: FollowUpData) => FollowUpData) {
+  const write = useCallback((change: (current: FollowUpData) => FollowUpData) => {
     if (!userId) return;
     const current = readData(userId);
     const next = change(current);
@@ -114,9 +116,9 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
       setSaved({ userId, data: next });
       refreshNotifications();
     }
-  }
+  }, [refreshNotifications, userId]);
 
-  async function refreshSavedChats() {
+  const refreshSavedChats = useCallback(async () => {
     if (!userId) return;
     try {
       const snapshot = new Map(readData(userId).reminders.map((row) => [row.chatId, JSON.stringify(row)]));
@@ -142,7 +144,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     } catch {
       // Keep local reminders when the saved chats are temporarily unavailable.
     }
-  }
+  }, [userId, write]);
 
   function askPermission(): Promise<void> {
     if (permissionRequest.current) return permissionRequest.current;
@@ -193,7 +195,19 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
       return { ...current, reminders: [...remaining, {
         userId: chat.userId, chatId: chat.id, at: nextTime,
         name: chat.personName, company: chat.company, note: chat.notes,
+        nudgeDismissed: existing?.at === nextTime ? existing.nudgeDismissed : undefined,
       }] };
+    });
+  }
+
+  function updateJourneyNudge(chatId: string, at: string, action: 'snooze' | 'dismiss') {
+    write((current) => {
+      const reminder = current.reminders.find((row) => row.chatId === chatId && row.at === at);
+      if (!reminder || !current.enabled) return current;
+      const next = action === 'snooze'
+        ? { ...reminder, at: snoozeFollowUp(new Date(at), 1).toISOString(), nudgeDismissed: false }
+        : { ...reminder, nudgeDismissed: true };
+      return { ...current, reminders: current.reminders.map((row) => row === reminder ? next : row) };
     });
   }
 
@@ -207,7 +221,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
   return (
     <FollowUpContext.Provider value={{
       ...data, permission, error: loaded.error ?? notificationError,
-      askPermission, openSettings, refreshNotifications, updateReminder, removeReminder,
+      askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, updateJourneyNudge,
       markDone: async (chatId) => {
         if (!userId) return;
         await markCoffeeChatThankYouSent(userId, chatId);

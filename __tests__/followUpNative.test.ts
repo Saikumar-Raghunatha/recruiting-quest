@@ -25,7 +25,7 @@ jest.mock('expo-notifications', () => ({
 
 const item = {
   id: 'rq-follow-up:owner:chat', userId: 'owner', chatId: 'chat', at: '2099-12-02T15:00:00.000Z',
-  title: 'Time to follow up with Ada at Dell', note: 'She mentioned her move into strategy.',
+  title: 'Time to follow up with Ada', note: 'She mentioned her move into strategy.',
 };
 
 test('prompts on a fresh Android install and shows denial after an explicit request', async () => {
@@ -49,8 +49,7 @@ test.each(['android', 'ios'] as const)('schedules the note and tap metadata on %
     identifier: item.id,
     content: {
       title: item.title,
-      body: platform === 'android' ? item.note : undefined,
-      subtitle: platform === 'ios' ? item.note : undefined,
+      body: item.note,
       data: { userId: item.userId, chatId: item.chatId, at: item.at },
     },
     trigger: {
@@ -62,7 +61,7 @@ test.each(['android', 'ios'] as const)('schedules the note and tap metadata on %
   expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(item.id);
 });
 
-test('opens the coffee chat only for a follow-up tap', () => {
+test('recognizes only follow-up taps', () => {
   const response: Notifications.NotificationResponse = {
     actionIdentifier: 'default',
     notification: { date: Date.parse(item.at), request: {

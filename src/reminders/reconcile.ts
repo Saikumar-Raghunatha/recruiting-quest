@@ -9,6 +9,7 @@ export type FollowUpReminder = {
   name: string;
   company: string;
   note: string | null;
+  nudgeDismissed?: boolean;
 };
 
 export type FollowUpNotification = {
@@ -35,11 +36,10 @@ export async function reconcileFollowUps(
   const desired = new Map<string, FollowUpNotification>();
   if (canNotify) {
     for (const reminder of reminders) {
-      if (!(Date.parse(reminder.at) > now)) continue;
       const id = `${FOLLOW_UP_NOTIFICATION_PREFIX}${reminder.userId}:${reminder.chatId}`;
       desired.set(id, {
         id, userId: reminder.userId, chatId: reminder.chatId, at: reminder.at,
-        title: `Time to follow up with ${reminder.name} at ${reminder.company}`,
+        title: `Time to follow up with ${reminder.name}`,
         note: reminder.note?.trim() || null,
       });
     }
@@ -61,6 +61,8 @@ export async function reconcileFollowUps(
     }
   }
   for (const notification of desired.values()) {
+    // Let matching pending alerts deliver, while avoiding a second alert for an elapsed time.
+    if (!(Date.parse(notification.at) > now)) continue;
     try {
       await port.schedule(notification);
     } catch (error) {

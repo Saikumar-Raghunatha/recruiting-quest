@@ -3,8 +3,8 @@
 // button that opens the Add log entry modal for whichever segment is showing.
 
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -73,6 +73,9 @@ export default function LogScreen() {
   const { colors } = useAppTheme();
   const { session } = useAuth();
   const router = useRouter();
+  const { focusFollowUps } = useLocalSearchParams<{ focusFollowUps?: string }>();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const lastFollowUpLink = useRef<string | undefined>(undefined);
   const { reminders } = useFollowUps();
 
   const [segment, setSegment] = useState<LogEntryKind>('application');
@@ -89,6 +92,13 @@ export default function LogScreen() {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, [reminders.length]);
+
+  useFocusEffect(useCallback(() => {
+    if (focusFollowUps && focusFollowUps !== lastFollowUpLink.current) {
+      lastFollowUpLink.current = focusFollowUps;
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [focusFollowUps]));
 
   // Refetch on focus and ignore responses after the tab closes or the account changes.
   useFocusEffect(useCallback(() => {
@@ -140,7 +150,7 @@ export default function LogScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.list}>
         {followUps.length > 0 ? (
           <View style={styles.followUps}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Follow-ups due</Text>

@@ -81,8 +81,7 @@ export const followUpNotificationPort: FollowUpPort = {
       identifier: id,
       content: {
         title,
-        subtitle: Platform.OS === 'ios' ? note ?? undefined : undefined,
-        body: Platform.OS === 'android' ? note ?? undefined : undefined,
+        body: note ?? undefined,
         data: { userId, chatId, at },
       },
       trigger: {
