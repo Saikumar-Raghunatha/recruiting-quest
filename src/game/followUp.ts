@@ -50,3 +50,20 @@ export function followUpPrompt(name: string, note: string | null): string {
   const detail = note?.trim() ? ` I kept thinking about this part of our conversation: “${note.trim()}”` : '';
   return `Hi ${name.trim().split(/\s+/)[0]}, thanks again for making time to chat.${detail} I’d love to stay in touch.`;
 }
+
+export function getJourneyFollowUps<T extends { at: string; nudgeDismissed?: boolean }>(
+  reminders: readonly T[], enabled: boolean, now: number,
+): { due: T[]; nextAt: number | null } {
+  const due: T[] = [];
+  let nextAt: number | null = null;
+  if (!enabled) return { due, nextAt };
+
+  for (const reminder of reminders) {
+    if (reminder.nudgeDismissed) continue;
+    const at = Date.parse(reminder.at);
+    if (at <= now) due.push(reminder);
+    else if (at > now && (nextAt === null || at < nextAt)) nextAt = at;
+  }
+  due.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return { due, nextAt };
+}

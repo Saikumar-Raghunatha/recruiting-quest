@@ -144,14 +144,9 @@ export async function listSquadWeekApplications(squadId: string, today: Date) {
   const applications: { userId: string; appliedOn: string }[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('applications')
-      .select('user_id, applied_on, profiles!inner(squad_members!inner(squad_id))')
-      .eq('profiles.squad_members.squad_id', squadId)
-      .gte('applied_on', toLocalDateString(monday))
-      .lt('applied_on', toLocalDateString(nextMonday))
-      .order('id')
-      .range(offset, offset + pageSize - 1);
+    const { data, error } = await supabase.rpc('list_membership_week_applications', {
+      target_squad: squadId, week_from: toLocalDateString(monday), week_until: toLocalDateString(nextMonday),
+    }).range(offset, offset + pageSize - 1);
 
     if (error) {
       logSupabaseError('squadsRepo.listSquadWeekApplications', error);
@@ -247,8 +242,9 @@ export async function openSquadMission(squadId: string, missionKey: string): Pro
 
 export type WeekMission = { mission_id: string; title: string; completed_at: string; squads: { id: string; name: string }[] };
 
-export async function listMyWeekMissions(start: Date, end: Date): Promise<WeekMission[]> {
+export async function listMyWeekMissions(squadId: string, start: Date, end: Date): Promise<WeekMission[]> {
   const { data, error } = await supabase.rpc('my_week_missions', {
+    target_squad: squadId,
     week_from: start.toISOString(), week_until: end.toISOString(),
   });
   if (error) {

@@ -19,6 +19,8 @@ Status: DRAFT for review (Round 1, topic 2 of 8)
 
 ## 2. Key design choice: what lives in code vs the database
 
+Section 4.15 defines the current ownership and visibility rules for progress. Account-wide progress fields in the original table descriptions are retained for migration history.
+
 | In **code** (TypeScript constants, versioned in Git) | In the **database** (Supabase, per user, synced) |
 |---|---|
 | Stages (5) | Profiles, squads |
@@ -124,7 +126,7 @@ One row per mission a user can see on their journey map. They're created from ca
 | completed_at | timestamptz, nullable | |
 | created_at | timestamptz | |
 
-**How `log_count` missions complete:** the app checks the log tables after a log addition, edit, or deletion. "Log 10 applications" completes once there are at least 10 applications and at least 3 distinct applications have a nonblank résumé tailoring note.
+**How `log_count` missions complete:** the app checks the log tables after a log addition, edit, or deletion. "Log 10 applications" completes once there are at least 10 distinct company and role pairs and at least 3 pairs have a nonblank résumé tailoring note. Coffee chat missions count distinct person and company pairs.
 
 ### 4.4 `evidence`
 What the user submitted as proof. One row per submission.
@@ -148,10 +150,10 @@ The approval flow between two phones. **Realtime enabled.**
 | squad_id | uuid FK → squads.id | which squad sees it |
 | user_mission_id | uuid FK → user_missions.id | |
 | requester_id | uuid FK → profiles.id | who asked |
-| reviewer_id | uuid FK → profiles.id | **assigned by the app** when the request is created (rotation rules in topic 5, section 6). Never the requester, never a bot. |
+| reviewer_id | uuid FK → profiles.id | Assigned by rotation except for Mock Interview Quest, where the requester chooses an active squadmate. Never the requester; mock briefs also exclude bots. |
 | attachment_url | text, nullable | link for the reviewer to open. A new Stage 1 résumé feedback request copies the latest saved upload URL into this field. |
 | status | text | `pending` \| `approved` \| `rejected` |
-| comment | text, nullable | reviewer's feedback. **Required** (≥ 10 characters) to approve or reject. |
+| comment | text, nullable | Generic reviewer's comment. Mock Interview Quest writes a fixed completion message here and stores feedback privately. |
 | flagged_by | uuid FK → profiles.id, nullable | Should item: a squadmate who challenged an approval |
 | flag_comment | text, nullable | Should item: why they challenged it |
 | created_at | timestamptz | |
@@ -162,6 +164,17 @@ Rules, enforced in RLS and a database check rather than just hidden in the UI:
 - A request can't be approved or rejected without a comment of at least 10 characters.
 - The reviewer must tick every checklist item before **Approve** is enabled. The checklist lives in the catalog (topic 5, section 6), and the app enforces it.
 
+#### `mock_interview_reviews`
+
+| Column | Type | Notes |
+|---|---|---|
+| request_id | uuid PK and FK → confirmation_requests.id | Cascades when the request is deleted. |
+| brief | jsonb, nullable for earlier requests | Company, role, interview type, optional HTTPS job URL, up to three topics, and optional note of up to 280 characters. |
+| feedback | jsonb, nullable until submitted | Strongest answer, one improvement, integer score 1–5, and optional comment. |
+
+The table has RLS and no direct app access. `send_mock_interview_brief` checks ownership and validates the selected squadmate and brief. `get_mock_interview_review` returns the brief to the requester and designated reviewer, and feedback to the requester only. `submit_mock_interview_feedback` lets the designated reviewer save feedback and complete the review in one transaction. The existing approval trigger awards the mock’s 60 XP. The Realtime request and squad feed carry status messages without brief or feedback content.
+
+
 ### 4.6 `applications`
 Each job or internship application. **Realtime enabled** (so squad raid progress updates live).
 
@@ -169,13 +182,20 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK → profiles.id | |
-| company | text | |
-| role | text | |
-| job_url | text, nullable | |
-| tailoring_note | text, nullable | Optional sentence about changes made for this role. Follows the application row's existing read and write policies. |
-| applied_on | date | |
-| status | text | `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
-| created_at / updated_at | timestamptz | |
+| company | text | Required |
+| role | text | Required |
+| job_url | text, nullable | Owner only. HTTPS job link. |
+| tailoring_note | text, nullable | Owner only. What changed for this role. |
+| source | text, nullable | Owner only. `linkedin` \| `company_site` \| `referral` \| `event` \| `other` |
+| contact | text, nullable | Owner only. Free text. |
+| deadline | date, nullable | Owner only. |
+| follow_up_at | timestamptz, nullable | Owner only. Chosen in the phone’s local timezone. |
+| follow_up_done | boolean | Owner only. Defaults to false. |
+| applied_on | date | Defaults to today. The form and save RPC reject dates after today in the device’s timezone. |
+| status | text | Defaults to `applied`. `applied` \| `responded` \| `interviewing` \| `rejected` \| `offer` |
+| created_at / updated_at | timestamptz | Owner only. |
+
+The `my_applications` view returns full rows for the signed-in owner. The base table grants clients read access to the row identifiers, company, role, status, and applied date. Its row policy limits these reads to owners and active squadmates. Owners save through `save_my_application`, which confirms duplicates by trimmed, case-insensitive company and role across dates. The RPC awards each status milestone once per pair in the save transaction. The internal `application_milestone_claims` table retains each claim after a log entry is deleted. Deleting an application clears its link from any interview and keeps the interview row.
 
 **Response rate** = applications whose status is anything other than `applied` ÷ all applications. A rejection email counts as a response, because the company replied.
 **Offers** are applications with status `offer`, so there's no separate offers table. That keeps the model smaller.
@@ -196,23 +216,32 @@ Each job or internship application. **Realtime enabled** (so squad raid progress
 | notes | text, nullable | |
 | created_at | timestamptz | |
 
-The database blocks new duplicate entries for the same account, person name, and chat date. Name matching ignores case and normalizes whitespace, regardless of company. Existing rows stay intact and can be edited without changing their duplicate key.
+The owner saves through `save_my_coffee_chat`. A matching trimmed, case-insensitive person name and company returns the earliest saved matching date for confirmation. A confirmed repeat remains visible in the log. Entry XP, log-count missions, and stage unlocks count each matching pair once.
+
+The owner can call `merge_my_log_entries` through duplicate review. The transaction fills empty fields on the selected keeper, retains the earliest pending reminder stored in the database, and removes the selected duplicate rows. Application merges preserve links from interviews. Coffee chat notification scheduling is reconciled on the device that performs the merge.
 
 Coffee chat reminders and default notification times are stored in SQLite on the device, keyed by account. Active reminders store the chat ID and selected instant, plus the display details needed for the local alert. The app schedules an OS notification with a stable account-and-chat identifier and reconciles saved chat changes when it returns to the foreground. Existing dates alone do not schedule alerts.
 
 ### 4.8 `interviews`
-Real interviews only. Mock interviews are proved by squad approval on the mission instead.
+Real-interview rounds are owner-only. One application can link to multiple rounds. The mock interview uses mission review.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK → profiles.id | |
-| application_id | uuid FK → applications.id, nullable | link to the application if there is one |
-| company | text | |
-| interview_date | date | |
-| round | text | `screen` \| `technical` \| `behavioral` \| `case` \| `final` |
-| outcome | text | `pending` \| `passed` \| `failed` |
+| application_id | uuid FK → applications.id, nullable | an optional application owned by the same user |
+| company | text | required |
+| role | text, nullable for legacy rows | required on new saves and edits. Existing linked logs inherit their application role. |
+| interview_date | date | required, local calendar date |
+| interview_time | time, nullable | optional local time |
+| round | text | required. `screen` (recruiter screen) \| `case` \| `technical` \| `behavioral` \| `final` \| `other` |
+| outcome | text | `pending` (default) \| `passed` \| `failed` |
+| prep | text, nullable | `day` \| `hours` \| `both`. Null skips prep alerts. |
+| reminder_at | timestamptz, nullable | absolute interview time for scheduling. With prep selected and no time entered, this uses the device’s default reminder time at save. |
+| notes | jsonb | defaults to an empty object. Stores the optional format, interviewer names and titles, questions, reflections, confidence, thank-you status, next steps and evidence link. |
 | created_at | timestamptz | |
+
+The `create_my_interview` function saves the entry, applies the existing per-entry XP cap and posts an `interview_logged` celebration to the selected squad. The entry contributes to the squad’s existing aggregate progress calculations. The feed item shares company, role and that the member got an interview. The entire log is available only to its owner. The real mission counts one interview in the same membership after the mock is complete. Existing completed missions retain their completion and XP. The migration removes pending confirmations for the real mission.
 
 ### 4.9 `xp_events`
 Every XP gain is a row. This drives the level and the XP-over-time chart. Streaks use the saved actions and optional freeze records.
@@ -248,7 +277,7 @@ The squad's live feed. **Realtime enabled.**
 | id | uuid PK | |
 | squad_id | uuid FK → squads.id | |
 | actor_id | uuid FK → profiles.id | who did it |
-| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` \| `raid_complete` |
+| type | text | `mission_completed` \| `badge_earned` \| `level_up` \| `approval_requested` \| `approved` \| `rejected` \| `joined_squad` \| `application_logged` \| `interview_logged` \| `raid_complete` |
 | message | text | ready-to-show text, e.g. "Priya approved Sai's résumé feedback ✅" |
 | created_at | timestamptz | |
 
@@ -287,7 +316,25 @@ Sent through `send_encouragement(squad, receiver, kind, message, local_zone)`, w
 | `squad_missions` | `(squad_id, template_key)` with `assigned_at`. Only the current owner can assign or remove catalog missions. |
 | `squad_mission_credits` | `(squad_id, mission_id)` with the member, template, and server completion time. A credit is a historical receipt. Removing an assignment or membership preserves it. |
 
-A verified personal mission completion resolves against the active squads the user belongs to and their assignments at the time the server accepts completion. For a reviewed mission that time is the approval transaction. Each eligible squad receives one credit. The same transaction writes one personal mission XP event keyed by the personal mission ID and updates the profile totals. The app can display that reward once. The combined **My week** view returns one row per personal completion with the names of its credited squads. Later assignments, joins, and squad switches leave past credits in place. The existing demo sample loader supplies synthetic history and skips squad credit.
+A verified completion updates only the membership that owns the mission instance. The same transaction posts mission XP and gives the squad credit when the mission was assigned and the submitted proof qualifies for sharing. An approval is verified in the request’s squad. **My week** reads the selected membership only. Old cross-squad credit receipts are retained as legacy records and excluded from live counts.
+
+### 4.15 Membership progress and explicit log sharing
+
+| Model | Key and behavior |
+|---|---|
+| `membership_progress` | `(user_id, squad_id)` holds XP, level, highest unlocked stage, current and best streaks, and an archive timestamp. It is private to the member and survives roster removal. Rejoining clears the archive timestamp. |
+| `user_missions`, `evidence`, `confirmation_requests` | A mission belongs to one user and squad. Evidence inherits that scope from its mission. A review uses the same squad as the mission it updates. |
+| `xp_events`, `user_badges`, `streak_freezes`, `application_milestone_claims` | Each is scoped by user and squad. The log and review caps are calculated from that membership’s ledger on the phone’s local date. Status claims deduplicate by normalized application identity and status within a membership, even if a log is deleted and re-added. |
+| `applications`, `coffee_chats`, `interviews` | `squad_ids` determines personal attribution. `shared_squad_ids` determines the subset shared with current squadmates. Application and coffee chat saves apply the finite set of explicit tags in one transaction. Interviews use the selected squad. Deleting a log detaches it from the selected squad and retains other tags. |
+| `squad_mission_credits`, `activity_feed` | Existing progress receipts/feed rows retain their historical data with legacy flags. Active credit is issued only in the mission’s own squad and only when a log-count mission also qualifies using shared logs. |
+| Squad roster and goal | The roster projection uses shared XP and activities. The scheduled goal remains squad-owned. Its weekly application count and payout use explicitly shared applications for current squad members in the Austin week. |
+| Device follow-up data | Keep one phone notification per saved log. Journey filters to the active membership and stores nudge dismissals and snoozes by squad. The underlying follow-up and its completion are properties of the physical log. |
+
+**Access:** Personal progress and ledger rows are owner-readable. The assigned reviewer can read the mission routed for their review. Log visibility requires a matching shared tag and current shared membership. Private application details remain accessible through the owner view. Use the scoped save and payout functions to update progress.
+
+**Existing project:** In SQL Editor, apply [20261201_membership_progress.sql](../supabase/migrations/20261201_membership_progress.sql) after [20261201_log_duplicates.sql](../supabase/migrations/20261201_log_duplicates.sql). The migration assigns prior personal history to the selected roster membership, or the only membership. If an account has several memberships and the stored pointer is missing or invalid, it uses the most recently joined active membership, breaking ties by squad ID. There is no past selection history in the old schema. Rows for accounts without a roster membership are retained in legacy storage. Other memberships start at Stage 1 with no XP, streaks, or log progress. Legacy logs have empty sharing tags. Replays leave the first attribution in place. A pending review outside the receiving squad remains a historical row, and the receiving mission becomes available for a new review.
+
+**New project:** Run `supabase/schema.sql` once. The migration is included. Use the updated app with the upgraded database because scoped RPCs replace the account-wide endpoints.
 
 ### 4.15 Shared job leads
 
@@ -332,10 +379,14 @@ Every table below also needs a plain Postgres `GRANT` to the `authenticated` rol
 | squad_missions | members of that squad | owner through the assignment RPC |
 | squad_mission_credits | the credited member and squad members | written by the completion transaction |
 | squad_weekly_goals | members of that squad | current owner schedules changes through the settings function |
-| profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
-| user_missions, evidence, applications, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
-| confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
-| xp_events | yourself + squadmates | only your own 1–500 XP individual awards. Raid awards are reserved for the payout function. |
+| profiles | account identity and preferences for yourself and your squadmates | edit your own identity and preferences. Squad selection uses membership RPCs. |
+| user_missions, evidence, user_badges | yourself, plus the assigned reviewer’s specific mission and proof | only your own rows in an active membership or an authorized review transaction |
+| coffee_chats | yourself and current squadmates in explicitly tagged squads | scoped log operations |
+| interviews | yourself | scoped log operations |
+| applications | yourself and active squadmates can read identifiers, company, role, status, and applied date. Owners read full rows through `my_applications`. | only your own rows |
+| confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item). Mock Interview Quest uses its dedicated RPCs. |
+| mock_interview_reviews | participant brief and requester-only feedback through the read RPC | requester sends brief; selected squadmate submits feedback |
+| xp_events | yourself | scoped server award functions |
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`; `send_encouragement()` writes `cheer` for a cheer (never for a nudge). |
 | weekly_raid_payouts | database only | database only |
 | squad_encouragements | the sender or the receiver | no direct insert — only through `send_encouragement()`, which enforces the daily limits and the nudge inactivity rule. The receiver can update only `read_at`, on their own received rows. |
@@ -349,11 +400,13 @@ Every table below also needs a plain Postgres `GRANT` to the `authenticated` rol
 
 **Editing squad settings.** `update_squad_settings` locks the squad alongside joins. A limit applies immediately if it fits the roster, and `null` removes it. Goals still take effect the following Monday in Austin time.
 
-**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
+**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It preserves existing raid claims. `sync_my_xp(target_squad)` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
 
-**Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
+**Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset clears the caller’s selected membership and recreates its base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Then run [squad encouragements](../supabase/migrations/20261130_squad_encouragements.sql) — it needs `squad_members` and `in_active_squad()` from the multiple-squads migration, so it must come after that one. Finally, run [shared job leads](../supabase/migrations/20261201_shared_job_leads.sql) — it also needs `in_active_squad()`, and it replaces `capture_squad_mission_credit()` with a version that additionally accepts squad referrals as proof for `REC_GET_REFERRALS`.
+Use `supabase/schema.sql` for a new project — it already has every migration below folded in, in the right order. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Apply [application details](../supabase/migrations/20261130_application_details.sql) after the earlier migrations to upgrade application reads and enable the new form, then [coffee chat details](../supabase/migrations/20261130_coffee_chat_details.sql), [log duplicates](../supabase/migrations/20261201_log_duplicates.sql), and [membership progress](../supabase/migrations/20261201_membership_progress.sql) (which moves per-squad XP/level/stage/streak tracking off `profiles` and onto `membership_progress`, and must come after log duplicates).
+
+**Do not run the old `20261130_squad_encouragements.sql` or `20261201_shared_job_leads.sql` files directly on a project that also runs `membership_progress`** — both write `capture_squad_mission_credit()` and the `activity_feed` type check, and either ordering leaves the other's model stale. Instead, once `membership_progress` is applied, run [merge squad leads with membership progress](../supabase/migrations/20261201_merge_squad_leads_with_membership_progress.sql) — it creates the same `squad_encouragements`/`squad_leads`/`lead_interests`/`lead_referrals` tables and `send_encouragement()`/`mark_referral()` functions, restores the direct-table GRANTs the `membership_progress` rewrite dropped (still needed by `missionsRepo.ts`/`badgesRepo.ts`/`xpRepo.ts`/`logsRepo.ts`, never converted to RPCs), and redefines `capture_squad_mission_credit()` one final time: the log-duplicate-aware, squad-scoped version plus `REC_GET_REFERRALS`'s referral proof path, scoped to the mission's own squad, crediting XP through `membership_progress` instead of `profiles`.
 
 ---
 

@@ -17,14 +17,14 @@ Status: DRAFT for review (Round 1, topic 5 of 8)
 
 ## 2. XP values, weighted by verification strength
 
-The guiding rule: **XP follows proof, not effort claims.** A mission that anyone could fake by pasting a link earns little. A mission proven by an outside party (a company's interview invite or offer, which a squadmate has seen) earns the most.
+The guiding rule: **XP follows proof, not effort claims.** A mission that anyone could fake by pasting a link earns little. An offer or another externally evidenced outcome earns a higher reward. The first real interview keeps its 250 XP reward when self-reported after the mock.
 
 | Tier | Verification | Missions | XP |
 |---|---|---|---|
 | **T1 Self + format check** | App checks the link format and site | S1_UPLOAD_RESUME, S1_UPDATE_LINKEDIN | **30** each |
-| **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
-| **T3 Peer-verified effort** | Squadmate approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
-| **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S4_REAL_INTERVIEW **250** · S5_LOG_OUTCOME **500** | as listed |
+| **T2 Counted logs** | Counted from log entries (self-reported, but each entry has details) | S2_COFFEE_CHATS_3 **80** · S3_APPLICATIONS_10 **120** · S4_REAL_INTERVIEW **250** · REC_NETWORK_SPRINT **60** · REC_APPLICATION_PUSH **80** · REC_STRETCH_ROLES **100** | as listed |
+| **T3 Peer-verified effort** | Squadmate gives feedback or approves with checklist + comment | S1_RESUME_FEEDBACK, S4_MOCK_INTERVIEW, REC_REWORK_RESUME, REC_PRACTICE_BEHAVIORAL, REC_PRACTICE_CASE | **60** each |
+| **T4 Externally evidenced outcome** | Squadmate approves after seeing the email from the company or contact | REC_GET_REFERRALS **250** · S5_LOG_OUTCOME **500** | as listed |
 
 T3 (peer-verified) earns less than T2 count missions on purpose. A friend approving your effort is the easiest thing to inflate, while T4 needs something from outside the squad.
 
@@ -36,10 +36,13 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 
 | Action | XP | Limit |
 |---|---|---|
-| Log an application | 5 | per-entry XP capped at **60 per day** in total (stops spam-logging) |
-| Log a coffee chat | 10 | same cap |
+| Log an application | 5 | One credit per saved company and role pair. Per-entry XP is capped at **60 per day** in total. |
+| Log a coffee chat | 10 | One credit per saved person and company pair. Same cap. |
 | Log an interview | 10 | same cap |
-| Log a rejection | 5 | same cap, once per application, awarded when saving with the Rejected status |
+| Change a saved application to Responded | 10 | once per application, outside the per-entry cap |
+| Change a saved application to Interviewing | 40 | once per application, outside the per-entry cap |
+| Change a saved application to Offer | 100 | once per application, outside the per-entry cap |
+| Change a saved application to Rejected | 0 | |
 | Review a request (approve **or** reject) | 15 | max 3 rewarded reviews per day. The same XP either way, so approving isn't rewarded over rejecting. |
 | Squad raid completed (each member) | 100 | once per squad per week |
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
@@ -48,7 +51,7 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Share a job lead, or mark "I'm interested" (Shared job leads) | **0** | no XP for either action |
 | Mark a referral sent (Shared job leads) | 15 | per-poster cap of 3 rewarded referrals per local day. Receiving 2 referrals also completes REC_GET_REFERRALS for its usual 250 XP (above) — a separate reward, to the receiver, not the poster. |
 
-Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Rejection XP uses the application ID as the XP event ID, so later edits or status toggles cannot pay the same rejection again. A brand-new application saved as Rejected can earn both the application and rejection rewards within the cap.
+Every XP gain is written as one `xp_events` row with a readable `reason`. `membership_progress.xp_total` summarizes that membership’s ledger. The per-entry and review caps apply independently in each membership. Application status awards persist within each membership across edits, status changes, and deletion followed by re-adding the same normalized company and role. Duplicate review keeps the historical XP ledger. Previously earned rejection XP remains in the ledger.
 
 ---
 
@@ -93,7 +96,7 @@ Checked after individual XP events by a pure function: `newBadges(stats, profile
 | FIRST_APPLICATION | First Application | 📨 | ≥ 1 application logged |
 | NETWORKER | Networker | ☕ | ≥ 3 coffee chats logged |
 | TEN_APPS_CLUB | 10 Apps Club | 🔟 | ≥ 10 applications logged |
-| FIRST_INTERVIEW | Foot in the Door | 🎤 | S4_REAL_INTERVIEW approved |
+| FIRST_INTERVIEW | Foot in the Door | 🎤 | S4_REAL_INTERVIEW completed |
 | SQUAD_HELPER | Squad Helper | 🤝 | reviewed ≥ 3 requests (approve or reject) |
 | ON_FIRE | On Fire | 🔥 | daily streak ≥ 7 |
 | STEADY | Steady Climber | 📅 | weekly streak ≥ 4 |
@@ -106,7 +109,7 @@ Earning a badge writes a `user_badges` row and a `badge_earned` feed item, and i
 ## 6. Review integrity (anti-favoritism)
 
 ### 6.1 Reviewer assignment (Must)
-The **app picks the reviewer**, not the person asking. When a request is created:
+The app picks the reviewer for standard approvals. For Mock Interview Quest, the requester selects a human teammate in the active squad. Standard approval routing works as follows:
 1. **Eligible** = squad members who aren't the requester and aren't bots.
 2. If 0 are eligible: the request can't be created ("Invite a squadmate first").
 3. If 1 is eligible: assign them. With 2 phones in the demo, this is always the case. Say so in the presentation: rotation only kicks in with 3+ people.
@@ -116,21 +119,21 @@ The **app picks the reviewer**, not the person asking. When a request is created
    - Break ties by who has reviewed this requester the **fewest times in total**, then pick at random.
 
 ### 6.2 Checklist + required comment (Must)
-Each approval mission has a checklist in the catalog. **Approve** is enabled only when every item is ticked **and** a comment of 10+ characters is written. **Reject** needs only the comment.
+Standard approval missions have a checklist in the catalog. **Approve** is enabled only when every item is ticked **and** a comment of 10+ characters is written. **Reject** needs only the comment.
 
 | Mission | Checklist items |
 |---|---|
 | S1_RESUME_FEEDBACK | I opened the résumé link · My comment is specific: what works well, and what to change (or why no changes are needed) · The résumé targets the stated role |
-| S4_MOCK_INTERVIEW | We did a live mock of 20+ minutes · I asked at least 3 questions · My comment names specific strengths and what to improve |
-| S4_REAL_INTERVIEW | I saw the interview invite or calendar email · The company and date match what was logged |
 | S5_LOG_OUTCOME | I saw the offer or final decision email · The company matches what was logged |
 | REC_REWORK_RESUME | I opened the new résumé link · The top bullets now show measurable results |
 | REC_GET_REFERRALS | I saw 2 messages where someone agreed to refer · They are from 2 different people |
 | REC_PRACTICE_BEHAVIORAL | We practiced 3+ behavioral questions · I gave feedback using STAR |
 | REC_PRACTICE_CASE | We ran a full case or product-sense question · I gave feedback on structure |
 
+For Mock Interview Quest, checking suggested questions is optional. The selected reviewer submits the strongest answer, one improvement, and a score from 1 to 5. The optional comment and all other feedback are visible only to the requester. Submission completes the mock and pays its existing 60 XP once.
+
 ### 6.3 Transparency (Must)
-- The reviewer's name and comment show on the mission ("Approved by Priya · 'Add metrics to bullet 2'") and in the squad feed.
+- For standard approvals, the reviewer's name and comment show on the mission ("Approved by Priya · 'Add metrics to bullet 2'") and in the squad feed.
 
 ### 6.4 Link checks (Must, the cheap replacement for an AI pre-check)
 Before a link is accepted, the app checks it starts with `https://` and is on an allowed site:
@@ -165,7 +168,7 @@ Any squad member other than the requester and the reviewer can tap **Challenge �
 
 ### Shared mission XP
 
-A verified personal mission instance pays its catalog XP once, even when several squads receive credit. The completion transaction snapshots active memberships with a matching assignment and writes one squad credit per match. An approved mission completes when the reviewer approves. Squad credit never supplies a second personal award. The server writes mission XP in the same transaction. **My week** counts the personal completion once and shows each credited squad. Raid rewards still apply to each squad’s own raid.
+A verified mission pays its catalog XP once in its own membership. The completion transaction can credit only that squad. Log-count missions earn shared credit when the squad’s shared logs meet the target. Approved missions complete when the assigned reviewer approves in the request’s squad. **My week** shows the selected membership. Each raid pays into the membership that achieved it.
 
 ## 8. Order of operations (one function: `processEvent`)
 

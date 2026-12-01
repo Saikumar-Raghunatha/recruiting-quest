@@ -10,7 +10,7 @@ import { buildSquadStats } from '@/game/stats';
 import { supabase } from '@/lib/supabase';
 import { listForSquad, listMySquadRequests, respond as respondRepo, type ConfirmationRequest } from '@/repo/approvalsRepo';
 import { listActivityFeed, type ActivityFeedItem } from '@/repo/feedRepo';
-import { listSquadMembers, type Profile } from '@/repo/profilesRepo';
+import { listSquadMembers, type SquadMember } from '@/repo/profilesRepo';
 import {
   archiveSquad, getSquad, leaveSquad, listMySquads, listSquadMissions, listSquadWeekApplications,
   openSquadMission, removeSquadMember, selectActiveSquad, setSquadMission, transferSquadOwnership,
@@ -41,7 +41,7 @@ type SquadContextValue = {
   changeMission: (key: string, assigned: boolean) => Promise<void>;
   openMission: (key: string) => Promise<string>;
   viewArchive: (id: string) => Promise<{ squad: Squad; missions: SquadMission[] } | null>;
-  members: Profile[];
+  members: SquadMember[];
   stats: ReturnType<typeof buildSquadStats> | null;
   feed: ActivityFeedItem[];
   requests: ConfirmationRequest[];
@@ -76,7 +76,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const [squadMissions, setSquadMissions] = useState<{ squadId: string; rows: SquadMission[] }>();
   const [squad, setSquad] = useState<Squad | null>(null);
   const [raidDay, setRaidDay] = useState(raidCalendarDay);
-  const [members, setMembers] = useState<Profile[]>([]);
+  const [members, setMembers] = useState<SquadMember[]>([]);
   const [applications, setApplications] = useState<{
     squadId: string;
     dates: Awaited<ReturnType<typeof listSquadWeekApplications>>;
@@ -163,6 +163,11 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        () => void refreshProfile(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'membership_progress', filter: `user_id=eq.${userId}` },
         () => void refreshProfile(),
       )
       .subscribe((status) => {
@@ -265,6 +270,8 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         () => void loadAll())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'squad_mission_credits', filter: `squad_id=eq.${squadId}` },
         () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coffee_chats' }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'interviews' }, () => void loadAll())
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'confirmation_requests', filter: `squad_id=eq.${squadId}` },
@@ -277,7 +284,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       )
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `squad_id=eq.${squadId}` },
+        { event: 'UPDATE', schema: 'public', table: 'membership_progress', filter: `squad_id=eq.${squadId}` },
         () => void loadAll(),
       )
       .subscribe((status) => {

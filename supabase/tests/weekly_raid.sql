@@ -35,12 +35,12 @@ begin
   -- Last week's claim and logs must neither block nor qualify this week's raid.
   insert into public.weekly_raid_payouts (squad_id, week_start)
   values (squad, week_start - 7);
-  insert into public.applications (user_id, company, role, applied_on)
+  insert into public.applications (user_id, squad_ids, shared_squad_ids, company, role, applied_on)
   values
-    (caller, 'Test', 'Test', week_start - 1),
-    (caller, 'Test', 'Test', week_start),
-    (offline_member, 'Test', 'Test', week_start + 7),
-    (bot, 'Test', 'Test', week_start);
+    (caller, array[squad], array[squad], 'Test', 'Test', week_start - 1),
+    (caller, array[squad], array[squad], 'Test', 'Test', week_start),
+    (offline_member, array[squad], array[squad], 'Test', 'Test', week_start + 7),
+    (bot, array[squad], array[squad], 'Test', 'Test', week_start);
 
   set local role anon;
   begin
@@ -85,8 +85,10 @@ begin
     raise exception 'incomplete raid paid out';
   end if;
   perform public.update_squad_settings(squad, 4, 50);
-  insert into public.applications (user_id, company, role, applied_on)
-  values (caller, 'Test', 'Test', week_start);
+  reset role;
+  insert into public.applications (user_id, squad_ids, shared_squad_ids, company, role, applied_on)
+  values (caller, array[squad], array[squad], 'Test', 'Test', week_start);
+  set local role authenticated;
 
   begin
     perform public.claim_weekly_raid(squad);
@@ -98,7 +100,7 @@ begin
   reset role;
   if (select count(*) from public.weekly_raid_payouts p where p.squad_id = squad) <> 1
     or exists (select 1 from public.xp_events x where x.user_id in (caller, offline_member, legacy_member, bot))
-    or exists (select 1 from public.profiles p where p.id in (caller, offline_member, legacy_member, bot) and p.xp_total <> 0)
+    or exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id in (caller, offline_member, legacy_member, bot) and p.xp_total <> 0)
   then
     raise exception 'failed claim left partial writes';
   end if;
@@ -107,8 +109,8 @@ begin
   -- Preserve a pre-migration payout and fill in the rest of the squad.
   reason := 'RAID_' || extract(year from week_start)::int || '-W' ||
     lpad(((week_start - make_date(extract(year from week_start)::int, 1, 1)) / 7 + 1)::text, 2, '0');
-  insert into public.xp_events (user_id, amount, reason) values (legacy_member, 100, reason);
-  insert into public.xp_events (user_id, amount, reason) values (caller, 155, 'Existing XP');
+  insert into public.xp_events (user_id, squad_id, raid_squad_id, amount, reason) values (legacy_member, squad, squad, 100, reason);
+  insert into public.xp_events (user_id, squad_id, amount, reason) values (caller, squad, 155, 'Existing XP');
 
   set local role authenticated;
   if public.claim_weekly_raid(squad) is distinct from 100 then
@@ -128,22 +130,22 @@ begin
         where f.squad_id = squad and f.type = 'raid_complete' and f.message = '🏁 Raid complete!') <> 1
     or (select count(*) from public.xp_events x where x.user_id in (caller, offline_member, legacy_member, bot)
         and left(x.reason, 5) = 'RAID_' and x.amount = 100) <> 4
-    or not exists (select 1 from public.profiles p where p.id = caller and p.xp_total = 255 and p.level = 3)
-    or not exists (select 1 from public.profiles p where p.id = offline_member and p.xp_total = 100 and p.level = 2)
-    or not exists (select 1 from public.profiles p where p.id = legacy_member and p.xp_total = 100 and p.level = 2)
-    or not exists (select 1 from public.profiles p where p.id = bot and p.xp_total = 100 and p.level = 2)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = caller and p.xp_total = 255 and p.level = 3)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = offline_member and p.xp_total = 100 and p.level = 2)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = legacy_member and p.xp_total = 100 and p.level = 2)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = bot and p.xp_total = 100 and p.level = 2)
   then
     raise exception 'raid did not preserve existing XP and pay each member exactly once';
   end if;
 
+  insert into public.xp_events (user_id, squad_id, amount, reason) values (caller, squad, 200, 'Later XP');
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', caller::text, true);
-  insert into public.xp_events (user_id, amount, reason) values (caller, 200, 'Later XP');
-  if public.sync_my_xp() is distinct from 455 then
+  if public.sync_my_xp(squad) is distinct from 455 then
     raise exception 'ordinary XP sync clobbered raid XP';
   end if;
   reset role;
-  if not exists (select 1 from public.profiles p where p.id = caller and p.xp_total = 455 and p.level = 4) then
+  if not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = caller and p.xp_total = 455 and p.level = 4) then
     raise exception 'ordinary XP sync did not persist total and level';
   end if;
 
@@ -154,12 +156,17 @@ begin
   update public.profiles set squad_id = second_squad where id = outsider;
   set local role authenticated;
   perform public.join_squad(second_code);
+  perform public.save_my_application(null, jsonb_build_object('company', 'Second squad 1', 'role', 'Test',
+    'applied_on', week_start), false, 'UTC', second_squad, null);
+  perform public.save_my_application(null, jsonb_build_object('company', 'Second squad 2', 'role', 'Test',
+    'applied_on', week_start), false, 'UTC', second_squad, null);
   if public.claim_weekly_raid(second_squad) is distinct from 100 then
     raise exception 'one squad’s claim blocked a different squad';
   end if;
   reset role;
-  if not exists (select 1 from public.profiles p where p.id = caller and p.xp_total = 555 and p.level = 4)
-    or not exists (select 1 from public.profiles p where p.id = outsider and p.xp_total = 100 and p.level = 2)
+  if not exists (select 1 from public.membership_progress p where p.squad_id = squad and p.user_id = caller and p.xp_total = 455 and p.level = 4)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = second_squad and p.user_id = caller and p.xp_total = 110)
+    or not exists (select 1 from public.membership_progress p where p.squad_id = second_squad and p.user_id = outsider and p.xp_total = 100 and p.level = 2)
   then
     raise exception 'second squad’s award did not reach both members';
   end if;

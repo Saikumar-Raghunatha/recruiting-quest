@@ -19,9 +19,9 @@ import { UserFacingError } from '@/utils/userFacingError';
 
 const SAMPLE_LOADED = 'SAMPLE_LOADED';
 
-export async function hasSampleHistory(userId: string): Promise<boolean> {
+export async function hasSampleHistory(userId: string, squadId: string): Promise<boolean> {
   const { data, error } = await supabase.from('xp_events').select('id')
-    .eq('user_id', userId).eq('reason', SAMPLE_LOADED).maybeSingle();
+    .eq('user_id', userId).eq('squad_id', squadId).eq('reason', SAMPLE_LOADED).maybeSingle();
   if (error) {
     logSupabaseError('sampleHistoryRepo.hasSampleHistory', error);
     throw new UserFacingError('Could not check your sample history. Check your connection and try again.');
@@ -29,15 +29,15 @@ export async function hasSampleHistory(userId: string): Promise<boolean> {
   return data !== null;
 }
 
-export async function loadSampleHistory(userId: string): Promise<boolean> {
-  if (await hasSampleHistory(userId)) return false;
+export async function loadSampleHistory(userId: string, squadId: string): Promise<boolean> {
+  if (await hasSampleHistory(userId, squadId)) return false;
   const [profile, missions, ledger, applications, coffeeChats, earnedBadges, reviewsCompleted, streakDays] = await Promise.all([
-    getMyProfile(userId), listMyMissions(userId), listMyXpEvents(userId),
-    listMyApplications(userId), listMyCoffeeChats(userId), listMyBadgeKeys(userId), countMyReviews(userId), getMyStreakDays(),
+    getMyProfile(userId), listMyMissions(userId, squadId), listMyXpEvents(userId, squadId),
+    listMyApplications(userId, squadId), listMyCoffeeChats(userId, squadId), listMyBadgeKeys(userId, squadId), countMyReviews(userId, squadId), getMyStreakDays(squadId),
   ]);
   if (ledger.some(({ reason }) => reason === SAMPLE_LOADED)) return false;
-  if (!profile?.squadId) throw new UserFacingError('Join a squad before loading sample history.');
-  const squad = await getSquad(profile.squadId);
+  if (!profile) throw new UserFacingError('Join a squad before loading sample history.');
+  const squad = await getSquad(squadId);
   if (!squad) throw new UserFacingError('Could not find your squad. Try again.');
 
   const today = new Date();
@@ -91,7 +91,7 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
   });
 
   const { data, error } = await supabase.rpc('load_my_sample_history', {
-    account_id: userId,
+    account_id: userId, target_squad: squadId,
     expected_event_count: ledger.length,
     variant,
     sample: {
@@ -127,10 +127,10 @@ export async function loadSampleHistory(userId: string): Promise<boolean> {
   return data === true;
 }
 
-export async function resetMyProgress(userId: string): Promise<void> {
+export async function resetMyProgress(userId: string, squadId: string): Promise<void> {
   const { error } = await supabase.rpc('reset_my_progress', {
-    account_id: userId,
-    base_missions: baseMissionRows(userId),
+    account_id: userId, target_squad: squadId,
+    base_missions: baseMissionRows(userId, squadId),
   });
   if (error) {
     logSupabaseError('sampleHistoryRepo.resetMyProgress', error);

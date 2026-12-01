@@ -1,4 +1,4 @@
--- Tests shared mission credit, ownership transfer, and account-deletion succession.
+-- Tests isolated mission credit, ownership transfer, and account-deletion succession.
 begin;
 do $$
 declare
@@ -28,27 +28,31 @@ begin
   if (select count(*) from public.squad_members where user_id = member_user) <> 2 then
     raise exception 'joining overwrote membership';
   end if;
-  insert into public.user_missions (id,user_id,template_key,stage,title,description,evidence_type,difficulty,status,source)
-    values (mission,member_user,'S1_UPLOAD_RESUME',1,'Resume','Resume','link',1,'available','base');
+  insert into public.user_missions (id,user_id,squad_id,template_key,stage,title,description,evidence_type,difficulty,status,source)
+    values (mission,member_user,a.id,'S1_UPLOAD_RESUME',1,'Resume','Resume','link',1,'available','base');
   insert into public.evidence (user_mission_id,user_id,type,url) values (mission,member_user,'link','https://drive.google.com/example');
   update public.user_missions set status = 'completed', completed_at = now() where id = mission;
   update public.user_missions set status = 'completed' where id = mission;
-  if (select count(*) from public.squad_mission_credits where mission_id = mission) <> 2 then
-    raise exception 'completion did not credit exactly two squads';
+  if (select count(*) from public.squad_mission_credits where mission_id = mission and squad_id = a.id) <> 1 then
+    raise exception 'completion did not credit its squad';
   end if;
-  if (select xp_total from public.profiles where id = member_user) <> 30 then
+  if exists (select 1 from public.squad_mission_credits where mission_id = mission and squad_id = b.id) then
+    raise exception 'completion credited the other squad';
+  end if;
+  if (select xp_total from public.membership_progress where user_id = member_user and squad_id = a.id) <> 30 then
     raise exception 'XP ledger did not update the profile at completion';
   end if;
-  select * into week_summary from public.my_week_missions(now() - interval '1 day', now() + interval '1 day');
-  if jsonb_array_length(week_summary.squads) <> 2 or
-     (select count(*) from public.my_week_missions(now() - interval '1 day', now() + interval '1 day')) <> 1 then
-    raise exception 'My week did not return one completion with both squads';
+  select * into week_summary from public.my_week_missions(a.id, now() - interval '1 day', now() + interval '1 day');
+  if jsonb_array_length(week_summary.squads) <> 1 or
+     exists (select 1 from public.my_week_missions(b.id, now() - interval '1 day', now() + interval '1 day')) or
+     (select count(*) from public.my_week_missions(a.id, now() - interval '1 day', now() + interval '1 day')) <> 1 then
+    raise exception 'My week did not return only the selected squad’s completion';
   end if;
 
   perform public.open_squad_mission(b.id, 'REC_NETWORK_SPRINT');
-  insert into public.user_missions(user_id,template_key,title,description,stage,evidence_type,log_kind,
+  insert into public.user_missions(user_id,squad_id,template_key,title,description,stage,evidence_type,log_kind,
     target_count,difficulty,status,source)
-  values (member_user,'REC_NETWORK_SPRINT','Sprint','Sprint',2,'log_count','coffee_chat',2,2,'available','recommended');
+  values (member_user,b.id,'REC_NETWORK_SPRINT','Sprint','Sprint',2,'log_count','coffee_chat',2,2,'available','recommended');
   if (select count(*) from public.user_missions where user_id = member_user and template_key = 'REC_NETWORK_SPRINT') <> 1 then
     raise exception 'squad and recommendation created two instances of the same open mission';
   end if;
@@ -61,15 +65,15 @@ begin
     if sqlerrm <> 'SQUAD_OWNER_REQUIRED' then raise; end if;
   end;
   reset role;
-  if public.award_mission_xp(mission) <> 30 then raise exception 'first award failed'; end if;
-  if public.award_mission_xp(mission) <> 0 then raise exception 'second award paid again'; end if;
+  if public.award_mission_xp(mission, a.id) <> 30 then raise exception 'first award failed'; end if;
+  if public.award_mission_xp(mission, a.id) <> 0 then raise exception 'second award paid again'; end if;
   if (select count(*) from public.xp_events where user_mission_id = mission) <> 1 then
     raise exception 'shared completion did not award XP exactly once';
   end if;
   perform set_config('request.jwt.claim.sub', owner_user::text, true);
   perform public.set_squad_mission(a.id, 'S1_RESUME_FEEDBACK', true);
-  insert into public.user_missions (id,user_id,template_key,stage,title,description,evidence_type,difficulty,status,source)
-    values (reviewed_mission,member_user,'S1_RESUME_FEEDBACK',1,'Feedback','Feedback','approval',2,'available','base');
+  insert into public.user_missions (id,user_id,squad_id,template_key,stage,title,description,evidence_type,difficulty,status,source)
+    values (reviewed_mission,member_user,a.id,'S1_RESUME_FEEDBACK',1,'Feedback','Feedback','approval',2,'available','base');
   perform set_config('request.jwt.claim.sub', member_user::text, true);
   set local role authenticated;
   insert into public.confirmation_requests(id,squad_id,user_mission_id,requester_id,reviewer_id)

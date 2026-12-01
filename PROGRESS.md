@@ -9,6 +9,65 @@
 - **Overall state:** Step 12 code and README are ready for rehearsal. The user confirmed the iPhone header issue is fixed. TypeScript, all 98 Jest tests, Expo Doctor (20/20), both mobile bundles, the local database integration checks, and a synthetic Gemini request passed. One simulator run passed the core two-account demo using the live Supabase project. The remaining simulator checks and the two physical-phone rehearsals are pending.
 - **Supabase SQL:** Use `supabase/schema.sql` for a new project. For the existing demo project, apply [the application tailoring migration](supabase/migrations/20261129_application_tailoring.sql) after the weekly raid and sample history migrations. The tailoring migration passed local PostgreSQL checks and is pending on hosted Supabase. The hosted app could read squad settings in the simulator. Run [the optional squad size migration](supabase/migrations/20261129_squad_size_optional.sql) after [squad settings](supabase/migrations/20261129_squad_settings.sql) to enable unlimited squads, then run [the multiple squads migration](supabase/migrations/20261129_squads_multiple.sql) and [the streak rules migration](supabase/migrations/20261129_streak_rules.sql). Then run [the squad encouragements migration](supabase/migrations/20261130_squad_encouragements.sql) (Nudge & Cheer) — it needs `squad_members`/`in_active_squad()` from the multiple-squads migration. Finally, run [the shared job leads migration](supabase/migrations/20261201_shared_job_leads.sql) (job leads and referrals, also needs `in_active_squad()` and replaces `capture_squad_mission_credit()`).
 
+### Step 12 follow-up – Mock Interview Quest brief (2026-12-01)
+
+- **Built:** The requester selects a squadmate and sends an interview brief. The reviewer gets nine static questions, can save question picks on the device, and submits a strongest answer, one improvement and a 1–5 score. The optional comment stays private with the other feedback. The existing approval transaction completes the mock for 60 XP. A solo squad can copy its invite link.
+- **Schema:** Run [20261201_mock_interview_brief.sql](supabase/migrations/20261201_mock_interview_brief.sql) in the hosted Supabase SQL Editor after [20261201_interview_stage.sql](supabase/migrations/20261201_interview_stage.sql). Fresh projects use `supabase/schema.sql`. The private review table references the existing request. The designated reviewer can still open a valid old attachment and submit private feedback on a legacy pending request.
+- **Checks:** TypeScript, 239 Jest tests, Expo Doctor (20/20), both mobile exports, ten local SQL suites, migration replay, and schema replay passed.
+- **Known issues:** The hosted migration and the [two-phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--mock-interview-quest-brief), including the invite clipboard, live request, job link, and reward overlay, remain pending.
+
+### Step 12 follow-up – Interview stage (2026-12-01)
+
+- **Built:** Mock Interview Quest appears first, uses squad feedback and unlocks the real interview in the same membership. The real mission uses a self-reported log for its one-time 250 XP reward. The existing capped per-entry interview XP still applies. Each real round has an owner-only log, and its squad feed celebration shares the company and role.
+- **Reminders:** A timed interview can schedule **Log how it went** one minute after the selected time. Prep can be scheduled 24 hours before, 2 hours before or both under the existing Follow-up reminders switch. Date-only interviews use the saved default reminder time when prep is selected. Taps open the saved round.
+- **Schema:** Run [20261201_interview_stage.sql](supabase/migrations/20261201_interview_stage.sql) in the hosted Supabase SQL Editor after [20261201_membership_progress.sql](supabase/migrations/20261201_membership_progress.sql). Fresh projects use `supabase/schema.sql`. The migration backfills linked roles, retains existing completions, clears pending real-interview confirmations, and restricts interview reads to owners.
+- **Checks:** TypeScript, 227 Jest tests, Expo Doctor (20/20), both mobile exports, and nine local SQL suites passed. The interview suite passed on a fresh schema, an upgrade, migration replay, and full schema replay.
+- **Known issues:** The hosted migration and [two-phone checks](docs/08-build-plan.md#step-12-follow-up--interview-stage), including live squad feed, native alert delivery and cold-start notification taps, are pending. The extra web export stopped on an unresolved `expo-sqlite` WebAssembly asset.
+
+### Step 12 follow-up – Schema replay with legacy feed rows (2026-12-01)
+
+- **Fix:** The weekly raid section can replay on a database with historical feed types outside the current list. It preserves those rows and continues to reject unsupported types on new writes.
+- **Checks:** Reproduced the hosted `23514` error locally, then passed the schema replay and standalone weekly raid migration with a legacy row. The eight current PostgreSQL suites also passed.
+- **Hosted follow-up:** Replace the SQL Editor contents with the updated [schema.sql](supabase/schema.sql) and rerun it. Confirm it finishes, then follow the existing [two-phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--membership-progress-isolation).
+
+### Step 12 follow-up – Membership progress isolation (2026-12-01)
+
+- **Built:** The active squad controls Journey, mission and stage progress, XP and caps, streaks, badges, Stats, and follow-up nudges. The application and coffee-chat forms default to the active squad and allow explicit additional tags. A shared application earns status XP once per status per membership. Removing a tagged log affects only the selected membership. Leaving archives the membership, and rejoining restores it.
+- **Privacy and migration:** Legacy history is assigned to the stored selected membership or the only membership. With an invalid or missing pointer and several memberships, the most recently joined active squad is used. Legacy history feeds individual progress. Its logs and derived totals are excluded from peer visibility and the shared weekly meter. History without a roster membership is retained in legacy storage. Apply [20261201_membership_progress.sql](supabase/migrations/20261201_membership_progress.sql) after [20261201_log_duplicates.sql](supabase/migrations/20261201_log_duplicates.sql), then run the updated app. Fresh projects use `supabase/schema.sql`.
+- **Checks:** TypeScript, 223 Jest tests, Expo Doctor (20/20), iOS and Android exports, eight local PostgreSQL suites, and an upgrade test with migration replay passed.
+- **Known issues:** The hosted migration, authenticated Supabase Realtime, and the [two-phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--membership-progress-isolation), including native notification behavior, are pending.
+
+### Step 12 follow-up – Duplicate log entries (2026-12-01)
+
+- **Root cause:** The former coffee-chat trigger grouped by person and date, ignoring company. The application RPC also used the date. Two same-pair rows on different dates reproduced the report against the pre-fix schema. The reported hosted rows were unavailable for inspection.
+- **Built:** Trimmed, case-insensitive pairs drive duplicate warnings, per-entry XP, mission progress, and stage unlocks. A confirmed repeat can stay in Log. The Save lock stays held through confirmation and the network write. Log offers a review with explicit confirmations for merges and deletions.
+- **Merge:** Keeps the most complete entry, fills missing fields, and retains the earliest pending reminder. Historic XP remains in the ledger. Application interview links move to the surviving entry. Coffee chat notification transfers use the schedule stored on the device performing the merge.
+- **Schema:** Apply [20261201_log_duplicates.sql](supabase/migrations/20261201_log_duplicates.sql) in Supabase SQL Editor after the application details and coffee-chat details migrations. Fresh projects use `supabase/schema.sql`.
+- **Checks:** TypeScript, 225 Jest tests, Expo Doctor (20/20), and both mobile bundles passed. Local PostgreSQL passed fresh schema, upgrade, migration replay, and duplicate merge tests. Log rendered in headless iPhone Expo Go.
+- **Known issues:** Hosted migration, the [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--review-duplicate-entries), and actual notification delivery after a merge remain pending.
+
+### Step 12 follow-up – Stage unlock rules (2026-11-30)
+
+- **Built:** Finishing Foundation still opens Network. Two saved coffee chats open Apply. A saved application opens Interview after Apply, including applications logged earlier. Finishing the Interview base missions still opens Offer.
+- **Persistence and copy:** Unlocks use the existing mission statuses and profile stage. Deleting the logs that qualified leaves the stage open. Existing histories are caught up on load. Journey displays the saved counts and celebrates a newly earned log unlock once. Both logging missions explain their respective unlocks and keep their completion goals and rewards.
+- **Checks:** TypeScript, 221 Jest tests, Expo Doctor (20/20), and both mobile bundles passed. Journey rendered in Expo Go on a headless iPhone simulator started from the command line.
+- **Known issues:** The interactive [phone acceptance checks](docs/08-build-plan.md#step-12-follow-up--stage-unlock-rules), including the live celebration and existing-account catch-up on the hosted project, remain pending.
+
+### Step 12 follow-up – Launch 10 Applications (2026-11-30)
+
+- **Built:** The Stage 3 detail page uses the fixed title and general guidance, the collapsed **Mission tip**, and two progress bars using `applicationCounts`. The card explains what is left, checks off met targets, and retains **Add application** as the primary action until completion.
+- **Completion:** An unlocked mission that already meets both targets completes when opened through the existing one-time 120 XP award. Completed missions still show live counts when reopened. The mission remains complete when those counts fall. No migration is needed.
+- **Checks:** TypeScript, 207 Jest tests, Expo Doctor (20/20), both mobile bundles, and both fresh and upgraded local SQL suites passed. iPhone Expo Go with a local fixture showed the exact tip, form link, progress, completion, and lower live counts after reopening.
+- **Known issues:** The [physical-device checks](docs/08-build-plan.md#step-12-follow-up--launch-10-applications) and an end-to-end save and delete on the hosted project remain unverified for this mission.
+
+### Step 12 follow-up – Application logging (2026-11-30)
+
+- **Built:** Add and Edit application validate the required fields and local application date, normalize optional HTTPS links, warn on duplicates, and support source, contact, deadline, and tailoring notes. Log shows saved links and follow-up status. After saving, the confirmation reports the current application count for a new log and the XP earned. `applicationCounts` exposes total and tailored application counts without UI.
+- **Rewards and reminders:** Changing a saved application to Responded, Interviewing, or Offer pays 10, 40, or 100 XP outside the per-entry cap. Rejected pays 0. Status claims survive deletion and re-adding the same normalized company, role, and applied date. Application reminders use the coffee chat scheduler, permission flow, existing setting value, and local-time picker.
+- **Schema:** Run all of [20261130_application_details.sql](supabase/migrations/20261130_application_details.sql) in Supabase SQL Editor after earlier pending migrations. Fresh projects use `supabase/schema.sql`. Active squadmates read application summaries through the existing squad policy. The owner view serves private fields.
+- **Checks:** TypeScript, 203 Jest tests, Expo Doctor (20/20), and local PostgreSQL checks passed. SQL verification covered both a fresh schema and existing records across two runs of the migration. The Add application form rendered in Expo Go on the booted iPhone simulator.
+- **Known issues:** Hosted migration, authenticated save and edit on the hosted project, and [iPhone and Android acceptance checks](docs/08-build-plan.md#step-12-follow-up--application-logging) remain pending, including physical-device alert delivery.
+
 ### Step 12 follow-up – Coffee chat logging (2026-11-30)
 
 - **Built:** Required name and company with inline validation, local chat date limits, role/title, how you met, notes, follow-up date, and Thank-you sent. New drafts autosave on the device per account. Saved entries can be edited or deleted from Log. The coffee chat confirmation shows actual XP, mission progress, and any badges or level earned.
@@ -23,6 +82,12 @@
 - **Storage:** Reminders and preferences persist in SQLite per account and device. Existing date-only follow-ups are available as picker starting dates. No Supabase schema change. Installed `expo-notifications` with `npx expo install` and kept SDK 58.
 - **Checks:** TypeScript passed, all 189 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Tests cover scheduling, rescheduling, cancellation, account isolation, permission, and notification tap data.
 - **Known issues:** [Real-device notification checks](docs/08-build-plan.md#step-12-follow-up--coffee-chat-reminders) are pending. Local notifications work in Expo Go, which uses the Expo Go identity and system settings. Verify cold-launch taps and app-specific settings in a development build if using one. Android delivery is best-effort.
+
+### Step 12 follow-up – Journey follow-up nudges (2026-11-30)
+
+- **Built:** Phone alerts use the contact’s name and the saved note, and taps open Journey. Journey shows the oldest due reminder, a due-count greeting, and a link to the remaining follow-ups in Log. Users can draft, snooze to tomorrow at the original local time, mark done, or dismiss that occurrence. The reminders toggle suppresses phone alerts and Journey nudges. No package or schema changes.
+- **Checks:** TypeScript passed, all 195 Jest tests passed, Expo Doctor passed 20/20, and iOS and Android bundles exported. Tests cover notification content and replacement, delivery at the deadline without duplication, tab and stack tap routing, and due reminder selection.
+- **Known issues:** [Real-device checks](docs/08-build-plan.md#step-12-follow-up--journey-follow-up-nudges) are pending, including notification taps from a closed app, multiple due reminders, and actions in both themes.
 
 ## Environment
 | Item | Value |

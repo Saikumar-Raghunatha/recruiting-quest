@@ -132,7 +132,7 @@ Apply [the multiple squads migration](../supabase/migrations/20261129_squads_mul
 
 ✅ Accept (**two phones, a third test account for succession**):
 - A creates two squads. B opens a shared invite link and confirms the prefilled join on each. Switch between squads and verify their missions, goals, leaderboards, and rosters differ.
-- Assign the same available catalog mission in both squads. B completes it once. Check one credit in each squad, one XP award, and one mission under **My week** with both squad names. An assignment made later does not earn retroactive credit.
+- Assign the same available catalog mission in both squads. B completes it in A. Check a credit and XP in A, and separate unfinished progress in B. **My week** follows the selected squad. An assignment made later does not earn retroactive credit.
 - A cannot leave with B still enrolled until A transfers ownership. Confirm B can then update the squad and remove a member. A can leave while keeping other memberships.
 - Archive a squad as its sole owner. It disappears from the switcher, opens read-only from **Archived squads**, and rejects invite joins. Delete a creator test account in Supabase and verify the longest-standing current human member becomes owner.
 
@@ -200,7 +200,7 @@ Should items (photo evidence, challenge, XP chart, bots) start only after Step 1
 - In Log → Coffee chats, tap **+**, then **Save** with blank name and company. Both fields show errors. The chat date picker blocks tomorrow. A follow-up date may be in the future.
 - Use the keyboard’s **Next** key from name through company and role to notes. Every focused input stays above the keyboard. Tap a blank area to dismiss it. Check both device themes.
 - Fill or toggle every optional field. Close and reopen **Add coffee chat** to verify the draft. Save and check the XP and mission count on the confirmation, then open **Add coffee chat** again to confirm it starts blank.
-- Try the same name and chat date with different case, spacing, or company. Check the inline duplicate message. Open the original from the list, edit its details, reopen it, then delete it.
+- Try the same person and company with different case or spaces, on the same date and a different date. Check the duplicate confirmation with the original chat date. A different company is a separate match. Open the original from the list, edit its details, reopen it, then delete it.
 - With Dev tools enabled on a demo account, tap **Unlock all stages** and add three distinct qualifying chats. Check that **Log 3 coffee chats** completes on its own.
 
 ### Step 12 follow-up – Coffee chat reminders
@@ -209,7 +209,86 @@ Run on a real iPhone and Android phone. Expo Go supports local alerts. Also test
 
 ✅ Accept:
 - Open a coffee chat and choose a shortcut. On first use, read the explanation and allow alerts. Verify tomorrow uses 9 AM and the longer shortcuts use the Settings default. Open the custom picker and verify the themed sheet, local date, presets, and custom time.
-- Save a new chat with a short note and a reminder a few minutes ahead. Fully close and reopen the app before it fires. Check the pill and the date-sorted Log section. Background or close the app and verify one notification with the chat name, company, and note. Tap it and check the correct entry and copyable follow-up draft. Repeat with the app open.
+- Save a new chat with a short note and a reminder a few minutes ahead. Fully close and reopen the app before it fires. Check the pill and the date-sorted Log section. Background or close the app and verify one notification titled “Time to follow up with [Name]” with the saved note as the body. Tap it and check that Journey opens at the nudge. Use **Draft a note** to check the correct entry and copyable starter. Repeat with the app open.
 - On a device with denied permissions, open **Follow-ups due**, verify the entry still appears, then tap **Open settings**. After granting access and returning to the app, verify a future reminder can deliver.
-- Edit an entry’s name, company or note and save before the reminder fires. Verify the notification uses the updated details. Snooze a second reminder by 1 or 3 days and verify only the new reminder remains. Mark another done or delete its entry and verify its original alert does not fire.
+- Edit an entry’s name or note and save before the reminder fires. Verify the notification uses the updated details. Snooze a second reminder by 1 or 3 days and verify only the new reminder remains. Mark another done or delete its entry and verify its original alert does not fire.
 - Turn off coffee chat alerts in Settings and verify reminders still appear in Log. Turn alerts back on and verify future reminders resume without duplicates. Leave an expired, unfinished reminder in Log and verify the overdue highlight.
+
+### Step 12 follow-up – Journey follow-up nudges
+
+✅ Accept:
+- On a real iPhone and Android phone, tap a due reminder notification from the background and after closing the app. Journey opens at the top, with the oldest due chat and a matching greeting line. Leave Journey open for another reminder to come due and check that the card updates.
+- With three due chats, check that only the oldest card appears and **+2 more** opens **Follow-ups due** in Log. Check the warm card in both themes and the overdue highlight in Log.
+- Tap **Draft a note** and verify the starter includes the saved note. Snooze the reminder and confirm the new local time is tomorrow. Use **Done** on another reminder and verify Thank-you sent and no nudge. Delete a chat and verify it disappears.
+- Dismiss a nudge and reopen the app to verify it stays hidden on Journey while its entry remains in Log. Turn off follow-up reminders in Settings and verify Journey shows neither a nudge nor its greeting line.
+
+### Step 12 follow-up – Application logging
+
+Apply [the application details migration](../supabase/migrations/20261130_application_details.sql) before checking an existing project.
+
+✅ Accept on iPhone and Android
+
+- Open **Log → Applications → Add application**. Tap **Save** with blank company and role and verify both inline errors. Use **Next** through company, role, link, contact and tailoring note. Tap a blank area to dismiss the keyboard. Check both device themes and verify tomorrow is unavailable for **Applied on**.
+- Enter a job link without a scheme and save all optional fields. Confirm **Application N logged** and XP, tap **Done**, and reopen the row. Check the saved values and test **Open job link** in Log. Enter `http://example.com` and verify the inline HTTPS error. Tap a source twice to clear it.
+- Add the same company and role with different capitalization, spacing, or applied date. Cancel the first duplicate warning, then confirm it on a second attempt. Change a saved entry to Responded (+10 XP), Interviewing (+40 XP), Offer (+100 XP), then Rejected (+0 XP). Re-save, toggle back, and delete and re-add the same application, then verify earned milestone XP is never paid again.
+- Choose each reminder shortcut and confirm the local date and default time. Use the custom sheet to verify Morning, Afternoon, Evening and a custom time. Set a reminder a few minutes ahead, background the app and check that one alert says **Time to follow up on [Role] at [Company]**. Edit the role and snooze another alert and verify only the updated notification arrives. Mark one reminder done and delete another application, and verify neither original alert arrives.
+- On an account with the old reminder setting off, confirm the renamed **Follow-up reminders** switch stays off and both kinds of phone alerts are suppressed. Turn it on and verify both schedule without duplicates. On a squadmate’s phone, verify that a newly logged application still counts toward squad progress.
+
+### Step 12 follow-up – Launch 10 Applications
+
+✅ Accept on iPhone and Android
+
+- Open the Stage 3 application mission in both themes. Check **Launch 10 Applications**, Stage 3 · Apply, two stars, +120 XP, and the motivation line. The **Mission tip** starts collapsed. Expand it and verify the general résumé guidance with AI on and off.
+- With an unlocked mission and no logs, check two empty bars and **10 more applications and 3 tailoring notes to go**. Tap **Add application**, save one entry without a note, and return. Check **1 of 10 applications logged**, **0 of 3 résumé tailoring notes**, and **9 more applications and 3 tailoring notes to go**.
+- Reach 10 applications with fewer than 3 nonblank notes. The application bar fills and shows a check. The mission stays available and **Add application** stays primary. Add a third nonblank note and verify **Mission complete** and a single +120 XP award.
+- Delete a tailored application, then reopen the mission. Both live counts drop, and **Mission complete** stays visible. Re-add the entry and reopen again. Check that the XP does not increase by another 120. If the application total exceeds 10, check that the true count is visible and the bar stays full.
+
+### Step 12 follow-up – Stage unlock rules
+
+✅ Accept on a demo phone
+
+- With Foundation unfinished, save two coffee chats and an application. Stage 2 remains locked and the log-gated cards show their prerequisites. Complete the three Foundation missions and confirm Network, Apply, and Interview open in order with the saved logs counted.
+- On a fresh Stage 2 account, check **Log 2 coffee chats to unlock (0 of 2)**. Save one chat and check **1 of 2**. Save a second and check that Apply opens immediately, Journey celebrates once, and **Log 3 coffee chats** still has one chat to go.
+- With Apply open and no applications, check **Log 1 application to unlock (0 of 1)**. Save an application and verify Interview opens while **Launch 10 Applications** still has its own targets. In a separate run, save the application first and check it counts as soon as Apply opens.
+- Delete the logs that earned the unlocks. Reopen Journey and verify Apply and Interview stay open without another celebration. Finish both logging missions and verify their existing rewards. On an account with an eligible saved history, open Journey and confirm the appropriate stages are already open.
+
+### Step 12 follow-up – Review duplicate entries
+
+Apply [the log duplicates migration](../supabase/migrations/20261201_log_duplicates.sql) after the application and coffee-chat details migrations.
+
+✅ Accept on a demo phone
+
+- Try the same trimmed, case-insensitive person and company on the same date and a different date. Verify **Cancel** leaves the log unchanged and **Add anyway** saves a visible repeat with no extra per-entry XP or mission progress. Repeat for an application using the same company and role.
+- Tap **Save** twice rapidly, including during a duplicate warning. Verify one save and one reward at most.
+- Open **Review duplicate entries** in Log. Cancel a delete and a merge, then merge a group with notes and a pending reminder. Verify the most complete entry remains with missing details filled, and verify the reminder follows it. Delete another duplicate after confirming and check the remaining record and its progress.
+
+
+### Step 12 follow-up – Membership progress isolation
+
+Apply [the membership progress migration](../supabase/migrations/20261201_membership_progress.sql) after the log duplicates migration.
+
+✅ Accept on two demo phones
+
+- On Phone B, join two squads. In Squad A, complete Foundation and log two distinct coffee chats followed by an application. Check Apply opens after the chats and Interview opens after the application. Switch to Squad B. Check its Journey, mission labels and counts, stage locks, XP, streak, Me badges, Stats, and follow-up nudge. Switch back and check A’s progress is still there.
+- In A, save an application and a coffee chat with the default tag. Check they appear in A only. Then explicitly tick both squads for new entries. Check both memberships count each entry once. Change the application to Interviewing, toggle away, and change back. Check one +40 XP award in each membership. Reach the daily cap in one squad and verify another tagged log can still earn XP in the other.
+- On Phone A, use a squadmate account that only shares one squad with Phone B. Check that only the logs explicitly tagged to the shared squad feed its roster and goal meter. On an upgraded test account, verify legacy logs still count privately and do not add to the shared meter.
+- Leave one squad from Phone B, switch to the remaining squad, and confirm its progress is unchanged. Rejoin using the invite and check the previous membership’s progress returns. Remove a multi-tagged log from one squad and check the other still has it.
+
+### Step 12 follow-up – Interview stage
+
+Accept on two demo phones after running the Interview migration.
+
+1. Open Stage 4 on Phone A. Check **Mock Interview Quest** is first and the real mission shows **Finish your mock interview first.** Verify the mock tip reads **Send your squadmate the role and a link so they can ask questions that actually fit it.**
+2. Send a brief to Phone B and submit mock feedback there. Check that Phone A can now open **Log my interview** and has no real-interview confirmation action. Verify the real tip reads **Write down the questions while they're fresh.**
+3. Save a round with only company, role, round type and date. Check the log XP and one-time real mission XP, then check Offer opens. Edit the round, fill all optional fields, and add a second round linked to the same application. Reopen each round and check that its details persisted and the mission reward did not repeat.
+4. On Phone B, check the feed shows who got an interview, the company and the role. Check there is no real-interview review request or way to open the interview notes or link from the feed.
+5. Turn **Follow-up reminders** off and verify the form shows the prompt and sends no alerts. Turn it back on. Test each prep choice with a future interview and confirm the checklist and alert times. Verify an interview scheduled a few minutes ahead sends **Log how it went** after the saved time. Tap the nudge while backgrounded and from a cold launch, and check it opens that round, including when a different squad is selected. Edit and delete scheduled rounds and check old alerts do not fire.
+
+### Step 12 follow-up – Mock Interview Quest brief
+
+Accept on two demo phones after running the mock interview migration.
+
+1. On Phone A, open Mock Interview Quest alone in a squad. Tap **Copy invite link** and open the copied link on Phone B. Verify it opens Join a squad with the correct code.
+2. With Phone B in A’s active squad, expand the new tip and check that **Interview brief** replaces the evidence box. Try sending without a squadmate, company or role, then try an HTTP link. Verify the form explains what to fix. Send a valid brief to B.
+3. On B, open the request from the banner or Squad. Verify the company, role, type, topics and note match the brief. Tap **Open job description**. Check that nine questions appear, including three using the supplied company or role. Tick questions, close the review, and reopen it to verify the picks persist.
+4. On B, enter the strongest answer, an improvement and a score. Submit with the comment blank. On A, verify one 60 XP award, the real interview unlock, and the feedback on the completed mock mission. Reopen the review on B and confirm the saved feedback is absent. Check the squad feed shows only the brief and feedback events.

@@ -3,20 +3,28 @@
 // button that opens the Add log entry modal for whichever segment is showing.
 
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
+import { DuplicateLogReview, type DuplicateReviewGroup } from '@/components/DuplicateLogReview';
 import { FollowUpStatus } from '@/components/FollowUpStatus';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
+import { INTERVIEW_ROUND_LABELS } from '@/game/interview';
+import { useGame } from '@/context/GameContext';
+import { duplicateGroups, logDuplicateKey } from '@/game/logDuplicates';
+import { jobLink } from '@/game/application';
 import { followUpLabel } from '@/game/followUp';
 import {
+  deleteApplication,
+  deleteCoffeeChat,
+  mergeLogEntries,
   listMyApplications,
   listMyCoffeeChats,
   listMyInterviews,
@@ -69,11 +77,21 @@ function formatDate(dateString: string): string {
 }
 
 export default function LogScreen() {
+  const { profile } = useGame();
+  return <MembershipLog key={`${profile?.id}:${profile?.squadId}`} squadId={profile?.squadId ?? null} />;
+}
+
+function MembershipLog({ squadId }: { squadId: string | null }) {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const { session } = useAuth();
   const router = useRouter();
-  const { reminders } = useFollowUps();
+  const { focusFollowUps } = useLocalSearchParams<{ focusFollowUps?: string }>();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const lastFollowUpLink = useRef<string | undefined>(undefined);
+  const { reminders, mergeLogReminders, removeReminder, syncApplicationReminder, refreshSavedChats } = useFollowUps();
+  const { refresh } = useGame();
+  const [reviewingDuplicates, setReviewingDuplicates] = useState(false);
 
   const [segment, setSegment] = useState<LogEntryKind>('application');
   const [applications, setApplications] = useState<Application[] | null>(null);
@@ -90,15 +108,22 @@ export default function LogScreen() {
     return () => clearInterval(timer);
   }, [reminders.length]);
 
+  useFocusEffect(useCallback(() => {
+    if (focusFollowUps && focusFollowUps !== lastFollowUpLink.current) {
+      lastFollowUpLink.current = focusFollowUps;
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [focusFollowUps]));
+
   // Refetch on focus and ignore responses after the tab closes or the account changes.
   useFocusEffect(useCallback(() => {
-    if (!session) return;
+    if (!session || !squadId) return;
     let current = true;
     setError(null);
     void Promise.all([
-      listMyApplications(session.user.id),
-      listMyCoffeeChats(session.user.id),
-      listMyInterviews(session.user.id),
+      listMyApplications(session.user.id, squadId),
+      listMyCoffeeChats(session.user.id, squadId),
+      listMyInterviews(session.user.id, squadId),
     ])
       .then(([apps, chats, interviewRows]) => {
         if (!current) return;
@@ -110,10 +135,68 @@ export default function LogScreen() {
         if (current) setError(userFacingMessage(err, 'Could not load your log. Open the Log tab again to retry.'));
       });
     return () => { current = false; };
-  }, [session?.user.id]));
+  }, [session?.user.id, squadId]));
 
   function openEntry(kind: LogEntryKind, id?: string) {
     router.push({ pathname: '/log-entry', params: id ? { kind, id } : { kind } });
+  }
+
+  async function openJobLink(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setError('Could not open this job link.');
+    }
+  }
+
+  const reviewGroups: DuplicateReviewGroup[] = [
+    ...duplicateGroups(applications ?? [], logDuplicateKey).map((rows) => ({
+      id: rows[0].id, kind: 'application' as const, title: `${rows[0].role} · ${rows[0].company}`,
+      entries: rows.map((row) => ({
+        id: row.id, date: formatDate(row.appliedOn), detail: row.tailoringNote ?? row.contact ?? '',
+        fields: [row.jobLink, row.tailoringNote, row.source, row.contact, row.deadline, row.followUpAt, row.status !== 'applied'],
+      })),
+    })),
+    ...duplicateGroups(coffeeChats ?? [], logDuplicateKey).map((rows) => ({
+      id: rows[0].id, kind: 'coffee_chat' as const, title: `${rows[0].personName} · ${rows[0].company}`,
+      entries: rows.map((row) => ({
+        id: row.id, date: formatDate(row.chatDate), detail: row.notes ?? row.role ?? '',
+        fields: [row.role, row.howWeMet, row.notes, row.followUpDate,
+          row.thankYouSent, reminders.some(({ chatId }) => chatId === row.id)],
+      })),
+    })),
+  ];
+
+  async function deleteDuplicate(kind: DuplicateReviewGroup['kind'], id: string) {
+    if (!squadId) return;
+    if (kind === 'application') {
+      if (await deleteApplication(id, squadId)) syncApplicationReminder(id);
+      setApplications((rows) => rows?.filter((row) => row.id !== id) ?? null);
+    } else {
+      const removed = await deleteCoffeeChat(id, squadId);
+      setCoffeeChats((rows) => rows?.filter((row) => row.id !== id) ?? null);
+      try {
+        if (removed) removeReminder(id);
+        else void refreshSavedChats();
+      } catch { setError('Entry deleted. Reopen the app to sync its reminder.'); }
+    }
+    void refresh();
+  }
+
+  async function mergeDuplicates(kind: DuplicateReviewGroup['kind'], keeper: string, removed: string[]) {
+    if (!squadId) return;
+    const ids = new Set([keeper, ...removed]);
+    const before = kind === 'coffee_chat' ? reminders.filter((row) => ids.has(row.chatId)) : [];
+    const result = await mergeLogEntries(kind, keeper, removed, before.length > 0, squadId);
+    if (result.kind === 'application') {
+      setApplications((rows) => rows?.filter((row) => !removed.includes(row.id))
+        .map((row) => row.id === keeper ? result.entry : row) ?? null);
+    } else {
+      setCoffeeChats((rows) => rows?.filter((row) => !removed.includes(row.id))
+        .map((row) => row.id === keeper ? result.entry : row) ?? null);
+    }
+    mergeLogReminders(result.entry, removed, before);
+    void refresh();
   }
 
   const isLoading = applications === null || coffeeChats === null || interviews === null;
@@ -140,7 +223,7 @@ export default function LogScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.list}>
         {followUps.length > 0 ? (
           <View style={styles.followUps}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Follow-ups due</Text>
@@ -165,6 +248,9 @@ export default function LogScreen() {
           </View>
         ) : null}
         {isLoading && !error ? <ActivityIndicator color={colors.textMuted} /> : null}
+        {reviewGroups.length > 0 ? (
+          <Button label="Review duplicate entries" variant="secondary" onPress={() => setReviewingDuplicates(true)} />
+        ) : null}
 
         {segment === 'application' && applications ? (
           showApplicationStart ? (
@@ -173,23 +259,40 @@ export default function LogScreen() {
               <Button label="Log an application" onPress={() => openEntry('application')} />
             </Card>
           ) : (
-            applications.map((application) => (
-              <AccessiblePressable
-                key={application.id}
-                style={styles.row}
-                accessibilityHint="Opens this application for editing"
-                onPress={() => openEntry('application', application.id)}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{application.company}</Text>
-                  <Text style={styles.rowSubtitle}>
-                    {application.role} · {formatDate(application.appliedOn)}
-                  </Text>
+            applications.map((application) => {
+              const link = application.jobLink && jobLink(application.jobLink).value;
+              return (
+                <View key={application.id} style={styles.applicationCard}>
+                  <AccessiblePressable style={styles.applicationEntry}
+                    accessibilityHint="Opens this application for editing"
+                    onPress={() => openEntry('application', application.id)}>
+                    <View style={styles.rowMain}>
+                      <Text style={styles.rowTitle}>{application.company}</Text>
+                      <Text style={styles.rowSubtitle}>
+                        {application.role} · {formatDate(application.appliedOn)}
+                      </Text>
+                      {application.followUpDone ? (
+                        <Text style={styles.rowSubtitle}>Follow-up done</Text>
+                      ) : application.followUpAt ? (
+                        <Text style={styles.rowSubtitle}>Follow-up · {followUpLabel(application.followUpAt)}</Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.chip}>
+                      <Text style={[styles.chipLabel, { color: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>
+                        {APPLICATION_STATUS_LABEL[application.status]}
+                      </Text>
+                    </View>
+                  </AccessiblePressable>
+                  {link ? (
+                    <AccessiblePressable style={styles.applicationLink} accessibilityRole="link"
+                      accessibilityLabel={`Open job link for ${application.role} at ${application.company}`}
+                      onPress={() => void openJobLink(link)}>
+                      <Text style={styles.applicationLinkText}>Open job link</Text>
+                    </AccessiblePressable>
+                  ) : null}
                 </View>
-                <View style={styles.chip}>
-                  <Text style={[styles.chipLabel, { color: colors[APPLICATION_STATUS_COLOR[application.status]] }]}>{APPLICATION_STATUS_LABEL[application.status]}</Text>
-                </View>
-              </AccessiblePressable>
-            ))
+              );
+            })
           )
         ) : null}
 
@@ -218,9 +321,9 @@ export default function LogScreen() {
             interviews.map((interview) => (
               <AccessiblePressable key={interview.id} style={styles.row} accessibilityHint="Opens this interview for editing" onPress={() => openEntry('interview', interview.id)}>
                 <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{interview.company}</Text>
+                  <Text style={styles.rowTitle}>{[interview.company, interview.role].filter(Boolean).join(' · ')}</Text>
                   <Text style={styles.rowSubtitle}>
-                    {capitalize(interview.round)} · {formatDate(interview.interviewDate)}
+                    {INTERVIEW_ROUND_LABELS[interview.round]} · {formatDate(interview.interviewDate)}
                   </Text>
                 </View>
                 <View style={styles.chip}>
@@ -231,6 +334,11 @@ export default function LogScreen() {
           )
         ) : null}
       </ScrollView>
+
+      {reviewingDuplicates ? (
+        <DuplicateLogReview groups={reviewGroups} onClose={() => setReviewingDuplicates(false)}
+          onDelete={deleteDuplicate} onMerge={mergeDuplicates} />
+      ) : null}
 
       {!showApplicationStart ? (
         <AccessiblePressable
@@ -296,6 +404,33 @@ const useStyles = createThemedStyles((colors) => ({
   sectionTitle: { color: colors.text, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
   overdueRow: { borderColor: colors.danger },
   overdue: { color: colors.danger, fontSize: fontSizes.sm, fontWeight: fontWeights.semibold },
+  applicationCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+  },
+  applicationEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radii.xl,
+  },
+  applicationLink: {
+    alignItems: 'flex-start',
+    borderTopWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: radii.xl,
+    borderBottomRightRadius: radii.xl,
+  },
+  applicationLinkText: {
+    color: colors.text,
+    fontSize: fontSizes.sm,
+    textDecorationLine: 'underline',
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
