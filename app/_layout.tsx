@@ -21,6 +21,7 @@ import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { EncouragementProvider } from '@/context/EncouragementContext';
 import { FollowUpProvider } from '@/context/FollowUpContext';
+import { RequestNudgeProvider } from '@/context/RequestNudgeContext';
 import { GameProvider } from '@/context/GameContext';
 import { LeadsProvider } from '@/context/LeadsContext';
 import { SquadProvider } from '@/context/SquadContext';
@@ -277,7 +278,9 @@ function ThemedApp() {
         <SquadProvider>
           <EncouragementProvider>
             <LeadsProvider>
-              <FollowUpProvider><AppNavigation /></FollowUpProvider>
+              <FollowUpProvider>
+                <RequestNudgeProvider><AppNavigation /></RequestNudgeProvider>
+              </FollowUpProvider>
             </LeadsProvider>
           </EncouragementProvider>
         </SquadProvider>

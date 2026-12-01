@@ -13,6 +13,7 @@ import {
   configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
   requestFollowUpPermission, supportsFollowUpNotifications, type FollowUpPermission,
 } from '@/reminders/nativeNotifications';
+import { unregisterRequestNudgePush } from '@/reminders/requestNudgePush';
 import { applicationFollowUps, reconcileFollowUps, type ApplicationFollowUp, type FollowUpReminder, type InterviewFollowUp } from '@/reminders/reconcile';
 
 type FollowUpData = {
@@ -54,7 +55,7 @@ type FollowUpContextValue = FollowUpData & {
   error: string | null;
   askPermission: () => Promise<void>;
   openSettings: () => Promise<void>;
-  setEnabled: (enabled: boolean) => void;
+  setEnabled: (enabled: boolean) => Promise<void>;
   setDefaultTime: (time: string) => void;
   updateReminder: (chat: ChatDetails, at?: string) => void;
   removeReminder: (chatId: string) => void;
@@ -373,7 +374,10 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
         await markCoffeeChatThankYouSent(userId, targetSquad, chatId);
         removeReminder(chatId);
       },
-      setEnabled: (enabled) => write((current) => ({ ...current, enabled })),
+      setEnabled: async (enabled) => {
+        if (!enabled && userId) await unregisterRequestNudgePush(userId);
+        write((current) => ({ ...current, enabled }));
+      },
       setDefaultTime: (defaultTime) => write((current) => ({ ...current, defaultTime })),
       clearReminders: (targetSquad) => {
         write((current) => ({

@@ -16,6 +16,7 @@ import { Text } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useRequestNudges } from '@/context/RequestNudgeContext';
 import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { getMissionTitle } from '@/game/missionCopy';
@@ -37,8 +38,21 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { profile, missions, aiEnabled, getMissionById, completeApprovalMission, refreshMissions } = useGame();
   const { members, myRequests } = useSquad();
+  const { notices, seeNudge } = useRequestNudges();
+  const [hiddenNudgeIds, setHiddenNudgeIds] = useState<ReadonlySet<string>>(() => new Set());
+  const visibleNudge = notices.find(({ id }) => !hiddenNudgeIds.has(id));
+
+  function hideNudge(id: string) {
+    setHiddenNudgeIds((previous) => new Set(previous).add(id));
+  }
+
   const [storedBanner, setBanner] = useState<{ squadId: string; payload: BannerPayload } | null>(null);
   const banner = storedBanner?.squadId === profile?.squadId ? storedBanner?.payload ?? null : null;
+  useEffect(() => {
+    if (!visibleNudge || banner) return;
+    const timer = setTimeout(() => hideNudge(visibleNudge.id), VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [visibleNudge?.id, banner]);
 
   const prevRequestsRef = useRef<Map<string, ConfirmationRequest>>(new Map());
   const lastSquad = useRef<string | null>(null);
@@ -138,6 +152,14 @@ export function ApprovalBannerProvider({ children }: { children: ReactNode }) {
           {banner.approved ? '✅' : '❌'}
         </Text>
       )}
+    </AccessiblePressable>
+  ) : visibleNudge ? (
+    <AccessiblePressable style={styles.banner} accessibilityHint="Opens the review request" onPress={() => {
+      hideNudge(visibleNudge.id);
+      void seeNudge(visibleNudge.id);
+      router.push(`/review/${visibleNudge.requestId}`);
+    }}>
+      <Text style={styles.text}>{visibleNudge.message}</Text>
     </AccessiblePressable>
   ) : null;
 

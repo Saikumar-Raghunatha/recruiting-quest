@@ -187,7 +187,9 @@ EXPO_PUBLIC_DEV_TOOLS=true                 # shows testing shortcuts; set false 
 | **Must – review integrity** | Reviewer **assigned** by the app (rotating) · approval **checklist** + required comment · reviewer name shown on every approval · XP weighted by how strongly a mission is verified · link domain check (e.g. LinkedIn link must be linkedin.com) |
 | **Should (if time, in this order)** | 1. **Photo evidence** (photo picker + Supabase Storage) · 2. **Challenge an approval** (flag + comment) · 3. one simple XP-over-time chart · 4. 2 bot squad members to fill a squad of 4 |
 | **Future (documented only)** | AI pre-check of uploaded evidence · mutual-approval pattern detection · reviewer reputation score · cross-squad review for high-value missions |
-| **Cut** | Remote push and general notifications · APK · Claude provider (the interface stays, so it's easy to add later) |
+| **Cut** | General notifications · APK · Claude provider (the interface stays, so it's easy to add later) |
+
+Pending squad requests can receive a private in-app nudge through Realtime. Remote delivery is optional for request nudges on credentialed development builds. The Expo Go demo uses the in-app banner and inbox.
 
 Why weekly streaks are a Must: recruiting isn't a daily activity, so a daily streak alone punishes normal behavior. "Active 4 weeks in a row" rewards real consistency, and the sample history makes it visible in the demo. "Load sample history" moved to Must because the recommendation rules (for example "≥15 applications and <10% response rate") need data to fire during a 5-minute demo.
 

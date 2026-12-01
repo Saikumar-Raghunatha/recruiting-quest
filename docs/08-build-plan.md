@@ -292,3 +292,24 @@ Accept on two demo phones after running the mock interview migration.
 2. With Phone B in A’s active squad, expand the new tip and check that **Interview brief** replaces the evidence box. Try sending without a squadmate, company or role, then try an HTTP link. Verify the form explains what to fix. Send a valid brief to B.
 3. On B, open the request from the banner or Squad. Verify the company, role, type, topics and note match the brief. Tap **Open job description**. Check that nine questions appear, including three using the supplied company or role. Tick questions, close the review, and reopen it to verify the picks persist.
 4. On B, enter the strongest answer, an improvement and a score. Submit with the comment blank. On A, verify one 60 XP award, the real interview unlock, and the feedback on the completed mock mission. Reopen the review on B and confirm the saved feedback is absent. Check the squad feed shows only the brief and feedback events.
+
+### Step 12 follow-up – Pending request nudges
+
+Apply `20261201_request_nudges.sql` after the mock interview brief migration.
+
+1. On Phone A, send a review request. Open **Squad → Requests you sent** and tap **Nudge**. Verify the relative send time and 24-hour countdown. Reopen the app and check that the cooldown persists.
+2. On Phone B, turn **Follow-up reminders** off and verify the private banner and **Nudges for you** card still arrive. Tap the card and verify it opens the exact request. Check that the squad feed has no nudge entry and that XP remains the same.
+3. Switch squads and check that each Squad tab shows only its own sent cards and notices. Close a request, then check that A’s Nudge action and B’s in-app notice disappear. The local SQL test advances time to check exactly three sends in total.
+4. With a credentialed development build, turn **Follow-up reminders** on and grant phone notification permission. Background B and verify a push opens the exact request. Turn the switch off and repeat on a different pending request to verify the in-app notice still arrives and no push is delivered.
+
+#### Optional native push setup
+
+Configure an Expo project and its iOS or Android push credentials for a development build. For an iOS build with paid-team credentials, enable the `expo-notifications` remote notification capability for that build. The checked-in setting remains disabled for Personal Team signing. The app reads the build’s EAS project ID. In Supabase SQL Editor, enable `pg_net` and protect the queue and response tables.
+
+```sql
+create extension if not exists pg_net with schema extensions;
+revoke all on table net.http_request_queue, net._http_response from public, anon, authenticated;
+revoke select on table vault.decrypted_secrets from public, anon, authenticated;
+```
+
+Enable enhanced push security on the Expo project and add its access token to Supabase Vault with the name `request_nudge_expo_access_token`. The server skips push while that secret or the protected queue is unavailable. The device registers only when Follow-up reminders and OS permission allow notifications. [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/) · [Expo push security](https://docs.expo.dev/push-notifications/sending-notifications/#additional-security) · [Supabase pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
