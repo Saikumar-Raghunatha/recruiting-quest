@@ -16,11 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApprovalBanner, ApprovalBannerProvider } from '@/components/ApprovalBanner';
 import { Button } from '@/components/Button';
 import { EncouragementBanner } from '@/components/EncouragementBanner';
+import { LeadReferralBanner } from '@/components/LeadReferralBanner';
 import { RewardOverlay } from '@/components/RewardOverlay';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { EncouragementProvider } from '@/context/EncouragementContext';
 import { FollowUpProvider } from '@/context/FollowUpContext';
 import { GameProvider } from '@/context/GameContext';
+import { LeadsProvider } from '@/context/LeadsContext';
 import { SquadProvider } from '@/context/SquadContext';
 import { useFollowUpNavigation } from '@/reminders/useFollowUpNavigation';
 import { getMyProfile, type Profile } from '@/repo/profilesRepo';
@@ -167,6 +169,7 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
       <SafeAreaView style={styles.scene} edges={['left', 'right', 'bottom']}>
         <ApprovalBanner />
         <EncouragementBanner />
+        <LeadReferralBanner />
         {children}
       </SafeAreaView>
     );
@@ -177,6 +180,7 @@ function StackScene({ children, hasHeader }: { children: ReactNode; hasHeader: b
       {children}
       <ApprovalBanner overlay />
       <EncouragementBanner overlay />
+      <LeadReferralBanner overlay />
     </View>
   );
 }
@@ -272,7 +276,9 @@ function ThemedApp() {
       <GameProvider>
         <SquadProvider>
           <EncouragementProvider>
-            <FollowUpProvider><AppNavigation /></FollowUpProvider>
+            <LeadsProvider>
+              <FollowUpProvider><AppNavigation /></FollowUpProvider>
+            </LeadsProvider>
           </EncouragementProvider>
         </SquadProvider>
       </GameProvider>

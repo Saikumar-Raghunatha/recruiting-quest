@@ -18,7 +18,10 @@ export type ActivityFeedType =
   | 'rejected'
   | 'joined_squad'
   | 'application_logged'
-  | 'raid_complete';
+  | 'raid_complete'
+  | 'cheer'
+  | 'lead_shared'
+  | 'referral_sent';
 
 export async function insertXpEvent(
   userId: string,
@@ -218,7 +221,7 @@ export async function listMyXpEvents(userId: string): Promise<XpLedgerEvent[]> {
 export async function postActivityFeedItem(
   squadId: string,
   actorId: string,
-  type: Exclude<ActivityFeedType, 'raid_complete'>,
+  type: Exclude<ActivityFeedType, 'raid_complete' | 'cheer' | 'referral_sent'>,
   message: string,
 ): Promise<void> {
   try {

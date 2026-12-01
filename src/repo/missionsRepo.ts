@@ -404,6 +404,32 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
 }
 
 /**
+ * Completes an open REC_GET_REFERRALS mission once the receiver has 2 qualifying referrals
+ * (checked by the caller via src/game/leads.ts's `referralMissionReached` — Shared job
+ * leads). This is the same plain "flip to completed" update `completeLinkMission` does; the
+ * database trigger `capture_squad_mission_credit()` re-validates the referral count
+ * authoritatively and pays the mission's XP, exactly like every other mission. A no-op
+ * (returns null) if the mission is already completed, matching the idempotent "no double
+ * XP" requirement.
+ */
+export async function completeReferralMission(mission: UserMission): Promise<UserMission | null> {
+  const { data, error } = await supabase
+    .from('user_missions')
+    .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
+    .eq('id', mission.id)
+    .neq('status', 'completed')
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    logSupabaseError('missionsRepo.completeReferralMission', error);
+    throw new UserFacingError('Could not complete this mission. Check your connection and try again.');
+  }
+
+  return data ? toUserMission(data as UserMissionRow) : null;
+}
+
+/**
  * Dev tools "Unlock all stages" (docs/08 Step 4, Me tab): flips every locked base mission
  * straight to available and sets `current_stage` to 5, so later stages are reachable for
  * testing without playing through Stage 1–4 first. Only shown when EXPO_PUBLIC_DEV_TOOLS

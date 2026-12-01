@@ -60,6 +60,22 @@ export function reviewXp(reviewsAlreadyRewardedToday: number): number {
   return reviewsAlreadyRewardedToday < REVIEW_DAILY_CAP ? REVIEW_XP : 0;
 }
 
+/**
+ * Marking a referral sent (Shared job leads, docs/05 §2): +15 XP to the poster, same cap
+ * shape as a review — only the first REFERRAL_DAILY_CAP marks each local day pay XP. The
+ * actual enforcement lives in `mark_referral()` (SQL, supabase/migrations/20261130_shared_
+ * job_leads.sql), since marking a referral needs cross-row checks only the database can
+ * safely make; this pure function documents and tests the identical rule.
+ */
+export const REFERRAL_XP = 15;
+export const REFERRAL_DAILY_CAP = 3;
+export const REFERRAL_REASON = 'Marked a referral sent';
+
+/** XP for one referral mark, given how many have already been rewarded today. */
+export function referralXp(referralsAlreadyRewardedToday: number): number {
+  return referralsAlreadyRewardedToday < REFERRAL_DAILY_CAP ? REFERRAL_XP : 0;
+}
+
 /** The level for a given `xp_total` (docs/05 §3) — the highest level whose threshold is met. */
 export function levelFor(xpTotal: number): number {
   let level = LEVELS[0].level;

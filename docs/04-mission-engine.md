@@ -90,12 +90,14 @@ Checked **in this priority order**. A rule "fires" when its condition is true.
 | Key | Title | Evidence | Target | Difficulty | Built-in tip |
 |---|---|---|---|---|---|
 | REC_REWORK_RESUME | Rework your résumé | approval (attach new résumé link) | 1 | 2 | Put measurable results in your top 3 bullets. |
-| REC_GET_REFERRALS | Get 2 referrals | approval (squadmate checks the referral messages) | 1 | 3 | Ask people you've had coffee chats with first. |
+| REC_GET_REFERRALS | Get 2 referrals | approval (squadmate checks the referral messages) **or** 2 Shared job leads referrals | 1 | 3 | Ask people you've had coffee chats with first. |
 | REC_PRACTICE_BEHAVIORAL | Practice 3 behavioral questions with your squad | approval | 1 | 2 | Prepare one story each for conflict, failure and leadership. |
 | REC_PRACTICE_CASE | Run a case/product-sense mock | approval | 1 | 3 | Say your structure out loud before diving in. |
 | REC_NETWORK_SPRINT | Networking sprint: 2 more coffee chats | log_count (coffee_chat) | 2 | 2 | Send 5 short messages to get 2 replies. |
 | REC_APPLICATION_PUSH | Application push: 5 more this week | log_count (application) | 5 | 2 | Batch 5 similar roles in one sitting to save tailoring time. |
 | REC_STRETCH_ROLES | Apply to 3 stretch roles | log_count (application) | 3 | 3 | Pick roles one level above your target. 60% match is enough to apply. |
+
+**REC_GET_REFERRALS has two independent proof paths**, either one completes it (docs/02 §4.15): the original squadmate-approval flow above, or Shared job leads (docs/03 Squad tab) — once a squadmate marks 2 referrals for you, counting only referrals received at/after this mission's own creation (the same "recommended missions count only entries created after the mission was created" rule, below). The second path never needs a squadmate to open a review; it completes automatically the next time the app checks.
 
 ### Guard rails (so recommendations don't pile up)
 

@@ -45,6 +45,8 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
 | Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
 | Cheer or nudge a squadmate (Nudge & Cheer) | **0** | no XP for sending or receiving either one — max 3 cheers / 1 nudge per sender-receiver pair per local day; a nudge also needs the receiver to have had no XP-earning activity for 2+ local days |
+| Share a job lead, or mark "I'm interested" (Shared job leads) | **0** | no XP for either action |
+| Mark a referral sent (Shared job leads) | 15 | per-poster cap of 3 rewarded referrals per local day. Receiving 2 referrals also completes REC_GET_REFERRALS for its usual 250 XP (above) — a separate reward, to the receiver, not the poster. |
 
 Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Rejection XP uses the application ID as the XP event ID, so later edits or status toggles cannot pay the same rejection again. A brand-new application saved as Rejected can earn both the application and rejection rewards within the cap.
 
@@ -196,3 +198,4 @@ Individual events run on the recipient’s phone. When an approval arrives throu
 | Link check | `https://www.linkedin.com/in/x` OK for LinkedIn; `https://google.com` rejected; `http://linkedin.com` rejected |
 | Raid | reaching the target pays +100 per member once. SQL tests cover retries, authorization, incomplete raids, and weekly rollover. |
 | Nudge & Cheer | cheer allowed below 3 sent today, blocked at 3; nudge blocked while the receiver was active today or yesterday ("Active today"), allowed once inactive 2+ local days, blocked again once already nudged today ("Already nudged today"); a never-active receiver is always nudge-eligible |
+| Shared job leads | a referral before the mission existed doesn't count; 2 referrals at/after the mission's creation reaches it, a 3rd+ still counts as reached; the +15 referral XP rule pays the first 3 marked today, 0 after that, idempotently on repeat calls with the same count |

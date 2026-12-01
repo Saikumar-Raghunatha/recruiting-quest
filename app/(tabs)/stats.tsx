@@ -8,6 +8,7 @@ import { FirstApplicationCard } from '@/components/FirstApplicationCard';
 import { HeaderBar } from '@/components/HeaderBar';
 import { StatTile } from '@/components/StatTile';
 import { useDashboardStats } from '@/context/useDashboardStats';
+import { useLeads } from '@/context/LeadsContext';
 import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
@@ -15,6 +16,7 @@ export default function StatsScreen() {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const { stats, weekMissions, weekLogs, weekError, isLoading, error } = useDashboardStats();
+  const { myReferralsReceivedCount } = useLeads();
   const isEmpty = stats && stats.totalApplications === 0 && stats.interviews === 0
     && stats.coffeeChats === 0 && stats.missionsCompleted === 0 && stats.totalXp === 0;
 
@@ -56,6 +58,11 @@ export default function StatsScreen() {
               <StatTile label="Missions completed" value={stats.missionsCompleted} />
               <StatTile label="Total XP" value={stats.totalXp} />
             </View>
+            {myReferralsReceivedCount > 0 ? (
+              <View style={styles.row}>
+                <StatTile label="Referrals received" value={myReferralsReceivedCount} />
+              </View>
+            ) : null}
             {stats.totalApplications > 0 ? (
               <Card>
                 <Text accessibilityRole="header" style={styles.heading}>This week</Text>

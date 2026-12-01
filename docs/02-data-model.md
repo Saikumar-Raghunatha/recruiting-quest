@@ -289,6 +289,22 @@ Sent through `send_encouragement(squad, receiver, kind, message, local_zone)`, w
 
 A verified personal mission completion resolves against the active squads the user belongs to and their assignments at the time the server accepts completion. For a reviewed mission that time is the approval transaction. Each eligible squad receives one credit. The same transaction writes one personal mission XP event keyed by the personal mission ID and updates the profile totals. The app can display that reward once. The combined **My week** view returns one row per personal completion with the names of its credited squads. Later assignments, joins, and squad switches leave past credits in place. The existing demo sample loader supplies synthetic history and skips squad credit.
 
+### 4.15 Shared job leads
+
+A squad-wide board of job leads, "I'm interested" toggles, and referrals. **Realtime enabled** on all three tables.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `squad_leads` | `squad_id`, `poster_id`, `company`, `role`, `job_url` (nullable, https only), `note` (nullable, ≤200 chars), `can_refer`, `created_at`, `deleted_at` | One row per shared lead. A deleted lead (`deleted_at` set) is a soft delete — referrals already given stay in place. Leads older than 30 days are hidden by default in the UI, not deleted. |
+| `lead_interests` | `(lead_id, member_id)` PK, `created_at` | One row per member who tapped "I'm interested". A member can remove their own row to un-toggle. |
+| `lead_referrals` | `id` PK, `(lead_id, member_id)` unique, `poster_id`, `created_at` | One row per referral the poster marks for an interested member. `member_id ≠ poster_id` (can't refer yourself). |
+
+Sent through `mark_referral(lead, member, local_zone)`, a SECURITY DEFINER RPC (the only way a referral is ever written — there's no client-side INSERT policy): checks the caller is the lead's own poster, the lead's `can_refer` is true, the member isn't the poster, and both are members of the lead's (non-archived) squad; it's idempotent per `(lead_id, member_id)` — a retried call returns the existing row instead of erroring or double-paying. It also pays the poster's own **+15 XP, capped at 3 referrals rewarded per local day** (docs/05 §2), and posts one `activity_feed` row ("Sai referred Priya to Dell"). Sharing a lead posts its own feed row ("Sai shared a lead: Dell — Data Analyst Intern") directly from the client, the same way most other feed items are posted.
+
+A referral also counts toward the receiver's `REC_GET_REFERRALS` mission (docs/04 §4): once a receiver has 2 referrals received at/after that mission's own creation (the same "recommended missions count only entries created after the mission was created" rule, docs/04 §2), the existing `capture_squad_mission_credit()` trigger accepts that as an alternate, equally valid proof — alongside the original squadmate-approval flow, not instead of it — and pays the mission's usual XP exactly as any other mission completion. The client checks this (`GameContext.recomputeReferralMission`) whenever squad leads data refreshes, then flips the mission to `completed` the same way `completeLinkMission` does; the database trigger re-validates the count authoritatively before paying anything.
+
+If the receiver doesn't currently have that mission open, the referral is still stored and simply doesn't complete anything — it shows up on Stats as "Referrals received" once there is at least one.
+
 ---
 
 ## 5. Things the app calculates (not stored)
@@ -323,6 +339,9 @@ Every table below also needs a plain Postgres `GRANT` to the `authenticated` rol
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`; `send_encouragement()` writes `cheer` for a cheer (never for a nudge). |
 | weekly_raid_payouts | database only | database only |
 | squad_encouragements | the sender or the receiver | no direct insert — only through `send_encouragement()`, which enforces the daily limits and the nudge inactivity rule. The receiver can update only `read_at`, on their own received rows. |
+| squad_leads | members of that squad | the poster inserts their own lead directly; the poster can update only `deleted_at`, on their own leads |
+| lead_interests | members of that squad | a member can insert/delete only their own interest row |
+| lead_referrals | members of that squad, the sender, or the receiver | no direct insert — only through `mark_referral()`, which checks poster-only, `can_refer`, not-self, and squad membership |
 
 **Creating, joining, and switching.** `create_squad` adds a squad and its creator’s membership. `join_squad` checks the invite and capacity, then adds another membership. Both select the resulting squad and leave other memberships in place. Repeat joins select an existing membership. `select_active_squad` selects an active membership. An invite link opens the join form with its code filled in and follows the same capacity check.
 
@@ -334,7 +353,7 @@ Every table below also needs a plain Postgres `GRANT` to the `authenticated` rol
 
 **Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
-Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Finally, run [squad encouragements](../supabase/migrations/20261130_squad_encouragements.sql) — it needs `squad_members` and `in_active_squad()` from the multiple-squads migration, so it must come after that one.
+Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Then run [squad encouragements](../supabase/migrations/20261130_squad_encouragements.sql) — it needs `squad_members` and `in_active_squad()` from the multiple-squads migration, so it must come after that one. Finally, run [shared job leads](../supabase/migrations/20261201_shared_job_leads.sql) — it also needs `in_active_squad()`, and it replaces `capture_squad_mission_credit()` with a version that additionally accepts squad referrals as proof for `REC_GET_REFERRALS`.
 
 ---
 

@@ -16,7 +16,7 @@ Status: DRAFT for review (Round 1, topic 3 of 8)
 
 ---
 
-## 2. Screen map (16 screens + 3 overlays)
+## 2. Screen map (16 screens + 4 overlays)
 
 | # | Screen | Type | Group |
 |---|---|---|---|
@@ -39,6 +39,7 @@ Status: DRAFT for review (Round 1, topic 3 of 8)
 | O1 | Reward overlay (XP, level-up, badge) | overlay | Global |
 | O2 | Approval banner ("Sai asks you to confirm…") | overlay | Global |
 | O3 | Encouragement banner ("Sai cheered you 👏") | overlay | Global |
+| O4 | Lead referral banner ("Sai referred you to Dell 🎯") | overlay | Global |
 
 ---
 
@@ -138,6 +139,7 @@ flowchart TD
 - **Weekly raid:** the current week’s goal, progress, and days left. A scheduled change shows its new goal and effective date.
 - At zero applications for the current week, the raid card shows how to make the first contribution. The progress bar and countdown appear after the first qualifying application.
 - **Squad missions:** the current owner can assign or remove missions from the existing catalog. Members open the personal mission from this list and see their credit and the squad’s completion count.
+- **Leads:** a board of job leads the squad shares. **+ Share a lead** opens a small form: company (required), role (required), job link (optional, https only), note (optional, ≤200 characters), and a toggle **I can refer for this role**. Leads older than 30 days are hidden by default. Each lead card shows company, role, poster, a "Can refer 🎯" badge when offered, age, the job link (tap to open), and an **I'm interested** toggle with the interested count (hidden on your own lead). On your own lead that offers a referral, you also see the list of interested members with a **Referral sent** button per person — marking one is a one-way action (it can't be undone from here) and counts toward that person's "Get 2 referrals" mission. You can delete your own lead (soft delete — referrals already given are kept). Sharing a lead and marking a referral both post to the activity feed below ("Sai shared a lead: Dell — Data Analyst Intern" / "Sai referred Priya to Dell"); "I'm interested" never does. No XP for posting or for "I'm interested"; marking a referral pays the poster, capped per day (topic 5, section 2).
 - **Leaderboard:** members ranked by weekly applications in the shared Austin week, with level and daily streak. Each **other human member's** row (not yourself, not a bot) gets two buttons:
   - **👏 Cheer** — allowed any time, up to 3 per day from you to that person. Opens preset message chips ("Great work!", "Keep going!", "Proud of you!") plus "Just cheer" for no message; tapping one sends it immediately.
   - **👋 Nudge** — only enabled when that person has had no XP-earning activity for 2+ days. Sends immediately, no message. A blocked button explains why ("Active today", "Already nudged today").
@@ -148,6 +150,7 @@ flowchart TD
 
 **9. Stats** (dashboard)
 - Stat tiles (2×3 grid): Applications sent · Response rate % · Interviews · Coffee chats · Missions completed · Total XP.
+- **Referrals received:** an extra tile, shown only once at least one squad referral has been received (Shared job leads).
 - A fresh account sees a shortcut to log an application. Once activity exists, a response rate and weekly comparison appear when there is at least one application. Other totals can appear earlier.
 - **My week:** personal applications, coffee chats, interviews, and mission completions for the phone’s current local week. A completion displays once with its credited squads. The applications comparison still shows this week vs last week.
 - Should item: a simple XP-over-time line chart (last 4 weeks).
@@ -224,6 +227,10 @@ flowchart TD
 - Slides down from the top on **any** screen, through Realtime, when the app is open: "Sai cheered you 👏" or "Priya nudged you — time to log something 👋".
 - Tap it to open Encouragements (screen 16). It disappears after 6 seconds either way.
 - If the app was closed when it arrived, there's no push notification (this app uses a free Apple Personal Team, which can't sign the Push Notifications capability) — instead, the Squad tab shows an unread count badge next time the app opens. No push notifications anywhere in this app; everything live-updates through Supabase Realtime while the app is open.
+
+**O4. Lead referral banner**
+- Slides down from the top on **any** screen, through Realtime, when the app is open: "Sai referred you to Dell 🎯".
+- Tap it to open the Squad tab. It disappears after 6 seconds either way. Same no-push-notification reasoning as O3 — if the app was closed, the receiver simply sees it the next time they open Squad (and, once it completes "Get 2 referrals", the mission itself shows completed on Journey).
 
 ---
 

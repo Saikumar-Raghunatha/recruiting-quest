@@ -16,6 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getBadgeDef, type BadgeDef } from '@/game/catalog';
 import { recommend, refreshReasons } from '@/game/engine';
 import { newBadges } from '@/game/badges';
+import { REFERRAL_MISSION_TEMPLATE, referralMissionReached } from '@/game/leads';
 import type { LogProgress } from '@/game/missionProgress';
 import { buildUserStats, type UserStats } from '@/game/stats';
 import { toLocalDateString } from '@/utils/dates';
@@ -39,6 +40,7 @@ import { listMyApplications, listMyCoffeeChats, listMyInterviews } from '@/repo/
 import {
   completeApprovalMission as completeApprovalMissionRepo,
   completeLinkMission as completeLinkMissionRepo,
+  completeReferralMission as completeReferralMissionRepo,
   createRecommendedMissions,
   devUnlockAllStages as devUnlockAllStagesRepo,
   getLogCountProgress as getLogCountProgressRepo,
@@ -50,6 +52,7 @@ import {
   updateMissionReasons,
   type UserMission,
 } from '@/repo/missionsRepo';
+import { listMyReceivedReferrals } from '@/repo/leadsRepo';
 import { getMyProfile, setAiPreference, updateProfileDetails, type ProfileDetails, type Profile } from '@/repo/profilesRepo';
 import {
   hasSampleHistory as hasSampleHistoryRepo,
@@ -111,6 +114,10 @@ type GameContextValue = {
   /** Re-checks log_count missions against the latest log entries; call after any log change.
    * Returns the missions that were just auto-completed (empty most of the time). */
   recomputeLogCountMissions: () => Promise<UserMission[]>;
+  /** Re-checks an open REC_GET_REFERRALS mission against received squad referrals (Shared
+   * job leads); call after loading leads data. Returns the mission if it was just
+   * auto-completed, else null (the common case). */
+  recomputeReferralMission: () => Promise<UserMission | null>;
   /** The current entry and tailoring counts for a log_count mission (docs/03 #11). */
   getLogCountProgress: (mission: UserMission) => Promise<LogProgress>;
   /** Dev tools "Unlock all stages" (Me tab, docs/08 Step 4). */
@@ -641,6 +648,33 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return completed;
   }, [userId, refreshMissions]);
 
+  const recomputeReferralMission = useCallback(async (): Promise<UserMission | null> => {
+    if (!userId) return null;
+    const mission = missions.find(
+      (candidate) => candidate.templateKey === REFERRAL_MISSION_TEMPLATE && candidate.status !== 'completed',
+    );
+    if (!mission) return null;
+
+    const referrals = await listMyReceivedReferrals(userId);
+    if (!referralMissionReached(mission.createdAt, referrals.map((referral) => referral.createdAt))) return null;
+
+    const updated = await completeReferralMissionRepo(mission);
+    if (!updated) {
+      await refreshMissions();
+      return null;
+    }
+
+    // Same reasoning as completeLinkMission: the mission is already saved as completed at
+    // this point, so a processEvent failure from here on is best-effort.
+    try {
+      await processEvent([{ kind: 'mission', mission: updated }]);
+    } catch (err) {
+      if (__DEV__) console.info('[GameContext] processEvent failed after completeReferralMission:', err);
+      await refreshMissions();
+    }
+    return updated;
+  }, [userId, missions, processEvent, refreshMissions]);
+
   const getLogCountProgress = useCallback((mission: UserMission) => getLogCountProgressRepo(mission), []);
 
   const unlockAllStages = useCallback(async () => {
@@ -705,6 +739,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resetMyProgress,
       completeLinkMission,
       recomputeLogCountMissions,
+      recomputeReferralMission,
       getLogCountProgress,
       unlockAllStages,
       processEvent,
@@ -735,6 +770,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       resetMyProgress,
       completeLinkMission,
       recomputeLogCountMissions,
+      recomputeReferralMission,
       getLogCountProgress,
       unlockAllStages,
       processEvent,

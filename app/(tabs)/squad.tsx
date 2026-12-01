@@ -3,10 +3,11 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Share, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, Share, Text, View } from 'react-native';
 import { AccessiblePressable } from '@/components/AccessiblePressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccessibleSwitch } from '@/components/AccessibleSwitch';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
@@ -15,9 +16,11 @@ import { SquadSizeField } from '@/components/SquadSizeField';
 import { TextField } from '@/components/TextField';
 import { useEncouragements } from '@/context/EncouragementContext';
 import { useGame } from '@/context/GameContext';
+import { useLeads } from '@/context/LeadsContext';
 import { useSquad } from '@/context/SquadContext';
 import { ALL_MISSION_TEMPLATES, getMissionTemplate } from '@/game/catalog';
 import { CHEER_PRESETS, type EncouragementKind } from '@/game/encouragements';
+import { isLeadVisibleByAge, validateLeadInput } from '@/game/leads';
 import { getMissionTitle } from '@/game/missionCopy';
 import type { UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
@@ -39,6 +42,10 @@ export default function SquadScreen() {
   const {
     unreadCount, refreshLimits, cheerDisabledReason, nudgeDisabledReason, send: sendEncouragement,
   } = useEncouragements();
+  const {
+    leads, isLoading: leadsLoading, error: leadsError, refresh: refreshLeads,
+    share: shareLead, remove: removeLead, toggleInterest, markReferral,
+  } = useLeads();
 
   const [reviewMissions, setReviewMissions] = useState<Record<string, UserMission>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -62,6 +69,12 @@ export default function SquadScreen() {
   const [encourageBusy, setEncourageBusy] = useState(false);
   const [encourageError, setEncourageError] = useState<{ memberId: string; message: string } | null>(null);
   const [sentFlash, setSentFlash] = useState<{ memberId: string; kind: EncouragementKind } | null>(null);
+  const [isSharingLead, setIsSharingLead] = useState(false);
+  const [leadForm, setLeadForm] = useState({ company: '', role: '', jobUrl: '', note: '', canRefer: false });
+  const [leadFormError, setLeadFormError] = useState<string | null>(null);
+  const [isSavingLead, setIsSavingLead] = useState(false);
+  const [leadBusyId, setLeadBusyId] = useState<string | null>(null);
+  const [leadActionError, setLeadActionError] = useState<{ leadId: string; message: string } | null>(null);
 
   const myId = profile?.id;
   const isOwner = Boolean(squad && squad.ownerId === myId);
@@ -126,10 +139,55 @@ export default function SquadScreen() {
     return mission ? getMissionTitle(mission, aiEnabled && requester?.aiEnabled === true) : 'Mission review';
   }
 
+  useEffect(() => {
+    if (squad?.id) void refreshLeads(squad.id);
+  }, [squad?.id, refreshLeads]);
+
+  function memberName(memberId: string): string {
+    return members.find((member) => member.id === memberId)?.displayName?.trim() || 'A squadmate';
+  }
+
+  async function handleShareLead() {
+    const input = {
+      company: leadForm.company, role: leadForm.role,
+      jobUrl: leadForm.jobUrl.trim() || null, note: leadForm.note.trim() || null, canRefer: leadForm.canRefer,
+    };
+    const validation = validateLeadInput(input);
+    if (!validation.ok) {
+      setLeadFormError(validation.message);
+      return;
+    }
+    if (!squad) return;
+    setLeadFormError(null);
+    setIsSavingLead(true);
+    try {
+      await shareLead(squad.id, input);
+      setLeadForm({ company: '', role: '', jobUrl: '', note: '', canRefer: false });
+      setIsSharingLead(false);
+    } catch (err) {
+      setLeadFormError(userFacingMessage(err, 'Could not share that lead. Try again.'));
+    } finally {
+      setIsSavingLead(false);
+    }
+  }
+
+  async function runLeadAction(leadId: string, action: () => Promise<unknown>) {
+    setLeadActionError(null);
+    setLeadBusyId(leadId);
+    try {
+      await action();
+    } catch (err) {
+      setLeadActionError({ leadId, message: userFacingMessage(err, 'Could not finish that. Try again.') });
+    } finally {
+      setLeadBusyId(null);
+    }
+  }
+
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
       await refresh();
+      if (squad?.id) await refreshLeads(squad.id);
     } finally {
       setIsRefreshing(false);
     }
@@ -328,6 +386,100 @@ export default function SquadScreen() {
                   variant="secondary" disabledReason={actionDisabledReason}
                   onPress={() => void runAction(() => changeMission(template.key, !assigned))} />;
               }) : null}
+            </Card>
+
+            <Card>
+              <View style={styles.cardHeader}>
+                <Text accessibilityRole="header" style={styles.cardTitle}>Leads</Text>
+                <Button label={isSharingLead ? 'Cancel' : '+ Share a lead'} variant="secondary"
+                  disabledReason={isSavingLead ? 'Wait for the lead to finish saving.' : null}
+                  onPress={() => { setIsSharingLead(!isSharingLead); setLeadFormError(null); }} />
+              </View>
+              {isSharingLead ? (
+                <>
+                  <TextField label="Company" accessibilityLabel="Company" value={leadForm.company}
+                    disabledReason={isSavingLead ? 'Saving…' : null}
+                    onChangeText={(company) => setLeadForm((form) => ({ ...form, company }))} />
+                  <TextField label="Role" accessibilityLabel="Role" value={leadForm.role}
+                    disabledReason={isSavingLead ? 'Saving…' : null}
+                    onChangeText={(role) => setLeadForm((form) => ({ ...form, role }))} />
+                  <TextField label="Job link (optional)" accessibilityLabel="Job link" placeholder="https://…"
+                    value={leadForm.jobUrl} disabledReason={isSavingLead ? 'Saving…' : null}
+                    onChangeText={(jobUrl) => setLeadForm((form) => ({ ...form, jobUrl }))} />
+                  <TextField label="Note (optional)" accessibilityLabel="Note" value={leadForm.note}
+                    disabledReason={isSavingLead ? 'Saving…' : null}
+                    onChangeText={(note) => setLeadForm((form) => ({ ...form, note }))} />
+                  <AccessibleSwitch label="I can refer for this role" value={leadForm.canRefer}
+                    onValueChange={(canRefer) => setLeadForm((form) => ({ ...form, canRefer }))} />
+                  {leadFormError ? <Text accessibilityRole="alert" style={styles.error}>{leadFormError}</Text> : null}
+                  <Button label="Share lead" loading={isSavingLead} onPress={handleShareLead} />
+                </>
+              ) : null}
+              {leadsLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
+              {leadsError ? <Text accessibilityRole="alert" style={styles.error}>{leadsError}</Text> : null}
+              {(() => {
+                const visibleLeads = leads.filter((lead) => isLeadVisibleByAge(lead.createdAt));
+                if (!leadsLoading && visibleLeads.length === 0 && !leadsError) {
+                  return <Text style={styles.empty}>No leads yet. Share one your squad can use.</Text>;
+                }
+                return visibleLeads.map((lead) => {
+                  const isMine = lead.posterId === myId;
+                  const busy = leadBusyId === lead.id;
+                  const leadBusyReason = busy ? 'Wait for this to finish.' : null;
+                  return (
+                    <View key={lead.id} style={styles.leadCard}>
+                      <View style={styles.cardHeader}>
+                        <Text style={styles.rowTitle}>{lead.company} — {lead.role}</Text>
+                        <Text style={styles.cardSubtitle}>{timeAgo(lead.createdAt)}</Text>
+                      </View>
+                      <Text style={styles.cardSubtitle}>
+                        Shared by {memberName(lead.posterId)}{lead.canRefer ? ' · Can refer 🎯' : ''}
+                      </Text>
+                      {lead.note ? <Text style={styles.cardSubtitle}>{lead.note}</Text> : null}
+                      {lead.jobUrl ? (
+                        <Button label="Open job link" variant="secondary"
+                          onPress={() => Linking.openURL(lead.jobUrl!).catch(() =>
+                            setLeadActionError({ leadId: lead.id, message: 'Could not open that link.' }))} />
+                      ) : null}
+                      <View style={styles.cardHeader}>
+                        {!isMine ? (
+                          <Button label={lead.iAmInterested ? "I'm interested ✓" : "I'm interested"} variant="secondary"
+                            disabledReason={leadBusyReason}
+                            onPress={() => void runLeadAction(lead.id, () => toggleInterest(lead.id, !lead.iAmInterested))} />
+                        ) : null}
+                        <Text style={styles.cardSubtitle}>
+                          {lead.interestedCount} {lead.interestedCount === 1 ? 'person' : 'people'} interested
+                        </Text>
+                      </View>
+                      {isMine ? (
+                        <>
+                          {lead.interestedMembers.length === 0 ? (
+                            <Text style={styles.cardSubtitle}>No one has said they're interested yet.</Text>
+                          ) : lead.interestedMembers.map(({ memberId, referred }) => (
+                            <View key={memberId} style={styles.cardHeader}>
+                              <Text style={styles.cardSubtitle}>{memberName(memberId)}</Text>
+                              {lead.canRefer ? (
+                                <Button label={referred ? 'Referral sent ✓' : 'Referral sent'} variant="secondary"
+                                  disabledReason={referred ? 'Already marked.' : leadBusyReason}
+                                  onPress={() => void runLeadAction(lead.id, () => markReferral(lead.id, memberId))} />
+                              ) : null}
+                            </View>
+                          ))}
+                          <Button label="Delete lead" variant="secondary" disabledReason={leadBusyReason}
+                            onPress={() => Alert.alert('Delete this lead?',
+                              'Squadmates will no longer see it. Referrals already given are kept.', [
+                                { text: 'Cancel', style: 'cancel' },
+                                { text: 'Delete', style: 'destructive', onPress: () => void runLeadAction(lead.id, () => removeLead(lead.id)) },
+                              ])} />
+                        </>
+                      ) : null}
+                      {leadActionError?.leadId === lead.id ? (
+                        <Text accessibilityRole="alert" style={styles.error}>{leadActionError.message}</Text>
+                      ) : null}
+                    </View>
+                  );
+                });
+              })()}
             </Card>
 
             <View style={styles.cardHeader}>
@@ -583,6 +735,14 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: radii.xl,
     padding: spacing.lg,
     gap: spacing.xs,
+  },
+  leadCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    gap: spacing.sm,
   },
   feedMessage: {
     color: colors.text,
