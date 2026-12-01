@@ -4,9 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useEffectEvent, useM
 import { Alert, AppState, Linking } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { useGame } from '@/context/GameContext';
 import { mergeChatReminders } from '@/game/logDuplicates';
 import { followUpTime, snoozeFollowUp } from '@/game/followUp';
-import { listMyApplications, listMyCoffeeChats, markCoffeeChatThankYouSent, type Application, type CoffeeChat } from '@/repo/logsRepo';
+import { listApplicationReminderEntries, listCoffeeChatReminderEntries, markCoffeeChatThankYouSent, type Application, type CoffeeChat } from '@/repo/logsRepo';
 import {
   configureFollowUpNotifications, followUpNotificationPort, getFollowUpPermission,
   requestFollowUpPermission, supportsFollowUpNotifications, type FollowUpPermission,
@@ -19,7 +20,7 @@ type FollowUpData = {
   reminders: FollowUpReminder[];
   applicationReminders: ApplicationFollowUp[];
 };
-type ChatDetails = Pick<CoffeeChat, 'id' | 'userId' | 'personName' | 'company' | 'notes' | 'thankYouSent'>;
+type ChatDetails = Pick<CoffeeChat, 'id' | 'userId' | 'personName' | 'company' | 'notes' | 'thankYouSent' | 'squadIds'>;
 
 const defaults: FollowUpData = { enabled: true, defaultTime: '09:00', reminders: [], applicationReminders: [] };
 // Keep the existing key so the saved switch value and coffee chat reminders carry over.
@@ -43,6 +44,7 @@ function readData(userId: string): FollowUpData {
 }
 
 type FollowUpContextValue = FollowUpData & {
+  journeyReminders: FollowUpReminder[];
   permission: FollowUpPermission;
   error: string | null;
   askPermission: () => Promise<void>;
@@ -53,9 +55,9 @@ type FollowUpContextValue = FollowUpData & {
   removeReminder: (chatId: string) => void;
   syncApplicationReminder: (id: string, application?: Application) => void;
   mergeLogReminders: (entry: Application | CoffeeChat, removed: string[], beforeMerge?: FollowUpReminder[]) => void;
-  markDone: (chatId: string) => Promise<void>;
-  updateJourneyNudge: (chatId: string, at: string, action: 'snooze' | 'dismiss') => void;
-  clearReminders: () => void;
+  markDone: (squadId: string, chatId: string) => Promise<void>;
+  updateJourneyNudge: (squadId: string, chatId: string, at: string, action: 'snooze' | 'dismiss') => void;
+  clearReminders: (squadId: string) => void;
   refreshNotifications: () => void;
   refreshSavedChats: () => Promise<void>;
 };
@@ -65,6 +67,8 @@ const FollowUpContext = createContext<FollowUpContextValue | null>(null);
 export function FollowUpProvider({ children }: { children: ReactNode }) {
   const { session, isLoading, sessionError } = useAuth();
   const userId = session?.user.id ?? null;
+  const { profile } = useGame();
+  const squadId = profile?.squadId;
   const account = useRef(userId);
   const [saved, setSaved] = useState<{ userId: string; data: FollowUpData } | null>(null);
   const [permission, setPermission] = useState<FollowUpPermission>('unknown');
@@ -137,7 +141,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     try {
       const snapshot = new Map(readData(userId).reminders.map((row) => [row.chatId, JSON.stringify(row)]));
       if (snapshot.size === 0) return;
-      const chats = new Map((await listMyCoffeeChats(userId)).map((row) => [row.id, row]));
+      const chats = new Map((await listCoffeeChatReminderEntries(userId)).map((row) => [row.id, row]));
       if (account.current !== userId) return;
       write((current) => {
         let changed = false;
@@ -149,9 +153,10 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
             changed = true;
             return [];
           }
-          if (row.name === chat.personName && row.company === chat.company && row.note === chat.notes) return [row];
+          if (row.name === chat.personName && row.company === chat.company && row.note === chat.notes
+            && row.squadIds?.join() === chat.squadIds.join()) return [row];
           changed = true;
-          return [{ ...row, name: chat.personName, company: chat.company, note: chat.notes }];
+          return [{ ...row, name: chat.personName, company: chat.company, note: chat.notes, squadIds: chat.squadIds }];
         });
         return changed ? { ...current, reminders } : current;
       });
@@ -164,7 +169,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     const version = ++applicationVersion.current;
     try {
-      const applications = await listMyApplications(userId);
+      const applications = await listApplicationReminderEntries(userId);
       if (account.current !== userId || applicationVersion.current !== version) return;
       const applicationReminders = applicationFollowUps(applications);
       write((current) => JSON.stringify(applicationReminders) === JSON.stringify(current.applicationReminders)
@@ -208,7 +213,7 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
             && !current.reminders.some((saved) => saved.chatId === row.chatId));
           const reminders = mergeChatReminders([...current.reminders, ...restored], entry.id, removed);
           return { ...current, reminders: reminders.map((row) => row.chatId === entry.id
-            ? { ...row, name: entry.personName, company: entry.company, note: entry.notes }
+            ? { ...row, name: entry.personName, company: entry.company, note: entry.notes, squadIds: entry.squadIds }
             : row) };
         });
       }
@@ -264,20 +269,28 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
       const remaining = current.reminders.filter((row) => row.chatId !== chat.id);
       if (chat.thankYouSent) return { ...current, reminders: remaining };
       return { ...current, reminders: [...remaining, {
-        userId: chat.userId, chatId: chat.id, at: nextTime,
+        userId: chat.userId, chatId: chat.id, at: nextTime, squadIds: chat.squadIds,
         name: chat.personName, company: chat.company, note: chat.notes,
         nudgeDismissed: existing?.at === nextTime ? existing.nudgeDismissed : undefined,
+        nudges: existing?.at === nextTime ? existing.nudges : undefined,
       }] };
     });
   }
 
-  function updateJourneyNudge(chatId: string, at: string, action: 'snooze' | 'dismiss') {
+  function updateJourneyNudge(targetSquad: string, chatId: string, at: string, action: 'snooze' | 'dismiss') {
     write((current) => {
-      const reminder = current.reminders.find((row) => row.chatId === chatId && row.at === at);
+      const reminder = current.reminders.find((row) => row.chatId === chatId && row.squadIds?.includes(targetSquad));
       if (!reminder || !current.enabled) return current;
-      const next = action === 'snooze'
-        ? { ...reminder, at: snoozeFollowUp(new Date(at), 1).toISOString(), nudgeDismissed: false }
-        : { ...reminder, nudgeDismissed: true };
+      const previous = reminder.nudges?.[targetSquad];
+      if ((previous?.at ?? reminder.at) !== at) return current;
+      const nextTime = action === 'snooze' ? snoozeFollowUp(new Date(at), 1).toISOString() : at;
+      const next = {
+        ...reminder,
+        // The phone notification follows the only membership's snooze. A multi-squad
+        // nudge can be snoozed independently while the underlying reminder stays saved.
+        at: reminder.squadIds?.length === 1 ? nextTime : reminder.at,
+        nudges: { ...reminder.nudges, [targetSquad]: { at: nextTime, dismissed: action === 'dismiss' } },
+      };
       return { ...current, reminders: current.reminders.map((row) => row === reminder ? next : row) };
     });
   }
@@ -289,20 +302,37 @@ export function FollowUpProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  const reminders = useMemo(() => data.reminders.filter((row) => squadId && row.squadIds?.includes(squadId)),
+    [data.reminders, squadId]);
+  const journeyReminders = useMemo(() => reminders.map((row) => {
+    const nudge = squadId ? row.nudges?.[squadId] : undefined;
+    return { ...row, at: nudge?.at ?? row.at, nudgeDismissed: nudge?.dismissed ?? row.nudgeDismissed };
+  }), [reminders, squadId]);
+
   return (
     <FollowUpContext.Provider value={{
-      ...data, permission, error: loaded.error ?? notificationError,
+      ...data, reminders, journeyReminders, permission, error: loaded.error ?? notificationError,
       askPermission, openSettings, refreshNotifications, refreshSavedChats, updateReminder, removeReminder, syncApplicationReminder, mergeLogReminders, updateJourneyNudge,
-      markDone: async (chatId) => {
+      markDone: async (targetSquad, chatId) => {
         if (!userId) return;
-        await markCoffeeChatThankYouSent(userId, chatId);
+        await markCoffeeChatThankYouSent(userId, targetSquad, chatId);
         removeReminder(chatId);
       },
       setEnabled: (enabled) => write((current) => ({ ...current, enabled })),
       setDefaultTime: (defaultTime) => write((current) => ({ ...current, defaultTime })),
-      clearReminders: () => {
-        applicationVersion.current += 1;
-        write((current) => ({ ...current, reminders: [], applicationReminders: [] }));
+      clearReminders: (targetSquad) => {
+        write((current) => ({
+          ...current,
+          reminders: current.reminders.flatMap((row) => {
+            if (!row.squadIds?.includes(targetSquad)) return [row];
+            const remaining = row.squadIds.filter((id) => id !== targetSquad);
+            if (!remaining.length) return [];
+            const nudges = { ...row.nudges };
+            delete nudges[targetSquad];
+            return [{ ...row, squadIds: remaining, nudges }];
+          }),
+        }));
+        void refreshSavedApplications();
       },
     }}>
       {children}

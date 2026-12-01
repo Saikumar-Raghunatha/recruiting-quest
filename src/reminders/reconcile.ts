@@ -10,6 +10,8 @@ export type FollowUpReminder = {
   company: string;
   note: string | null;
   nudgeDismissed?: boolean;
+  squadIds?: string[];
+  nudges?: Record<string, { at: string; dismissed: boolean }>;
 };
 
 export type ApplicationFollowUp = {

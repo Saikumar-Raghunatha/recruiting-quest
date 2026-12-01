@@ -76,6 +76,11 @@ function formatDate(dateString: string): string {
 }
 
 export default function LogScreen() {
+  const { profile } = useGame();
+  return <MembershipLog key={`${profile?.id}:${profile?.squadId}`} squadId={profile?.squadId ?? null} />;
+}
+
+function MembershipLog({ squadId }: { squadId: string | null }) {
   const styles = useStyles();
   const { colors } = useAppTheme();
   const { session } = useAuth();
@@ -83,7 +88,7 @@ export default function LogScreen() {
   const { focusFollowUps } = useLocalSearchParams<{ focusFollowUps?: string }>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastFollowUpLink = useRef<string | undefined>(undefined);
-  const { reminders, mergeLogReminders, removeReminder, syncApplicationReminder } = useFollowUps();
+  const { reminders, mergeLogReminders, removeReminder, syncApplicationReminder, refreshSavedChats } = useFollowUps();
   const { refresh } = useGame();
   const [reviewingDuplicates, setReviewingDuplicates] = useState(false);
 
@@ -111,13 +116,13 @@ export default function LogScreen() {
 
   // Refetch on focus and ignore responses after the tab closes or the account changes.
   useFocusEffect(useCallback(() => {
-    if (!session) return;
+    if (!session || !squadId) return;
     let current = true;
     setError(null);
     void Promise.all([
-      listMyApplications(session.user.id),
-      listMyCoffeeChats(session.user.id),
-      listMyInterviews(session.user.id),
+      listMyApplications(session.user.id, squadId),
+      listMyCoffeeChats(session.user.id, squadId),
+      listMyInterviews(session.user.id, squadId),
     ])
       .then(([apps, chats, interviewRows]) => {
         if (!current) return;
@@ -129,7 +134,7 @@ export default function LogScreen() {
         if (current) setError(userFacingMessage(err, 'Could not load your log. Open the Log tab again to retry.'));
       });
     return () => { current = false; };
-  }, [session?.user.id]));
+  }, [session?.user.id, squadId]));
 
   function openEntry(kind: LogEntryKind, id?: string) {
     router.push({ pathname: '/log-entry', params: id ? { kind, id } : { kind } });
@@ -162,22 +167,26 @@ export default function LogScreen() {
   ];
 
   async function deleteDuplicate(kind: DuplicateReviewGroup['kind'], id: string) {
+    if (!squadId) return;
     if (kind === 'application') {
-      await deleteApplication(id);
-      syncApplicationReminder(id);
+      if (await deleteApplication(id, squadId)) syncApplicationReminder(id);
       setApplications((rows) => rows?.filter((row) => row.id !== id) ?? null);
     } else {
-      await deleteCoffeeChat(id);
+      const removed = await deleteCoffeeChat(id, squadId);
       setCoffeeChats((rows) => rows?.filter((row) => row.id !== id) ?? null);
-      try { removeReminder(id); } catch { setError('Entry deleted. Reopen the app to sync its reminder.'); }
+      try {
+        if (removed) removeReminder(id);
+        else void refreshSavedChats();
+      } catch { setError('Entry deleted. Reopen the app to sync its reminder.'); }
     }
     void refresh();
   }
 
   async function mergeDuplicates(kind: DuplicateReviewGroup['kind'], keeper: string, removed: string[]) {
+    if (!squadId) return;
     const ids = new Set([keeper, ...removed]);
     const before = kind === 'coffee_chat' ? reminders.filter((row) => ids.has(row.chatId)) : [];
-    const result = await mergeLogEntries(kind, keeper, removed, before.length > 0);
+    const result = await mergeLogEntries(kind, keeper, removed, before.length > 0, squadId);
     if (result.kind === 'application') {
       setApplications((rows) => rows?.filter((row) => !removed.includes(row.id))
         .map((row) => row.id === keeper ? result.entry : row) ?? null);

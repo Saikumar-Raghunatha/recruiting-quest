@@ -132,7 +132,7 @@ Apply [the multiple squads migration](../supabase/migrations/20261129_squads_mul
 
 ✅ Accept (**two phones, a third test account for succession**):
 - A creates two squads. B opens a shared invite link and confirms the prefilled join on each. Switch between squads and verify their missions, goals, leaderboards, and rosters differ.
-- Assign the same available catalog mission in both squads. B completes it once. Check one credit in each squad, one XP award, and one mission under **My week** with both squad names. An assignment made later does not earn retroactive credit.
+- Assign the same available catalog mission in both squads. B completes it in A. Check a credit and XP in A, and separate unfinished progress in B. **My week** follows the selected squad. An assignment made later does not earn retroactive credit.
 - A cannot leave with B still enrolled until A transfers ownership. Confirm B can then update the squad and remove a member. A can leave while keeping other memberships.
 - Archive a squad as its sole owner. It disappears from the switcher, opens read-only from **Archived squads**, and rejects invite joins. Delete a creator test account in Supabase and verify the longest-standing current human member becomes owner.
 
@@ -261,3 +261,15 @@ Apply [the log duplicates migration](../supabase/migrations/20261201_log_duplica
 - Try the same trimmed, case-insensitive person and company on the same date and a different date. Verify **Cancel** leaves the log unchanged and **Add anyway** saves a visible repeat with no extra per-entry XP or mission progress. Repeat for an application using the same company and role.
 - Tap **Save** twice rapidly, including during a duplicate warning. Verify one save and one reward at most.
 - Open **Review duplicate entries** in Log. Cancel a delete and a merge, then merge a group with notes and a pending reminder. Verify the most complete entry remains with missing details filled, and verify the reminder follows it. Delete another duplicate after confirming and check the remaining record and its progress.
+
+
+### Step 12 follow-up – Membership progress isolation
+
+Apply [the membership progress migration](../supabase/migrations/20261201_membership_progress.sql) after the log duplicates migration.
+
+✅ Accept on two demo phones
+
+- On Phone B, join two squads. In Squad A, complete Foundation and log two distinct coffee chats followed by an application. Check Apply opens after the chats and Interview opens after the application. Switch to Squad B. Check its Journey, mission labels and counts, stage locks, XP, streak, Me badges, Stats, and follow-up nudge. Switch back and check A’s progress is still there.
+- In A, save an application and a coffee chat with the default tag. Check they appear in A only. Then explicitly tick both squads for new entries. Check both memberships count each entry once. Change the application to Interviewing, toggle away, and change back. Check one +40 XP award in each membership. Reach the daily cap in one squad and verify another tagged log can still earn XP in the other.
+- On Phone A, use a squadmate account that only shares one squad with Phone B. Check that only the logs explicitly tagged to the shared squad feed its roster and goal meter. On an upgraded test account, verify legacy logs still count privately and do not add to the shared meter.
+- Leave one squad from Phone B, switch to the remaining squad, and confirm its progress is unchanged. Rejoin using the invite and check the previous membership’s progress returns. Remove a multi-tagged log from one squad and check the other still has it.

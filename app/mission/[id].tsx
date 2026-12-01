@@ -81,7 +81,8 @@ export default function MissionDetailScreen() {
     getSavedResumeUrl,
     requestApproval,
   } = useGame();
-  const { squad, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
+  const { squad, squads, members, myRequests: requests, isLoading: isSquadLoading } = useSquad();
+  const squadName = squads.find(({ id: squadId }) => squadId === profile?.squadId)?.name;
 
   const mission: UserMission | undefined = missions.find((candidate) => candidate.id === id);
   const isApplicationMission = mission?.templateKey === APPLICATION_TAILORING_MISSION;
@@ -95,17 +96,17 @@ export default function MissionDetailScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!resumeOwnerId) return;
+      if (!resumeOwnerId || !mission) return;
       let current = true;
       setSavedResume(null);
-      void getSavedResumeUrl(resumeOwnerId).then(
+      void getSavedResumeUrl(resumeOwnerId, mission.squadId).then(
         (url) => { if (current) setSavedResume({ userId: resumeOwnerId, url: url ?? undefined }); },
         (err) => {
           if (current) setSavedResume({ userId: resumeOwnerId, error: userFacingMessage(err, 'Could not load the saved résumé link.') });
         },
       );
       return () => { current = false; };
-    }, [getSavedResumeUrl, resumeOwnerId, resumeRead]),
+    }, [getSavedResumeUrl, resumeOwnerId, mission?.squadId, resumeRead]),
   );
 
   const [url, setUrl] = useState('');
@@ -163,9 +164,9 @@ export default function MissionDetailScreen() {
         setProgress(current);
         if (currentMission.status !== 'available' || !current.reachedTarget) return;
 
-        const completed = await recomputeLogCountMissions(currentMission.id);
+        const completed = await recomputeLogCountMissions(currentMission.squadId, currentMission.id);
         if (completed.length > 0) {
-          await processEvent(completed.map((earned) => ({ kind: 'mission', mission: earned })));
+          await processEvent(completed.map((earned) => ({ kind: 'mission', mission: earned })), currentMission.squadId);
         }
       } catch (error) {
         if (focused) setProgressError(userFacingMessage(error, 'Could not check your application progress.'));
@@ -286,6 +287,7 @@ export default function MissionDetailScreen() {
   return (
     <StackScrollView contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>{displayTitle}</Text>
+      {squadName ? <Text style={styles.meta}>{squadName}</Text> : null}
       {missionsError ? <Text style={styles.error}>{missionsError}</Text> : null}
 
       <View style={styles.metaRow}>

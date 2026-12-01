@@ -27,7 +27,7 @@ export default function JourneyScreen() {
   const router = useRouter();
   const { followUpNudge } = useLocalSearchParams<{ followUpNudge?: string }>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const { reminders, enabled: followUpsEnabled, refreshSavedChats } = useFollowUps();
+  const { journeyReminders: reminders, enabled: followUpsEnabled, refreshSavedChats } = useFollowUps();
   const [followUpNow, setFollowUpNow] = useState(Date.now);
   const { due } = getJourneyFollowUps(reminders, followUpsEnabled, followUpNow);
   const oldestFollowUp = due[0];
@@ -134,7 +134,7 @@ export default function JourneyScreen() {
         </View>
 
         {oldestFollowUp ? (
-          <FollowUpNudgeCard key={`${oldestFollowUp.chatId}:${oldestFollowUp.at}`}
+          <FollowUpNudgeCard squadId={profile?.squadId ?? ''} key={`${profile?.squadId}:${oldestFollowUp.chatId}:${oldestFollowUp.at}`}
             reminder={oldestFollowUp} more={due.length - 1}
             onDraft={() => router.push({ pathname: '/log-entry',
               params: { kind: 'coffee_chat', id: oldestFollowUp.chatId, reminder: '1' } })}

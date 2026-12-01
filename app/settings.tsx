@@ -129,13 +129,15 @@ function AccountSettings() {
   }
 
   function confirmReset() {
-    Alert.alert('Reset your progress?', 'This clears your recruiting logs, mission progress, XP, and badges. Your account and squads stay.', [
+    if (!profile?.squadId) return;
+    const squadId = profile.squadId;
+    Alert.alert('Reset your progress?', 'This clears your recruiting logs, mission progress, XP, and badges for the selected squad. Your account and squads stay.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Reset progress', style: 'destructive', onPress: () => void run('data', async () => {
         await resetMyProgress();
         void refresh();
         try {
-          followUps.clearReminders();
+          followUps.clearReminders(squadId);
         } catch {
           return 'Progress reset. Could not clear local follow-up reminders. Restart the app to sync the reminders.';
         }

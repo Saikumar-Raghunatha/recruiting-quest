@@ -92,11 +92,11 @@ describe('persisting log stage unlocks', () => {
   test('opens only locked base missions and reports the stages changed by this write', async () => {
     jest.mocked(listMyCoffeeChats).mockResolvedValue([{ personName: 'Ada', company: 'One' } as CoffeeChat, { personName: 'Bex', company: 'Two' } as CoffeeChat]);
     jest.mocked(listMyApplications).mockResolvedValue([{ company: 'One', role: 'Analyst' } as Application]);
-    const result = await reconcileLogStageUnlocks(userId, journey() as UserMission[]);
+    const result = await reconcileLogStageUnlocks(userId, 'squad', journey() as UserMission[]);
     expect(update.update).toHaveBeenCalledWith({ status: 'available' });
-    expect(update.eq.mock.calls).toEqual([['user_id', userId], ['source', 'base'], ['status', 'locked']]);
+    expect(update.eq.mock.calls).toEqual([['user_id', userId], ['squad_id', 'squad'], ['source', 'base'], ['status', 'locked']]);
     expect(update.in).toHaveBeenCalledWith('stage', [3, 4]);
-    expect(setCurrentStage).toHaveBeenCalledWith(userId, 4);
+    expect(setCurrentStage).toHaveBeenCalledWith(userId, 'squad', 4);
     expect(result.unlocked).toEqual([3, 4]);
     expect(result.missions.map(({ status }) => status)).toEqual(['available', 'available', 'available']);
   });
@@ -105,7 +105,7 @@ describe('persisting log stage unlocks', () => {
     jest.mocked(listMyCoffeeChats).mockResolvedValue([{ personName: 'Ada', company: 'One' } as CoffeeChat, { personName: 'Bex', company: 'Two' } as CoffeeChat]);
     jest.mocked(listMyApplications).mockResolvedValue([{ company: 'One', role: 'Analyst' } as Application]);
     update.select.mockResolvedValue({ data: [], error: null });
-    const result = await reconcileLogStageUnlocks(userId, journey() as UserMission[]);
+    const result = await reconcileLogStageUnlocks(userId, 'squad', journey() as UserMission[]);
     expect(result.unlocked).toEqual([]);
     expect(result.missions.map(({ status }) => status)).toEqual(['available', 'available', 'available']);
   });
@@ -114,7 +114,7 @@ describe('persisting log stage unlocks', () => {
     jest.mocked(listMyCoffeeChats).mockResolvedValue([]);
     jest.mocked(listMyApplications).mockResolvedValue([]);
     const missions = journey('available', 'available', 'completed') as UserMission[];
-    const result = await reconcileLogStageUnlocks(userId, missions);
+    const result = await reconcileLogStageUnlocks(userId, 'squad', missions);
     expect(result.unlocked).toEqual([]);
     expect(result.missions).toBe(missions);
     expect(update.update).not.toHaveBeenCalled();

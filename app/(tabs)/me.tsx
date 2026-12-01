@@ -47,7 +47,9 @@ export default function MeScreen() {
     runRecommendationEngine,
   } = useGame();
 
-  const [earnedBadgeKeys, setEarnedBadgeKeys] = useState<string[] | null>(null);
+  const squadId = profile?.squadId;
+  const [badges, setBadges] = useState<{ squadId: string; userId: string; keys: string[] } | null>(null);
+  const earnedBadgeKeys = badges?.squadId === squadId && badges?.userId === session?.user.id ? badges?.keys ?? null : null;
   const [badgeError, setBadgeError] = useState<string | null>(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [isAddingTestApps, setIsAddingTestApps] = useState(false);
@@ -57,16 +59,16 @@ export default function MeScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshProfile();
-      if (!session) return;
+      if (!session || !squadId) return;
       let current = true;
       setBadgeError(null);
-      void listMyBadgeKeys(session.user.id)
-        .then((keys) => { if (current) setEarnedBadgeKeys(keys); })
+      void listMyBadgeKeys(session.user.id, squadId)
+        .then((keys) => { if (current) setBadges({ squadId, userId: session.user.id, keys }); })
         .catch((error) => {
           if (current) setBadgeError(userFacingMessage(error, 'Could not load your badges. Try again.'));
         });
       return () => { current = false; };
-    }, [refreshProfile, session?.user.id, profile?.xpTotal]),
+    }, [refreshProfile, session?.user.id, squadId, profile?.xpTotal]),
   );
 
   async function handleUnlockAllStages() {
@@ -89,14 +91,14 @@ export default function MeScreen() {
    * recommendation engine so R1 ("≥ 15 applications, < 10% response rate") fires right away.
    */
   async function handleAddTestApplications() {
-    if (!session) return;
+    if (!session || !squadId) return;
     setDevToolsMessage(null);
     setIsAddingTestApps(true);
     try {
-      await createTestApplications(session.user.id, 15);
-      const completedMissions = await recomputeLogCountMissions();
+      await createTestApplications(squadId, 15);
+      const completedMissions = await recomputeLogCountMissions(squadId);
       if (completedMissions.length > 0) {
-        await processEvent(completedMissions.map((mission) => ({ kind: 'mission' as const, mission })));
+        await processEvent(completedMissions.map((mission) => ({ kind: 'mission' as const, mission })), squadId);
       } else {
         await runRecommendationEngine();
       }

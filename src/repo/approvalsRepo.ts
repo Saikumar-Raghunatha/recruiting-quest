@@ -114,7 +114,7 @@ export async function createRequest(
   attachmentUrl: string | null,
 ): Promise<ConfirmationRequest> {
   const isResumeFeedback = mission.templateKey === 'S1_RESUME_FEEDBACK';
-  const reviewUrl = isResumeFeedback ? await getSavedResumeUrl(requesterId) : attachmentUrl;
+  const reviewUrl = isResumeFeedback ? await getSavedResumeUrl(requesterId, squadId) : attachmentUrl;
   if (isResumeFeedback && !reviewUrl) throw new UserFacingError('Add your résumé first.');
 
   const [members, allRequests] = await Promise.all([listSquadMembers(squadId), listForSquad(squadId)]);
@@ -197,13 +197,23 @@ export async function respond(
   return toConfirmationRequest(data as ConfirmationRequestRow);
 }
 
+/** A reviewer can reuse proof only from the squad requested for that review. */
+export async function getReviewResumeUrl(requestId: string, squadId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('review_resume_url', { request_id: requestId, target_squad: squadId });
+  if (error) {
+    logSupabaseError('approvalsRepo.getReviewResumeUrl', error);
+    throw new UserFacingError('Could not load the saved résumé link.');
+  }
+  return typeof data === 'string' ? data : null;
+}
+
 /** Every request `userId` has reviewed, approved or rejected — the SQUAD_HELPER badge's
  * `reviewsCompleted` count (docs/05 §5). Not capped the way the +15 XP is (docs/05 §2). */
-export async function countMyReviews(userId: string): Promise<number> {
+export async function countMyReviews(userId: string, squadId: string): Promise<number> {
   const { count, error } = await supabase
     .from('confirmation_requests')
     .select('id', { count: 'exact', head: true })
-    .eq('reviewer_id', userId)
+    .eq('reviewer_id', userId).eq('squad_id', squadId)
     .neq('status', 'pending');
 
   if (error) {

@@ -48,7 +48,7 @@ The 120 XP Stage 3 application mission requires at least 10 logged applications 
 | Daily streak reaches 3 / 7 | 20 / 50 | once per streak run |
 | Weekly streak reaches 2 / 4 | 40 / 100 | once per streak run |
 
-Every XP gain is written as one `xp_events` row with a readable `reason`. `profiles.xp_total` is the sum. Application status awards persist across edits, status changes, and deletion followed by re-adding the same normalized company and role. Duplicate review keeps the historical XP ledger. Previously earned rejection XP remains in the ledger.
+Every XP gain is written as one `xp_events` row with a readable `reason`. `membership_progress.xp_total` summarizes that membership’s ledger. The per-entry and review caps apply independently in each membership. Application status awards persist within each membership across edits, status changes, and deletion followed by re-adding the same normalized company and role. Duplicate review keeps the historical XP ledger. Previously earned rejection XP remains in the ledger.
 
 ---
 
@@ -165,7 +165,7 @@ Any squad member other than the requester and the reviewer can tap **Challenge �
 
 ### Shared mission XP
 
-A verified personal mission instance pays its catalog XP once, even when several squads receive credit. The completion transaction snapshots active memberships with a matching assignment and writes one squad credit per match. An approved mission completes when the reviewer approves. Squad credit never supplies a second personal award. The server writes mission XP in the same transaction. **My week** counts the personal completion once and shows each credited squad. Raid rewards still apply to each squad’s own raid.
+A verified mission pays its catalog XP once in its own membership. The completion transaction can credit only that squad. Log-count missions earn shared credit when the squad’s shared logs meet the target. Approved missions complete when the assigned reviewer approves in the request’s squad. **My week** shows the selected membership. Each raid pays into the membership that achieved it.
 
 ## 8. Order of operations (one function: `processEvent`)
 

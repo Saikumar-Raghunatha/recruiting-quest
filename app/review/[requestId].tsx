@@ -15,6 +15,7 @@ import { useGame } from '@/context/GameContext';
 import { useSquad } from '@/context/SquadContext';
 import { APPROVAL_CHECKLISTS } from '@/game/catalog';
 import { getMissionTitle } from '@/game/missionCopy';
+import { getReviewResumeUrl } from '@/repo/approvalsRepo';
 import type { UserMission } from '@/repo/missionsRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -27,7 +28,7 @@ export default function ReviewRequestScreen() {
   const { colors } = useAppTheme();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const router = useRouter();
-  const { profile, aiEnabled, getMissionById, getSavedResumeUrl, processEvent } = useGame();
+  const { profile, aiEnabled, getMissionById, processEvent } = useGame();
   const { members, myRequests: requests, respondToRequest, isLoading: isSquadLoading, error: squadError } = useSquad();
 
   const [mission, setMission] = useState<UserMission | null>(null);
@@ -46,16 +47,16 @@ export default function ReviewRequestScreen() {
 
   // Pending requests created before résumé reuse may have an empty attachment.
   useEffect(() => {
-    if (!legacyResumeRequester || !requestId) return;
+    if (!legacyResumeRequester || !requestId || !request) return;
     let current = true;
-    void getSavedResumeUrl(legacyResumeRequester).then(
+    void getReviewResumeUrl(requestId, request.squadId).then(
       (url) => { if (current) setLegacyResume({ requestId, url: url ?? undefined }); },
       (err) => {
         if (current) setLegacyResume({ requestId, error: userFacingMessage(err, 'Could not load the saved résumé link.') });
       },
     );
     return () => { current = false; };
-  }, [getSavedResumeUrl, legacyResumeRequester, requestId]);
+  }, [legacyResumeRequester, requestId, request?.squadId]);
 
   useEffect(() => {
     if (!request) {
@@ -66,7 +67,7 @@ export default function ReviewRequestScreen() {
     let isCurrent = true;
     setError(null);
     setIsLoadingMission(true);
-    getMissionById(request.userMissionId)
+    getMissionById(request.userMissionId, request.squadId)
       .then((result) => {
         if (isCurrent) setMission(result);
       })
@@ -79,7 +80,7 @@ export default function ReviewRequestScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [request?.userMissionId, getMissionById]);
+  }, [request?.userMissionId, request?.squadId, getMissionById]);
 
   const checklist = mission ? APPROVAL_CHECKLISTS[mission.templateKey] ?? [] : [];
 
@@ -120,7 +121,7 @@ export default function ReviewRequestScreen() {
       });
       router.back();
       // The decision has already saved. Reward failures should not invite a second submission.
-      void processEvent([{ kind: 'review', requestId: request.id }]).catch((error) => {
+      void processEvent([{ kind: 'review', requestId: request.id }], request.squadId).catch((error) => {
         if (__DEV__) console.info('[Review] Could not award review XP:', error);
       });
     } catch (err) {

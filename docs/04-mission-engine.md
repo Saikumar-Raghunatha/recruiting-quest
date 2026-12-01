@@ -38,7 +38,7 @@ S4_REAL_INTERVIEW and S5_LOG_OUTCOME use **approval**, not log_count. They're th
 
 **Stage unlock rules:** Stage 1 starts open. Completing all Stage 1 base missions unlocks Stage 2. While Stage 2 is open, 2 saved coffee chats unlock Stage 3. Once Stage 3 is open, 1 saved application unlocks Stage 4. An earlier saved application counts immediately when Stage 3 opens. Completing all Stage 4 base missions unlocks Stage 5.
 
-Saved log thresholds are configured in `src/game/stageUnlocks.ts`. Opening a stage makes its locked base missions available and advances `profiles.current_stage`. The app catches up existing accounts on load. Deleting logs after an unlock leaves the stage open. The coffee-chat and application missions use their own completion targets and XP.
+Saved log thresholds are configured in `src/game/stageUnlocks.ts`. Opening a stage makes its locked base missions available and advances `membership_progress.current_stage` for the selected squad. The app catches up each membership on load using only its attributed logs. Deleting logs after an unlock leaves the stage open. The coffee-chat and application missions use their own completion targets and XP.
 
 **How log_count progress is counted:**
 - **Base missions** count saved entries of the required kind. Applications count once per trimmed, case-insensitive company and role. Coffee chats count once per matching person and company. A tailored application pair counts toward the tailoring goal if any saved record in the pair has a nonblank note.

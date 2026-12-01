@@ -25,6 +25,7 @@ export type MissionSource = 'base' | 'recommended';
 export type UserMission = {
   id: string;
   userId: string;
+  squadId: string;
   templateKey: string;
   stage: number;
   title: string;
@@ -50,6 +51,7 @@ export type UserMission = {
 type UserMissionRow = {
   id: string;
   user_id: string;
+  squad_id: string;
   template_key: string;
   stage: number;
   title: string;
@@ -73,6 +75,7 @@ function toUserMission(row: UserMissionRow): UserMission {
   return {
     id: row.id,
     userId: row.user_id,
+    squadId: row.squad_id,
     templateKey: row.template_key,
     stage: row.stage,
     title: row.title,
@@ -93,9 +96,10 @@ function toUserMission(row: UserMissionRow): UserMission {
   };
 }
 
-export function baseMissionRows(userId: string) {
+export function baseMissionRows(userId: string, squadId: string) {
   return BASE_MISSIONS.map((template) => ({
     user_id: userId,
+    squad_id: squadId,
     template_key: template.key,
     stage: template.stage,
     title: template.title,
@@ -109,28 +113,20 @@ export function baseMissionRows(userId: string) {
   }));
 }
 
-/**
- * Creates the starting journey for a brand-new user: every base mission template
- * (src/game/catalog.ts), Stage 1 `available`, Stages 2–5 `locked` (docs/04 §2).
- * Called once, right after Onboarding creates the profile row. Safe to call again for the
- * same user (e.g. retrying "Start my quest" after a transient failure): it only inserts
- * when the user has no missions yet, instead of creating duplicates every retry.
- */
-export async function createBaseMissions(userId: string): Promise<void> {
-  const { count, error: countError } = await supabase
-    .from('user_missions')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId);
+/** Ensures every base mission exists for this membership, including partial legacy histories. */
+export async function createBaseMissions(userId: string, squadId: string): Promise<void> {
+  const { data, error: readError } = await supabase.from('user_missions')
+    .select('template_key').eq('user_id', userId).eq('squad_id', squadId).eq('source', 'base');
 
-  if (countError) {
-    logSupabaseError('missionsRepo.createBaseMissions (count)', countError);
+  if (readError) {
+    logSupabaseError('missionsRepo.createBaseMissions (read)', readError);
     throw new UserFacingError('Could not set up your missions. Check your connection and try again.');
   }
 
-  if (count && count > 0) return;
-
-  const { error } = await supabase.from('user_missions').insert(baseMissionRows(userId));
-
+  const existing = new Set(data.map(({ template_key }) => template_key));
+  const missing = baseMissionRows(userId, squadId).filter(({ template_key }) => !existing.has(template_key));
+  if (!missing.length) return;
+  const { error } = await supabase.from('user_missions').insert(missing);
   if (error) {
     logSupabaseError('missionsRepo.createBaseMissions (insert)', error);
     throw new UserFacingError('Could not set up your missions. Check your connection and try again.');
@@ -138,11 +134,11 @@ export async function createBaseMissions(userId: string): Promise<void> {
 }
 
 /** Every mission on the signed-in user's journey map, stage first then oldest first. */
-export async function listMyMissions(userId: string): Promise<UserMission[]> {
+export async function listMyMissions(userId: string, squadId: string): Promise<UserMission[]> {
   const { data, error } = await supabase
     .from('user_missions')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('squad_id', squadId)
     .order('stage', { ascending: true })
     .order('created_at', { ascending: true });
 
@@ -176,7 +172,7 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
   const { data, error } = await supabase
     .from('user_missions')
     .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
-    .eq('id', mission.id)
+    .eq('id', mission.id).eq('squad_id', mission.squadId)
     .select('*')
     .single();
 
@@ -186,7 +182,7 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
   }
 
   if (mission.source === 'base') {
-    await unlockNextStageIfComplete(mission.userId, mission.stage);
+    await unlockNextStageIfComplete(mission.userId, mission.squadId, mission.stage);
   }
 
   return toUserMission(data as UserMissionRow);
@@ -200,6 +196,7 @@ export async function completeLinkMission(mission: UserMission, url: string): Pr
  */
 export async function createRecommendedMissions(
   userId: string,
+  squadId: string,
   recommendations: Recommendation[],
 ): Promise<UserMission[]> {
   if (recommendations.length === 0) return [];
@@ -209,6 +206,7 @@ export async function createRecommendedMissions(
     if (!template) throw new Error(`Unknown mission template: ${recommendation.templateKey}`);
     return {
       user_id: userId,
+      squad_id: squadId,
       template_key: template.key,
       stage: template.stage,
       title: template.title,
@@ -242,14 +240,14 @@ export async function createRecommendedMissions(
  * small enough at this app's scale (at most 3 uncompleted recommended missions per user)
  * not to matter. A no-op for an empty list.
  */
-export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<void> {
+export async function updateMissionReasons(squadId: string, updates: ReasonUpdate[]): Promise<void> {
   for (const update of updates) {
     const patch: { reason?: string; rule_id?: RuleId } = {};
     if (update.reason !== undefined) patch.reason = update.reason;
     if (update.ruleId !== undefined) patch.rule_id = update.ruleId;
     if (Object.keys(patch).length === 0) continue;
 
-    const { error } = await supabase.from('user_missions').update(patch).eq('id', update.missionId);
+    const { error } = await supabase.from('user_missions').update(patch).eq('id', update.missionId).eq('squad_id', squadId);
 
     if (error) {
       logSupabaseError('missionsRepo.updateMissionReasons', error);
@@ -259,11 +257,11 @@ export async function updateMissionReasons(updates: ReasonUpdate[]): Promise<voi
 }
 
 /** Saves validated copy without changing the mission or replacing previously saved AI copy. */
-export async function saveMissionAiCopy(userId: string, entries: { id: string; title: string; tip: string }[]): Promise<void> {
+export async function saveMissionAiCopy(userId: string, squadId: string, entries: { id: string; title: string; tip: string }[]): Promise<void> {
   for (const { id, title, tip } of entries) {
     const { error } = await supabase.from('user_missions')
       .update({ ai_title: title, ai_tip: tip })
-      .eq('user_id', userId)
+      .eq('user_id', userId).eq('squad_id', squadId)
       .eq('id', id)
       .is('ai_title', null)
       .is('ai_tip', null);
@@ -278,8 +276,8 @@ export async function saveMissionAiCopy(userId: string, entries: { id: string; t
 /** Any mission visible via RLS (yours or a squadmate's) — the approval flow needs to look
  * up the *requester's* mission on the reviewer's phone, which isn't in that phone's own
  * `listMyMissions` result (docs/08 Step 7). */
-export async function getMissionById(id: string): Promise<UserMission | null> {
-  const { data, error } = await supabase.from('user_missions').select('*').eq('id', id).maybeSingle();
+export async function getMissionById(id: string, squadId: string): Promise<UserMission | null> {
+  const { data, error } = await supabase.from('user_missions').select('*').eq('id', id).eq('squad_id', squadId).maybeSingle();
 
   if (error) {
     logSupabaseError('missionsRepo.getMissionById', error);
@@ -290,12 +288,13 @@ export async function getMissionById(id: string): Promise<UserMission | null> {
 }
 
 // Reads the latest saved evidence from Upload your résumé.
-export async function getSavedResumeUrl(userId: string): Promise<string | null> {
+export async function getSavedResumeUrl(userId: string, squadId: string): Promise<string | null> {
   const { data, error } = await supabase.from('evidence')
     .select('url,user_missions!inner(template_key)')
     .eq('user_id', userId)
     .eq('type', 'link')
     .eq('user_missions.user_id', userId)
+    .eq('user_missions.squad_id', squadId)
     .eq('user_missions.template_key', 'S1_UPLOAD_RESUME')
     .not('url', 'is', null)
     .order('created_at', { ascending: false })
@@ -323,9 +322,9 @@ export async function completeApprovalMission(
   mission: UserMission,
   evidence: { url: string | null; note: string | null },
 ): Promise<UserMission | null> {
-  const current = await getMissionById(mission.id);
+  const current = await getMissionById(mission.id, mission.squadId);
   if (current?.status === 'completed') {
-    if (current.source === 'base') await unlockNextStageIfComplete(current.userId, current.stage);
+    if (current.source === 'base') await unlockNextStageIfComplete(current.userId, current.squadId, current.stage);
     return current;
   }
   if (current?.status !== 'pending_approval') return null;
@@ -349,7 +348,7 @@ export async function completeApprovalMission(
   const { data, error } = await supabase
     .from('user_missions')
     .update({ status: 'completed' satisfies MissionStatus, completed_at: new Date().toISOString() })
-    .eq('id', mission.id)
+    .eq('id', mission.id).eq('squad_id', mission.squadId)
     .eq('status', 'pending_approval')
     .select('*')
     .maybeSingle();
@@ -362,7 +361,7 @@ export async function completeApprovalMission(
   if (!data) return null;
 
   if (mission.source === 'base') {
-    await unlockNextStageIfComplete(mission.userId, mission.stage);
+    await unlockNextStageIfComplete(mission.userId, mission.squadId, mission.stage);
   }
 
   return toUserMission(data as UserMissionRow);
@@ -372,13 +371,13 @@ export async function completeApprovalMission(
  * Foundation and Interview still unlock their next stage through base mission completion.
  * Apply and Interview use the separate log gates in reconcileLogStageUnlocks.
  */
-async function unlockNextStageIfComplete(userId: string, stage: number): Promise<void> {
+async function unlockNextStageIfComplete(userId: string, squadId: string, stage: number): Promise<void> {
   if (stage !== 1 && stage !== 4) return;
 
   const { data, error } = await supabase
     .from('user_missions')
     .select('status')
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('squad_id', squadId)
     .eq('stage', stage)
     .eq('source', 'base');
 
@@ -387,13 +386,13 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
     throw new UserFacingError('Could not check your stage progress. Check your connection and try again.');
   }
 
-  const stageComplete = (data as { status: MissionStatus }[]).every((row) => row.status === 'completed');
+  const stageComplete = data.length > 0 && (data as { status: MissionStatus }[]).every((row) => row.status === 'completed');
   if (!stageComplete) return;
 
   const { error: unlockError } = await supabase
     .from('user_missions')
     .update({ status: 'available' satisfies MissionStatus })
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('squad_id', squadId)
     .eq('stage', stage + 1)
     .eq('source', 'base')
     .eq('status', 'locked');
@@ -403,14 +402,14 @@ async function unlockNextStageIfComplete(userId: string, stage: number): Promise
     throw new UserFacingError('Could not unlock your next stage. Check your connection and try again.');
   }
 
-  await setCurrentStage(userId, stage + 1);
+  await setCurrentStage(userId, squadId, stage + 1);
 }
 
 /**
  * Reads the saved entries and permanently opens any newly eligible log-gated stages.
  * Only the request that changes locked rows reports a new unlock.
  */
-export async function reconcileLogStageUnlocks(userId: string, currentMissions: UserMission[]): Promise<{
+export async function reconcileLogStageUnlocks(userId: string, squadId: string, currentMissions: UserMission[]): Promise<{
   missions: UserMission[];
   counts: StageUnlockCounts | null;
   unlocked: LogUnlockStage[];
@@ -421,7 +420,7 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
   let unlocked: LogUnlockStage[] = [];
   if (missions.some((mission) => mission.source === 'base' && mission.status === 'locked'
     && LOG_STAGE_UNLOCK_RULES.some(({ stage }) => stage === mission.stage))) {
-    const [chats, applications] = await Promise.all([listMyCoffeeChats(userId), listMyApplications(userId)]);
+    const [chats, applications] = await Promise.all([listMyCoffeeChats(userId, squadId), listMyApplications(userId, squadId)]);
     counts = {
       coffeeChats: new Set(chats.map(logDuplicateKey)).size,
       applications: new Set(applications.map(logDuplicateKey)).size,
@@ -430,7 +429,7 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
     if (eligible.length > 0) {
       const { data, error } = await supabase.from('user_missions')
         .update({ status: 'available' satisfies MissionStatus })
-        .eq('user_id', userId)
+        .eq('user_id', userId).eq('squad_id', squadId)
         .eq('source', 'base')
         .eq('status', 'locked')
         .in('stage', eligible)
@@ -441,7 +440,7 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
       }
       unlocked = eligible.filter((stage) => data.some((row) => row.stage === stage));
       const updated = new Set(data.map(({ id }) => id));
-      missions = await listMyMissions(userId).catch(() => currentMissions.map((mission) =>
+      missions = await listMyMissions(userId, squadId).catch(() => currentMissions.map((mission) =>
         updated.has(mission.id) ? { ...mission, status: 'available' as const } : mission));
     }
   }
@@ -450,7 +449,7 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
     0,
   );
   // Repair the profile if an earlier request opened the missions before its profile write finished.
-  const profileAdvanced = latest > 0 && await setCurrentStage(userId, latest).catch(() => false);
+  const profileAdvanced = latest > 0 && await setCurrentStage(userId, squadId, latest).catch(() => false);
   return { missions, counts, unlocked, profileAdvanced };
 }
 
@@ -460,11 +459,11 @@ export async function reconcileLogStageUnlocks(userId: string, currentMissions: 
  * testing without playing through Stage 1–4 first. Only shown when EXPO_PUBLIC_DEV_TOOLS
  * is true (AGENTS.md §7).
  */
-export async function devUnlockAllStages(userId: string): Promise<void> {
+export async function devUnlockAllStages(userId: string, squadId: string): Promise<void> {
   const { error } = await supabase
     .from('user_missions')
     .update({ status: 'available' satisfies MissionStatus })
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('squad_id', squadId)
     .eq('source', 'base')
     .eq('status', 'locked');
 
@@ -473,7 +472,7 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
     throw new UserFacingError('Could not unlock stages. Check your connection and try again.');
   }
 
-  await setCurrentStage(userId, 5);
+  await setCurrentStage(userId, squadId, 5);
 }
 
 /**
@@ -483,13 +482,13 @@ export async function devUnlockAllStages(userId: string): Promise<void> {
 async function entriesForMission(mission: UserMission): Promise<LogProgressEntry[]> {
   switch (mission.logKind) {
     case 'application':
-      return (await listMyApplications(mission.userId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
+      return (await listMyApplications(mission.userId, mission.squadId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case 'coffee_chat':
-      return (await listMyCoffeeChats(mission.userId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
+      return (await listMyCoffeeChats(mission.userId, mission.squadId)).map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case 'interview':
-      return listMyInterviews(mission.userId);
+      return listMyInterviews(mission.userId, mission.squadId);
     case 'offer':
-      return (await listMyApplications(mission.userId))
+      return (await listMyApplications(mission.userId, mission.squadId))
         .filter((row) => row.status === 'offer').map((row) => ({ ...row, duplicateKey: logDuplicateKey(row) }));
     case null:
     case undefined:
@@ -514,11 +513,11 @@ export async function getLogCountProgress(mission: UserMission): Promise<LogProg
  * were just completed (now carrying their final `status`/`completedAt`), so the caller
  * (GameContext's `processEvent`, Step 6) knows to award their XP. Does not award XP itself.
  */
-export async function recomputeLogCountMissions(userId: string, missionId?: string): Promise<UserMission[]> {
+export async function recomputeLogCountMissions(userId: string, squadId: string, missionId?: string): Promise<UserMission[]> {
   const availableMissions = supabase
     .from('user_missions')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('squad_id', squadId)
     .eq('evidence_type', 'log_count')
     .eq('status', 'available');
   if (missionId) availableMissions.eq('id', missionId);
@@ -554,7 +553,7 @@ export async function recomputeLogCountMissions(userId: string, missionId?: stri
     const { error: completeError } = await supabase
       .from('user_missions')
       .update({ status: 'completed' satisfies MissionStatus, completed_at: completedAt })
-      .eq('id', mission.id);
+      .eq('id', mission.id).eq('squad_id', mission.squadId);
 
     if (completeError) {
       logSupabaseError('missionsRepo.recomputeLogCountMissions (complete)', completeError);
@@ -564,7 +563,7 @@ export async function recomputeLogCountMissions(userId: string, missionId?: stri
     completedMissions.push({ ...mission, status: 'completed', completedAt });
 
     if (mission.source === 'base') {
-      await unlockNextStageIfComplete(userId, mission.stage);
+      await unlockNextStageIfComplete(userId, squadId, mission.stage);
     }
   }
 

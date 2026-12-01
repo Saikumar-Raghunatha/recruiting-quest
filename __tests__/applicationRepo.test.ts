@@ -17,10 +17,10 @@ const input: ApplicationInput = {
 };
 
 test('loads older rows with existing fields and safe defaults', async () => {
-  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
+  const query = { select: jest.fn().mockReturnThis(), contains: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
     maybeSingle: jest.fn().mockResolvedValue({ data: legacyRow, error: null }) };
   (supabase.from as jest.Mock).mockReturnValue(query);
-  await expect(getApplication('entry')).resolves.toMatchObject({
+  await expect(getApplication('entry', 'squad')).resolves.toMatchObject({
     jobLink: legacyRow.job_url, tailoringNote: 'Old note', contact: null,
     source: null, deadline: null, followUpAt: null, followUpDone: false,
   });
@@ -34,16 +34,16 @@ test('sends trimmed details and returns the confirmed milestone XP and total', a
   (supabase.rpc as jest.Mock).mockResolvedValue({ data: {
     application: { ...legacyRow, ...details }, milestone_xp: 40, total: 12, status_changed: true, counts_as_new: false,
   }, error: null });
-  await expect(saveApplication('entry', input, true)).resolves.toMatchObject({
+  await expect(saveApplication('entry', input, true, 'squad', null)).resolves.toMatchObject({
     milestoneXp: 40, total: 12, statusChanged: true, countsAsNew: false,
     application: { contact: 'Pat', followUpAt: input.followUpAt, followUpDone: true },
   });
   expect(supabase.rpc).toHaveBeenCalledWith('save_my_application', {
-    entry_id: 'entry', details, allow_duplicate: true, local_timezone: expect.any(String),
+    entry_id: 'entry', details, allow_duplicate: true, selected_squad: 'squad', tagged_squads: null, local_timezone: expect.any(String),
   });
 });
 
 test('reports a duplicate so the caller can ask for confirmation', async () => {
   (supabase.rpc as jest.Mock).mockResolvedValue({ error: { code: '23505', message: 'DUPLICATE_APPLICATION' } });
-  await expect(saveApplication(null, input)).rejects.toBeInstanceOf(DuplicateApplicationError);
+  await expect(saveApplication(null, input, false, 'squad', ['squad'])).rejects.toBeInstanceOf(DuplicateApplicationError);
 });

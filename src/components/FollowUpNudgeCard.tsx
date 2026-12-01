@@ -11,8 +11,9 @@ import type { FollowUpReminder } from '@/reminders/reconcile';
 import { fontSizes, fontWeights, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
 
-export function FollowUpNudgeCard({ reminder, more, onDraft, onMore }: {
+export function FollowUpNudgeCard({ reminder, more, onDraft, onMore, squadId }: {
   reminder: FollowUpReminder;
+  squadId: string;
   more: number;
   onDraft: () => void;
   onMore: () => void;
@@ -28,7 +29,7 @@ export function FollowUpNudgeCard({ reminder, more, onDraft, onMore }: {
   function changeNudge(action: 'dismiss' | 'snooze') {
     if (operation.current) return;
     try {
-      updateJourneyNudge(reminder.chatId, reminder.at, action);
+      updateJourneyNudge(squadId, reminder.chatId, reminder.at, action);
     } catch {
       setMessage(action === 'snooze' ? 'Couldn’t move this reminder. Try again.' : 'Couldn’t dismiss this nudge. Try again.');
     }
@@ -40,7 +41,7 @@ export function FollowUpNudgeCard({ reminder, more, onDraft, onMore }: {
     setPending(true);
     setMessage(null);
     try {
-      await markDone(reminder.chatId);
+      await markDone(squadId, reminder.chatId);
     } catch {
       setMessage('Couldn’t mark the follow-up done. Try again.');
     } finally {

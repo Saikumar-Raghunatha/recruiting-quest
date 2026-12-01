@@ -19,6 +19,8 @@ Status: DRAFT for review (Round 1, topic 2 of 8)
 
 ## 2. Key design choice: what lives in code vs the database
 
+Section 4.15 defines the current ownership and visibility rules for progress. Account-wide progress fields in the original table descriptions are retained for migration history.
+
 | In **code** (TypeScript constants, versioned in Git) | In the **database** (Supabase, per user, synced) |
 |---|---|
 | Stages (5) | Profiles, squads |
@@ -279,7 +281,25 @@ One row per squad and Monday-start week. The primary key `(squad_id, week_start)
 | `squad_missions` | `(squad_id, template_key)` with `assigned_at`. Only the current owner can assign or remove catalog missions. |
 | `squad_mission_credits` | `(squad_id, mission_id)` with the member, template, and server completion time. A credit is a historical receipt. Removing an assignment or membership preserves it. |
 
-A verified personal mission completion resolves against the active squads the user belongs to and their assignments at the time the server accepts completion. For a reviewed mission that time is the approval transaction. Each eligible squad receives one credit. The same transaction writes one personal mission XP event keyed by the personal mission ID and updates the profile totals. The app can display that reward once. The combined **My week** view returns one row per personal completion with the names of its credited squads. Later assignments, joins, and squad switches leave past credits in place. The existing demo sample loader supplies synthetic history and skips squad credit.
+A verified completion updates only the membership that owns the mission instance. The same transaction posts mission XP and gives the squad credit when the mission was assigned and the submitted proof qualifies for sharing. An approval is verified in the request’s squad. **My week** reads the selected membership only. Old cross-squad credit receipts are retained as legacy records and excluded from live counts.
+
+### 4.15 Membership progress and explicit log sharing
+
+| Model | Key and behavior |
+|---|---|
+| `membership_progress` | `(user_id, squad_id)` holds XP, level, highest unlocked stage, current and best streaks, and an archive timestamp. It is private to the member and survives roster removal. Rejoining clears the archive timestamp. |
+| `user_missions`, `evidence`, `confirmation_requests` | A mission belongs to one user and squad. Evidence inherits that scope from its mission. A review uses the same squad as the mission it updates. |
+| `xp_events`, `user_badges`, `streak_freezes`, `application_milestone_claims` | Each is scoped by user and squad. The log and review caps are calculated from that membership’s ledger on the phone’s local date. Status claims deduplicate by normalized application identity and status within a membership, even if a log is deleted and re-added. |
+| `applications`, `coffee_chats`, `interviews` | `squad_ids` determines personal attribution. `shared_squad_ids` determines the subset shared with current squadmates. Application and coffee chat saves apply the finite set of explicit tags in one transaction. Interviews use the selected squad. Deleting a log detaches it from the selected squad and retains other tags. |
+| `squad_mission_credits`, `activity_feed` | Existing progress receipts/feed rows retain their historical data with legacy flags. Active credit is issued only in the mission’s own squad and only when a log-count mission also qualifies using shared logs. |
+| Squad roster and goal | The roster projection uses shared XP and activities. The scheduled goal remains squad-owned. Its weekly application count and payout use explicitly shared applications for current squad members in the Austin week. |
+| Device follow-up data | Keep one phone notification per saved log. Journey filters to the active membership and stores nudge dismissals and snoozes by squad. The underlying follow-up and its completion are properties of the physical log. |
+
+**Access:** Personal progress and ledger rows are owner-readable. The assigned reviewer can read the mission routed for their review. Log visibility requires a matching shared tag and current shared membership. Private application details remain accessible through the owner view. Use the scoped save and payout functions to update progress.
+
+**Existing project:** In SQL Editor, apply [20261201_membership_progress.sql](../supabase/migrations/20261201_membership_progress.sql) after [20261201_log_duplicates.sql](../supabase/migrations/20261201_log_duplicates.sql). The migration assigns prior personal history to the selected roster membership, or the only membership. If an account has several memberships and the stored pointer is missing or invalid, it uses the most recently joined active membership, breaking ties by squad ID. There is no past selection history in the old schema. Rows for accounts without a roster membership are retained in legacy storage. Other memberships start at Stage 1 with no XP, streaks, or log progress. Legacy logs have empty sharing tags. Replays leave the first attribution in place. A pending review outside the receiving squad remains a historical row, and the receiving mission becomes available for a new review.
+
+**New project:** Run `supabase/schema.sql` once. The migration is included. Use the updated app with the upgraded database because scoped RPCs replace the account-wide endpoints.
 
 ---
 
@@ -306,11 +326,12 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 | squad_missions | members of that squad | owner through the assignment RPC |
 | squad_mission_credits | the credited member and squad members | written by the completion transaction |
 | squad_weekly_goals | members of that squad | current owner schedules changes through the settings function |
-| profiles | yourself + your squadmates | only your own row. Squad membership is assigned by the create/join functions. |
-| user_missions, evidence, coffee_chats, interviews, user_badges | yourself + squadmates (needed for squad progress) | only your own rows |
+| profiles | account identity and preferences for yourself and your squadmates | edit your own identity and preferences. Squad selection uses membership RPCs. |
+| user_missions, evidence, user_badges | yourself, plus the assigned reviewer’s specific mission and proof | only your own rows in an active membership or an authorized review transaction |
+| coffee_chats, interviews | yourself and current squadmates in explicitly tagged squads | scoped log operations |
 | applications | yourself and active squadmates can read identifiers, company, role, status, and applied date. Owners read full rows through `my_applications`. | only your own rows |
 | confirmation_requests | your squad | requester creates; **only the assigned reviewer** can set approved/rejected (with comment); any squad member except the requester and reviewer can set the flag (Should item) |
-| xp_events | yourself + squadmates | only your own 1–500 XP individual awards. Raid awards are reserved for the payout function. |
+| xp_events | yourself | scoped server award functions |
 | activity_feed | your squad | any squad member can add a row for their own activity. The payout function writes `raid_complete`. |
 | weekly_raid_payouts | database only | database only |
 
@@ -320,9 +341,9 @@ Weeks start on Monday. Personal stats use the phone’s local date. Squad raid p
 
 **Editing squad settings.** `update_squad_settings` locks the squad alongside joins. A limit applies immediately if it fits the roster, and `null` removes it. Goals still take effect the following Monday in Austin time.
 
-**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It reuses a matching legacy +100 XP award once when it can attribute it to the member’s current squad. `sync_my_xp()` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
+**Weekly raid payout:** `claim_weekly_raid(raid_squad_id)` uses the signed-in caller’s membership, the effective goal, and applications logged for the server’s current Austin week. It records the weekly claim, credits every current member, refreshes their XP totals and levels, and posts one raid feed item in one transaction. It preserves existing raid claims. `sync_my_xp(target_squad)` keeps individual event writes consistent with raid credits by refreshing the signed-in member’s total under the same profile row lock.
 
-**Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset deletes only the caller's progress and recreates their base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
+**Sample history and reset:** `load_my_sample_history` and `reset_my_progress` require the authenticated account to match the requested account. Both lock its profile before writing. Load atomically saves the history, skips existing completed missions, and persists the rebuilt counters and badges with the marker. Reset clears the caller’s selected membership and recreates its base missions in the same transaction. Squad membership, settings, and other members' personal history and rewards stay in place.
 
 Use `supabase/schema.sql` for a new project. On an existing project, run any pending migrations in order in the Supabase SQL Editor. Apply [weekly raid](../supabase/migrations/20261127_weekly_raid.sql), then [sample history](../supabase/migrations/20261128_sample_history.sql), then [application tailoring](../supabase/migrations/20261129_application_tailoring.sql) and [squad settings](../supabase/migrations/20261129_squad_settings.sql), followed by [optional squad size](../supabase/migrations/20261129_squad_size_optional.sql). Then run [multiple squads](../supabase/migrations/20261129_squads_multiple.sql) and [streak rules](../supabase/migrations/20261129_streak_rules.sql). It backfills the existing squad pointers as memberships, using the earliest recorded join activity when available. The optional-size migration clears existing limits of four once because the old schema did not record whether four was a preset or a chosen value. It preserves other limits and all weekly goals. Apply [application details](../supabase/migrations/20261130_application_details.sql) after the earlier migrations to upgrade application reads and enable the new form. Then apply [log duplicates](../supabase/migrations/20261201_log_duplicates.sql) after the coffee chat details migration to enable duplicate confirmation and manual cleanup.
 

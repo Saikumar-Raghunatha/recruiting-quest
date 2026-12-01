@@ -12,7 +12,6 @@ import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
-import { createBaseMissions } from '@/repo/missionsRepo';
 import { createProfile, PROFILE_TARGET_ROLES, type NewProfileInput } from '@/repo/profilesRepo';
 import { fontSizes, fontWeights, radii, spacing } from '@/theme';
 import { createThemedStyles, useAppTheme } from '@/theme/ThemeProvider';
@@ -82,7 +81,6 @@ export default function OnboardingScreen() {
         targetDate: toLocalDateString(targetDate),
         weeklyHours,
       });
-      await createBaseMissions(session.user.id);
       router.replace('/(setup)/squad-setup');
     } catch (err) {
       setError(userFacingMessage(err, 'Something went wrong. Please try again.'));

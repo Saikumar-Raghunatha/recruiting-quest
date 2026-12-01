@@ -19,6 +19,7 @@ import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/context/AuthContext';
 import { useFollowUps } from '@/context/FollowUpContext';
+import { useSquad } from '@/context/SquadContext';
 import { useGame, type RewardPayload, type XpSource } from '@/context/GameContext';
 import { applicationSources, jobLink, validateApplication, type ApplicationSource } from '@/game/application';
 import { runWithSaveLock } from '@/game/logDuplicates';
@@ -83,17 +84,24 @@ type ChatSuccess = { xp?: number; progress?: string; reward?: RewardPayload; pen
 export default function LogEntryRoute() {
   const params = useLocalSearchParams<LogEntryParams>();
   const { session } = useAuth();
-  return <LogEntryScreen key={JSON.stringify([session?.user.id, params.kind, params.id])} {...params} />;
+  const { profile } = useGame();
+  const squadId = profile?.squadId;
+  if (!squadId) return null;
+  return <LogEntryScreen key={JSON.stringify([session?.user.id, squadId, params.kind, params.id])}
+    {...params} squadId={squadId} />;
 }
 
-function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
+function LogEntryScreen({ kind, id, missionId, reminder, squadId }: LogEntryParams & { squadId: string }) {
   const styles = useStyles();
   const { colors, scheme } = useAppTheme();
   const router = useRouter();
   const { session } = useAuth();
   const { missions, recomputeLogCountMissions, processEvent, runRecommendationEngine, refreshProfile, getLogCountProgress } = useGame();
 
-  const { reminders, askPermission, updateReminder, removeReminder, markDone, syncApplicationReminder } = useFollowUps();
+  const { reminders, askPermission, updateReminder, removeReminder, markDone, syncApplicationReminder, refreshSavedChats } = useFollowUps();
+  const { squad, squads } = useSquad();
+  const [taggedSquads, setTaggedSquads] = useState([squadId]);
+  const squadOptions = squads.filter((item) => !item.archivedAt);
   const isEditing = Boolean(id);
 
   const [isLoading, setIsLoading] = useState(isEditing);
@@ -205,14 +213,14 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     let current = true;
     setIsLoadingApplications(true);
     setApplicationsError(null);
-    void listMyApplications(session.user.id)
+    void listMyApplications(session.user.id, squadId)
       .then((rows) => { if (current) setMyApplications(rows); })
       .catch((error) => {
         if (current) setApplicationsError(userFacingMessage(error, 'Could not load linked applications.'));
       })
       .finally(() => { if (current) setIsLoadingApplications(false); });
     return () => { current = false; };
-  }, [kind, session?.user.id]);
+  }, [kind, session?.user.id, squadId]);
 
   // Prefill the form in edit mode.
   useEffect(() => {
@@ -225,7 +233,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     async function load() {
       try {
         if (kind === 'application') {
-          const row = await getApplication(entryId);
+          const row = await getApplication(entryId, squadId);
           if (!row) throw new UserFacingError('Application not found.');
           if (!isCurrent) return;
           setSavedApplication(row);
@@ -241,7 +249,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           setStatus(row.status);
           setDate(parseLocalDateString(row.appliedOn));
         } else if (kind === 'coffee_chat') {
-          const row = await getCoffeeChat(entryId);
+          const row = await getCoffeeChat(entryId, squadId);
           if (!row) throw new UserFacingError('Coffee chat not found.');
           if (!isCurrent) return;
           setSavedChat(row);
@@ -251,7 +259,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
             followUpDate: row.followUpDate, thankYouSent: row.thankYouSent,
           });
         } else if (kind === 'interview') {
-          const row = await getInterview(entryId);
+          const row = await getInterview(entryId, squadId);
           if (!row) throw new UserFacingError('Interview not found.');
           if (!isCurrent) return;
           setCompany(row.company);
@@ -271,7 +279,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     return () => {
       isCurrent = false;
     };
-  }, [isEditing, id, kind]);
+  }, [isEditing, id, kind, squadId]);
 
   function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
     setShowDatePicker(false);
@@ -313,7 +321,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     setIsMarkingDone(true);
     setReminderNotice(null);
     try {
-      await markDone(savedChat.id);
+      await markDone(squadId, savedChat.id);
       setSavedChat({ ...savedChat, thankYouSent: true });
       setCoffeeChat((current) => ({ ...current, thankYouSent: true }));
     } catch (error) {
@@ -344,7 +352,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       isMutating.current = true;
       setIsMarkingDone(true);
       try {
-        await updateApplicationFollowUp(savedApplication.id, at, done);
+        await updateApplicationFollowUp(savedApplication.id, squadId, at, done);
         const updated = { ...savedApplication, followUpAt: at, followUpDone: done };
         setSavedApplication(updated);
         syncApplicationReminder(updated.id, updated);
@@ -446,8 +454,8 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
    * entry already saved by the time this runs, so a failure here must not show an error
    * (the user would retry a "failed" save that actually succeeded, creating a duplicate).
    */
-  function recomputeAndProcessXp(logSources: XpSource[] = [], deletedActivity = false, onReward?: (reward: RewardPayload) => void) {
-    return recomputeLogCountMissions()
+  function recomputeAndProcessXp(targetSquad: string, logSources: XpSource[] = [], deletedActivity = false, onReward?: (reward: RewardPayload) => void) {
+    return recomputeLogCountMissions(targetSquad)
       .catch((err) => {
         if (__DEV__) console.info('[log-entry] Could not recheck missions after saving:', err);
         return [];
@@ -455,13 +463,13 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       .then(async (completedMissions) => {
         const missionSources = completedMissions.map((mission) => ({ kind: 'mission' as const, mission }));
         if (logSources.length > 0 || missionSources.length > 0) {
-          return processEvent([...logSources, ...missionSources], undefined, onReward);
+          return processEvent([...logSources, ...missionSources], targetSquad, onReward);
         }
         // An edit or delete with no mission auto-completed: processEvent never runs, so
         // the recommendation engine (docs/04 §5's "any log entry added, edited or
         // deleted" trigger) needs its own direct call here.
-        if (deletedActivity) await syncMyStreak(false).catch(() => undefined);
-        await Promise.all([runRecommendationEngine(), refreshProfile()]);
+        if (deletedActivity) await syncMyStreak(targetSquad, false).catch(() => undefined);
+        await Promise.all([runRecommendationEngine(targetSquad), refreshProfile()]);
         return 0;
       })
       .catch((err) => {
@@ -477,7 +485,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     const progressRequest = mission ? getLogCountProgress(mission)
       .then(({ count }) => `${mission.title} · ${count} of ${mission.targetCount} logged`)
       .catch(() => undefined) : undefined;
-    const rewardRequest = recomputeAndProcessXp(logSources, false, (reward) => {
+    const rewardRequest = recomputeAndProcessXp(squadId, logSources, false, (reward) => {
       setChatSuccess((current) => ({ ...current, pending: true, reward }));
     });
     const [xp, progress] = await Promise.all([rewardRequest, progressRequest]);
@@ -499,9 +507,26 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     }
   }
 
+  function processOtherSquads(
+    ids: string[], awards: Record<string, number>, qualifiesForStreak: boolean,
+  ) {
+    const active = new Set(squadOptions.map(({ id }) => id));
+    for (const target of ids) {
+      if (target !== squadId && active.has(target)) {
+        const sources: XpSource[] = qualifiesForStreak || awards[target]
+          ? [{ kind: 'log_entry', xp: awards[target] ?? 0, qualifiesForStreak }] : [];
+        void recomputeAndProcessXp(target, sources);
+      }
+    }
+  }
+
   async function handleSave() {
     if (!session || isMutating.current || savedOnce.current) return;
     setFormError(null);
+    if (!isEditing && kind !== 'interview' && taggedSquads.length === 0) {
+      setFormError('Choose at least one squad.');
+      return;
+    }
     if (!validate()) {
       if (kind === 'coffee_chat' || kind === 'application') {
         Keyboard.dismiss();
@@ -509,10 +534,10 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       }
       return;
     }
-    await runWithSaveLock(isMutating, () => submitEntry(session.user.id));
+    await runWithSaveLock(isMutating, submitEntry);
   }
 
-  async function submitEntry(userId: string) {
+  async function submitEntry() {
     const logSources: XpSource[] = [];
     Keyboard.dismiss();
     setIsSaving(true);
@@ -525,20 +550,24 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           appliedOn: toLocalDateString(date), status, source, contact, deadline,
           followUpAt: applicationFollowUpAt, followUpDone: applicationFollowUpDone,
         };
-        const saved = await saveWithDuplicateConfirmation((allow) => saveApplication(id ?? null, input, allow));
+        const saved = await saveWithDuplicateConfirmation((allow) => saveApplication(id ?? null, input, allow, squadId, isEditing ? null : taggedSquads));
         if (!saved) { setIsSaving(false); return; }
         savedOnce.current = true;
-        const { application, milestoneXp, total, statusChanged, countsAsNew } = saved;
-        if (countsAsNew) logSources.push({ kind: 'log_entry', entryKind: 'application' });
+        const { application, total, statusChanged, xpBySquad } = saved;
+        const xp = xpBySquad[squadId] ?? 0;
+        if (application.squadIds.includes(squadId) && (!isEditing || xp > 0)) {
+          logSources.push({ kind: 'log_entry', xp, qualifiesForStreak: !isEditing });
+        }
+        processOtherSquads(application.squadIds, xpBySquad, !isEditing);
         syncApplicationReminder(application.id, application);
         const celebration = statusChanged ? APPLICATION_CELEBRATIONS[application.status] : undefined;
-        const confirmation = { title: isEditing ? 'Application updated' : `Application ${total} logged`, celebration };
+        const confirmation = { title: isEditing ? 'Application updated' : total > 0 ? `Application ${total} logged` : 'Application logged', celebration };
         setApplicationSuccess({ ...confirmation, pending: true });
-        const logXp = await recomputeAndProcessXp(logSources, false, (reward) => {
+        const logXp = await recomputeAndProcessXp(squadId, logSources, false, (reward) => {
           setApplicationSuccess((current) => current && { ...current, reward });
         });
         setApplicationSuccess((current) => current && {
-          ...current, pending: false, xp: logXp !== undefined ? logXp + milestoneXp : milestoneXp || undefined,
+          ...current, pending: false, xp: logXp ?? (xp || undefined),
         });
         return;
       } else if (kind === 'coffee_chat') {
@@ -549,11 +578,14 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
             setDraftError('Could not read the draft on this device.');
           }
         }
-        const saved = await saveWithDuplicateConfirmation((allow) => saveCoffeeChat(id ?? null, coffeeChat, allow));
+        const saved = await saveWithDuplicateConfirmation((allow) => saveCoffeeChat(id ?? null, coffeeChat, allow, squadId, isEditing ? null : taggedSquads));
         if (!saved) { setIsSaving(false); return; }
         savedOnce.current = true;
         savedCoffeeChat = saved.coffeeChat;
-        if (saved.countsAsNew) logSources.push({ kind: 'log_entry', entryKind: 'coffee_chat' });
+        if (!isEditing && savedCoffeeChat.squadIds.includes(squadId)) {
+          logSources.push({ kind: 'log_entry', xp: saved.xpBySquad[squadId] ?? 0, qualifiesForStreak: true });
+        }
+        processOtherSquads(savedCoffeeChat.squadIds, saved.xpBySquad, !isEditing);
       } else if (kind === 'interview') {
         const input = {
           applicationId,
@@ -562,10 +594,10 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
           round,
           outcome,
         };
-        if (isEditing && id) await updateInterview(id, input);
+        if (isEditing && id) await updateInterview(id, squadId, input);
         else {
-          await createInterview(userId, input);
-          logSources.push({ kind: 'log_entry', entryKind: 'interview' });
+          const { xp } = await createInterview(squadId, input);
+          logSources.push({ kind: 'log_entry', xp, qualifiesForStreak: true });
         }
         savedOnce.current = true;
       }
@@ -599,7 +631,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     }
 
     router.back();
-    void recomputeAndProcessXp(logSources);
+    void recomputeAndProcessXp(squadId, logSources);
   }
 
   function handleDeletePress() {
@@ -614,10 +646,11 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     isMutating.current = true;
     setFormError(null);
     setIsDeleting(true);
+    let removed = false;
     try {
-      if (kind === 'application') await deleteApplication(id);
-      else if (kind === 'coffee_chat') await deleteCoffeeChat(id);
-      else if (kind === 'interview') await deleteInterview(id);
+      if (kind === 'application') removed = await deleteApplication(id, squadId);
+      else if (kind === 'coffee_chat') removed = await deleteCoffeeChat(id, squadId);
+      else if (kind === 'interview') removed = await deleteInterview(id, squadId);
     } catch (err) {
       setFormError(userFacingMessage(err, 'Something went wrong. Please try again.'));
       isMutating.current = false;
@@ -625,14 +658,15 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       return;
     }
 
-    if (kind === 'application') syncApplicationReminder(id);
+    if (kind === 'application' && removed) syncApplicationReminder(id);
     if (kind === 'coffee_chat') {
       try {
-        removeReminder(id);
+        if (removed) removeReminder(id);
+        else void refreshSavedChats();
       } catch {
         setLoadError('Coffee chat deleted. Restart the app to sync its reminder.');
         setIsDeleting(false);
-        void recomputeAndProcessXp([], true);
+        void recomputeAndProcessXp(squadId, [], true);
         return;
       }
     }
@@ -640,7 +674,7 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
     // Deleted — leave the modal, then re-check mission progress as best-effort (a delete
     // never awards XP, but it can change a log_count mission's count).
     router.back();
-    void recomputeAndProcessXp([], true);
+    void recomputeAndProcessXp(squadId, [], true);
   }
 
   if (isLoading) {
@@ -743,6 +777,19 @@ function LogEntryScreen({ kind, id, missionId, reminder }: LogEntryParams) {
       <Text style={styles.title}>
         {isEditing ? 'Edit' : 'Add'} {KIND_TITLE[kind]}
       </Text>
+
+      {!isEditing && kind !== 'interview' && squadOptions.length > 1 ? (
+        <View style={styles.field}>
+          <Text style={styles.label}>Squads</Text>
+          <View style={styles.chipRow}>
+            {squadOptions.map(({ id: optionId, name }) => (
+              <Chip key={optionId} label={name} selected={taggedSquads.includes(optionId)} accentSelected checkbox
+                onPress={() => setTaggedSquads((current) => current.includes(optionId)
+                  ? current.filter((value) => value !== optionId) : [...current, optionId])} />
+            ))}
+          </View>
+        </View>
+      ) : squad?.name ? <Text style={styles.label}>{squad.name}</Text> : null}
 
       {kind === 'application' ? (
         <>

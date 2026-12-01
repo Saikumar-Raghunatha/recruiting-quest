@@ -28,11 +28,12 @@ it('reuses the requester’s latest résumé mission evidence', async () => {
   const url = 'https://drive.google.com/file/d/test-resume/view';
   query.maybeSingle.mockResolvedValue({ data: { url }, error: null });
 
-  await expect(getSavedResumeUrl('requester')).resolves.toBe(url);
+  await expect(getSavedResumeUrl('requester', 'squad')).resolves.toBe(url);
   expect(supabase.from).toHaveBeenCalledWith('evidence');
   expect(query.eq).toHaveBeenCalledWith('user_id', 'requester');
   expect(query.eq).toHaveBeenCalledWith('type', 'link');
   expect(query.eq).toHaveBeenCalledWith('user_missions.user_id', 'requester');
+  expect(query.eq).toHaveBeenCalledWith('user_missions.squad_id', 'squad');
   expect(query.eq).toHaveBeenCalledWith('user_missions.template_key', 'S1_UPLOAD_RESUME');
   expect(query.order).toHaveBeenCalledWith('created_at', { ascending: false });
   expect(query.limit).toHaveBeenCalledWith(1);
@@ -40,7 +41,7 @@ it('reuses the requester’s latest résumé mission evidence', async () => {
 
 it.each([null, { url: 'https://example.com' }])('returns no link for missing or invalid evidence (%j)', async (data) => {
   query.maybeSingle.mockResolvedValue({ data, error: null });
-  await expect(getSavedResumeUrl('requester')).resolves.toBeNull();
+  await expect(getSavedResumeUrl('requester', 'squad')).resolves.toBeNull();
 });
 
 const feedbackMission = {

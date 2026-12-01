@@ -10,15 +10,16 @@ type Props = {
   label: string;
   selected: boolean;
   accentSelected?: boolean;
+  checkbox?: boolean;
   onPress: () => void;
 };
 
-export function Chip({ label, selected, accentSelected = false, onPress }: Props) {
+export function Chip({ label, selected, accentSelected = false, checkbox = false, onPress }: Props) {
   const styles = useStyles();
   return (
     <AccessiblePressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityRole={checkbox ? 'checkbox' : 'button'}
+      accessibilityState={checkbox ? { checked: selected } : { selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.base, selected && (accentSelected ? styles.selectedAccent : styles.selected), pressed && styles.pressed]}>
       <Text style={[styles.label, selected && styles.selectedLabel, selected && accentSelected && styles.selectedAccentLabel]}>{label}</Text>
